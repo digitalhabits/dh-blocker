@@ -20,20 +20,21 @@ Function SnapshotHostsBeforeMaintenance
   ${AndIf} $R6 == ""
     Return
   ${EndIf}
-  ; Pinned Tauri bypasses NSIS maintenance uninstall for /UPDATE,
-  ; but its WiX migration branch takes precedence over /UPDATE.
+  ; Tauri bypasses NSIS maintenance uninstall for /UPDATE. Still take a
+  ; snapshot, and keep blocking risky WiX migration even with /UPDATE.
+  StrCpy $3 "-ProtectOlderUninstaller"
   ${If} $R6 == ""
     ClearErrors
     ${GetOptions} $CMDLINE "/UPDATE" $2
     ${IfNot} ${Errors}
-      Return
+      StrCpy $3 ""
     ${EndIf}
   ${EndIf}
 
   InitPluginsDir
   File "/oname=$PLUGINSDIR\legacy-preinstall.ps1" "${LEGACY_PREINSTALL_PS1}"
   StrCpy $HostsSnapshotFile "$PLUGINSDIR\hosts-recovery.json"
-  nsExec::ExecToLog 'powershell -NoProfile -ExecutionPolicy Bypass -File "$PLUGINSDIR\legacy-preinstall.ps1" -BeforeMaintenance -SnapshotFile "$HostsSnapshotFile" -ProtectOlderUninstaller'
+  nsExec::ExecToLog 'powershell -NoProfile -ExecutionPolicy Bypass -File "$PLUGINSDIR\legacy-preinstall.ps1" -BeforeMaintenance -SnapshotFile "$HostsSnapshotFile" $3'
   Pop $0
   ${If} $0 == "2"
     ${If} $R6 != ""
@@ -42,23 +43,19 @@ Function SnapshotHostsBeforeMaintenance
       Abort
     ${EndIf}
 
-    ; GUI init runs after .onInit, so apply its update-mode downgrade
-    ; guard here before switching an ordinary installer to update mode.
-    !if "${ALLOWDOWNGRADES}" == "false"
-      ReadRegStr $0 SHCTX "${UNINSTKEY}" "DisplayVersion"
-      nsis_tauri_utils::SemverCompare "${VERSION}" $0
-      Pop $0
-      ${If} $0 = -1
-        MessageBox MB_OK|MB_ICONEXCLAMATION "$(silentDowngrades)" /SD IDOK
-        SetErrorLevel 1
-        Abort
-      ${EndIf}
-    !endif
     MessageBox MB_OKCANCEL|MB_ICONINFORMATION "Setup will update in place to protect Windows hosts. Recovery copies are under %APPDATA%\Digital Habits Blocker\backups." /SD IDOK IDOK +2
     Abort
-    ; PageLeaveReinstall skips the old NSIS uninstaller in update mode.
-    ; Keep the snapshot for the preinstall verification.
-    StrCpy $UpdateMode 1
+    ; Re-enter through Tauri's command-line handling. It checks the
+    ; downgrade policy in .onInit and skips the old NSIS uninstaller.
+    ${GetParameters} $2
+    ClearErrors
+    Exec '"$EXEPATH" /P /UPDATE $2'
+    ${If} ${Errors}
+      MessageBox MB_OK|MB_ICONEXCLAMATION "Setup could not start the in-place update. Run this installer with /UPDATE to retry." /SD IDOK
+      SetErrorLevel 1
+      Abort
+    ${EndIf}
+    Quit
   ${ElseIf} $0 != "0"
     MessageBox MB_OK|MB_ICONEXCLAMATION "Setup could not verify that the previous uninstaller can run safely. Review the installer details before retrying." /SD IDOK
     SetErrorLevel 1
