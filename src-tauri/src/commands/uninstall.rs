@@ -19,45 +19,9 @@
 //!     uninstaller (Settings → Apps → Uninstall). No in-app command is
 //!     needed there.
 //!
-//! Order matters:
-//!   1. Disable autostart and scrub the LaunchAgent plist FIRST. If we
-//!      kept the LaunchAgent live, deleting the bundle would just leave
-//!      it pointing at a missing path, and the next login would log a
-//!      launchd error.
-//!   2. Remove per-browser native-messaging manifests so browsers stop
-//!      trying to spawn the native host.
-//!   3. Try `NSFileManager.trashItemAtURL:` synchronously, in-process.
-//!      This is Apple's modern Trash API and goes through the same
-//!      privileged code path Finder uses, *without* needing the
-//!      Automation TCC permission that AppleScript-driven Finder calls
-//!      do. In the common case this is the only step that runs, so
-//!      the user sees no permission prompt at all. We can rename the
-//!      bundle while still executing inside it: macOS rename(2)
-//!      preserves the open executable's inode, and we drop our own
-//!      reference to it ~200 ms later when the process exits.
-//!   4. If `trashItemAtURL:` failed (rare — typically only on
-//!      non-admin accounts where /Applications/ isn't user-writable,
-//!      or when stricter App Management TCC kicks in), spawn a
-//!      detached `bash` that waits a moment and then tries
-//!      `mv → ~/.Trash`, then a Finder AppleScript, then `rm -rf`.
-//!      The Finder fallback DOES surface an Automation TCC prompt
-//!      ("ReDD Blocker would like to control Finder") — we warn the
-//!      user about this in the uninstall confirmation dialog so it
-//!      isn't a surprise. The 2 s sleep in the script gives this
-//!      process time to exit so any further attempts run cleanly.
-//!   5. Exit. Frontend should already be showing a "Goodbye…" UI before
-//!      invoking this command — the IPC reply may or may not make it
-//!      back depending on timing.
-//!
-//! Diagnostics:
-//!   The detached uninstall script writes a timestamped trace to
-//!   `~/Library/Logs/com.reddblock/uninstall.log`, which is bundled
-//!   into the Diagnostics zip and survives the bundle move (it lives
-//!   under the user's home, not inside the .app). If a user reports
-//!   "I uninstalled but the app is still in /Applications", that file
-//!   will say which step failed and why. The synchronous
-//!   `trashItemAtURL:` outcome is also logged via `log::info!` /
-//!   `log::warn!` so it appears in the regular Tauri log.
+//! Confirm the bundle reached the Trash before changing saved data,
+//! browser registrations or launch-at-login. A failed move leaves the
+//! app running so the user can fix permissions and retry.
 
 #[cfg(target_os = "macos")]
 use std::process::{Command, Stdio};
@@ -65,39 +29,87 @@ use std::process::{Command, Stdio};
 #[cfg(target_os = "macos")]
 use crate::native_host_install;
 
-/// Disable autostart, scrub native-messaging manifests + LaunchAgent
-/// plist(s), and schedule a detached self-delete of the .app bundle.
-/// Returns immediately; the actual exit happens on a short timer so the
-/// IPC reply has a chance to make it back to the frontend before the
-/// process drops.
+/// Move the app to the Trash, then clean up and exit.
 #[cfg(target_os = "macos")]
 #[tauri::command]
-pub fn uninstall_self_macos(
+pub async fn uninstall_self_macos(
     app: tauri::AppHandle,
     delete_user_data: Option<bool>,
 ) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        // Finder can prompt for permission. Keep the UI responsive and only
+        // allow one uninstall attempt to change the installation at a time.
+        static UNINSTALL: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _guard = UNINSTALL
+            .try_lock()
+            .map_err(|_| "uninstall is already running".to_string())?;
+        let bundle =
+            app_bundle_path().ok_or_else(|| "could not resolve app bundle path".to_string())?;
+        finish_after_trash(&bundle, move_bundle_to_trash, || {
+            finish_uninstall(&app, &bundle, delete_user_data.unwrap_or(false));
+        })
+    })
+    .await
+    .map_err(|e| format!("uninstall worker failed: {e}"))?
+}
+
+#[cfg(target_os = "macos")]
+fn finish_after_trash(
+    bundle: &str,
+    move_to_trash: impl FnOnce(&str) -> Result<(), String>,
+    finish: impl FnOnce(),
+) -> Result<(), String> {
+    move_to_trash(bundle)?;
+    match std::fs::symlink_metadata(bundle) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            log::info!("uninstall_self_macos: bundle moved to Trash: {bundle}");
+            finish();
+            Ok(())
+        }
+        Err(e) => Err(format!("could not verify that the app moved to Trash: {e}")),
+        Ok(_) => Err("the app bundle is still at its original path".to_string()),
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn move_bundle_to_trash(bundle: &str) -> Result<(), String> {
+    try_trash_via_nsfilemanager(bundle).or_else(|error| {
+        log::warn!("uninstall_self_macos: native Trash move failed ({error}); trying Finder");
+        let output = Command::new("/usr/bin/osascript")
+            .args([
+                "-e",
+                "on run argv",
+                "-e",
+                "set bundleToTrash to POSIX file (item 1 of argv) as alias",
+                "-e",
+                r#"tell application "Finder" to delete bundleToTrash"#,
+                "-e",
+                "end run",
+                bundle,
+            ])
+            .output()
+            .map_err(|e| format!("could not ask Finder to move the app to Trash: {e}"))?;
+        if output.status.success() {
+            Ok(())
+        } else {
+            let finder_error = String::from_utf8_lossy(&output.stderr);
+            Err(format!(
+                "could not move the app to Trash: {error}\nFinder: {}",
+                finder_error.trim()
+            ))
+        }
+    })
+}
+
+#[cfg(target_os = "macos")]
+fn finish_uninstall(app: &tauri::AppHandle, bundle: &str, delete_user_data: bool) {
     use tauri_plugin_autostart::ManagerExt;
 
-    log::info!(
-        "uninstall_self_macos: starting (delete_user_data={})",
-        delete_user_data.unwrap_or(false)
-    );
-
-    if delete_user_data.unwrap_or(false) {
-        super::data::wipe_user_data(&app);
+    if delete_user_data {
+        super::data::wipe_user_data(app);
     }
 
-    // 1. Disable launch-at-login. The plugin removes the LaunchAgent
-    //    plist as part of `disable()` when running in MacosLauncher::
-    //    LaunchAgent mode. Belt-and-braces: also scrub by glob below
-    //    in case the plugin and the on-disk plist name drift apart in
-    //    a future Tauri version.
-    if let Err(e) = app.autolaunch().disable() {
-        log::warn!("uninstall_self_macos: autostart.disable failed: {e}");
-    }
-    scrub_all_autostart_plists();
-
-    // 2. Remove per-browser native-messaging manifests + their
+    // Remove per-browser native-messaging manifests + their
     //    enclosing NativeMessagingHosts directories if empty. Same
     //    cleanup the Windows NSIS preuninstall hook runs via
     //    `redd-block.exe --uninstall`.
@@ -105,7 +117,7 @@ pub fn uninstall_self_macos(
         log::warn!("uninstall_self_macos: native-host uninstall failed: {e}");
     }
 
-    // 3. Remove the External-Extensions hints we dropped at install
+    // Remove the External-Extensions hints we dropped at install
     //    time so a clean uninstall doesn't leave hooks pointing at a
     //    non-existent app. The extension itself stays installed in
     //    each browser — we only own the auto-install hint.
@@ -113,38 +125,7 @@ pub fn uninstall_self_macos(
         log::warn!("uninstall_self_macos: extension-install uninstall failed: {e}");
     }
 
-    // 3. Resolve the .app bundle path from the running executable
-    //    rather than hardcoding `/Applications/ReDD Blocker.app` so a
-    //    copy launched from elsewhere (rare, but happens during dev)
-    //    deletes the right bundle.
-    let bundle =
-        app_bundle_path().ok_or_else(|| "could not resolve app bundle path".to_string())?;
-
-    // 4. Try the prompt-free path first: NSFileManager.trashItemAtURL:.
-    //    This is Apple's recommended way to move files to Trash and
-    //    does NOT require Automation TCC. Renaming a bundle that is
-    //    currently executing is safe — POSIX rename(2) preserves the
-    //    inode for any open file descriptor (including the running
-    //    binary), and we exit ~200 ms later anyway.
-    match try_trash_via_nsfilemanager(&bundle) {
-        Ok(()) => {
-            log::info!("uninstall_self_macos: bundle moved to Trash via NSFileManager: {bundle}");
-        }
-        Err(e) => {
-            // Fall back to the detached bash script (mv → osascript →
-            // rm). This is the path that may surface the
-            // "ReDD Blocker would like to control Finder" Automation
-            // prompt — the user has been warned about it in the
-            // confirmation dialog (see `uninstall-confirm-modal` in
-            // `src/app.js`).
-            log::warn!(
-                "uninstall_self_macos: NSFileManager.trashItemAtURL failed ({e}); spawning bash fallback for {bundle}"
-            );
-            spawn_self_delete(&bundle).map_err(|e| format!("self-delete spawn failed: {e}"))?;
-        }
-    }
-
-    // 5. Spawn a detached killer for any native-messaging host children
+    // Spawn a detached killer for any native-messaging host children
     //    that browsers spawned from this bundle. These are siblings of
     //    ours (parented to Chrome / Firefox / Edge / Brave), so quitting
     //    the main app doesn't take them down — they linger in Activity
@@ -153,19 +134,21 @@ pub fn uninstall_self_macos(
     //    impossible for it to land on us; matches by full bundle path
     //    so a parallel `cargo run` dev build at `target/debug/redd-block`
     //    is left alone.
-    if let Err(e) = spawn_native_host_killer(&bundle) {
+    if let Err(e) = spawn_native_host_killer(bundle) {
         log::warn!("uninstall_self_macos: native-host killer spawn failed: {e}");
     }
 
-    // 6. Exit on a short timer so the IPC reply lands on the frontend
-    //    before this process disappears.
+    if let Err(e) = app.autolaunch().disable() {
+        log::warn!("uninstall_self_macos: autostart.disable failed: {e}");
+    }
+    // The LaunchAgent sweep can terminate this process if launchd started it.
+    // Give the IPC reply a chance to land before the sweep and exit.
     std::thread::spawn(|| {
         std::thread::sleep(std::time::Duration::from_millis(200));
+        scrub_all_autostart_plists();
         log::info!("uninstall_self_macos: exiting now");
         std::process::exit(0);
     });
-
-    Ok(())
 }
 
 /// Spawn a detached `bash` that waits for the GUI process to exit, then
@@ -371,102 +354,6 @@ fn should_scrub_autostart_plist(filename: &str, content: &str, include_current: 
         ))
 }
 
-/// Spawn a detached `bash` that waits a couple of seconds for our
-/// process to exit, then moves the .app bundle to the user's Trash
-/// (with two fallbacks if the rename fails).
-///
-/// Strategy, in order:
-///   1. `mv -f "$BUNDLE" "$HOME/.Trash/<basename>.<pid>"` — usually
-///      succeeds. On a typical Mac the user is in the `admin` group
-///      and `/Applications` is `0775 root:admin`, so the user has
-///      unlink rights via group membership. The destination filename
-///      gets a `$$` suffix to avoid colliding with an older copy
-///      already sitting in Trash.
-///   2. AppleScript via Finder
-///      (`tell application "Finder" to delete POSIX file …`). Goes
-///      through Finder's privileges and may surface an Automation
-///      prompt the first time. Useful if `mv` failed because of an
-///      ownership oddity but Finder can still see the bundle.
-///   3. `rm -rf` — last-ditch. Will fail on macOS 14+ if the user
-///      hasn't granted ReDD Blocker "App Management" permission, but
-///      worth trying for older macOS / unsigned dev bundles where
-///      it's the only thing that works.
-///
-/// All steps log to ~/Library/Logs/com.reddblock/uninstall.log so a
-/// failed uninstall can be diagnosed after the fact.
-///
-/// We pass the bundle path as a positional `$1` rather than splicing
-/// it into the script body, which keeps the bash script free of
-/// shell-quoting hazards no matter what's in the path.
-///
-/// Stdio is fully nulled to avoid the child holding open a TTY or
-/// inheriting our log file descriptors (the script re-opens its own
-/// log file via `exec >>`). We don't `setsid` because Tauri's
-/// `process::exit(0)` on macOS reliably reparents children to launchd
-/// and the child has no controlling terminal.
-#[cfg(target_os = "macos")]
-fn spawn_self_delete(bundle: &str) -> std::io::Result<()> {
-    // Shell-quote the log path. We don't quote the bundle here because
-    // we pass it as `$1`; bash's own arg parsing handles spaces and
-    // quotes verbatim.
-    let log_path = uninstall_log_path();
-    let log_q = log_path.replace('\'', r"'\''");
-
-    let script = format!(
-        r#"exec >>'{log_q}' 2>&1
-echo ""
-echo "[$(date '+%Y-%m-%d %H:%M:%S')] uninstall starting; bundle=$1"
-sleep 2
-
-BUNDLE="$1"
-if [ ! -e "$BUNDLE" ]; then
-    echo "  bundle path doesn't exist; nothing to do"
-    exit 0
-fi
-BASENAME="$(basename "$BUNDLE")"
-TRASH_DEST="$HOME/.Trash/$BASENAME.$$"
-
-echo "  step 1: mv -> $TRASH_DEST"
-if mv -f "$BUNDLE" "$TRASH_DEST" 2>>'{log_q}'; then
-    echo "  step 1 OK"
-    exit 0
-fi
-echo "  step 1 failed (exit=$?)"
-
-echo "  step 2: osascript (Finder delete POSIX file)"
-APPLE_PATH=$(printf '%s' "$BUNDLE" | sed 's/"/\\"/g')
-if /usr/bin/osascript -e "tell application \"Finder\" to delete POSIX file \"$APPLE_PATH\"" 2>>'{log_q}'; then
-    echo "  step 2 OK"
-    exit 0
-fi
-echo "  step 2 failed (exit=$?)"
-
-echo "  step 3: rm -rf"
-if /bin/rm -rf "$BUNDLE" 2>>'{log_q}'; then
-    echo "  step 3 OK"
-    exit 0
-fi
-echo "  step 3 failed (exit=$?)"
-
-echo "  all attempts failed; bundle still at $BUNDLE"
-exit 1
-"#,
-    );
-
-    Command::new("/bin/bash")
-        .arg("-c")
-        .arg(&script)
-        // $0 — convenient label in `ps` for anyone debugging.
-        .arg("redd-block-uninstall")
-        // $1 — the bundle path; consumed inside the script as "$BUNDLE".
-        .arg(bundle)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()?;
-    Ok(())
-}
-
 /// Resolve the path of `~/Library/Logs/com.reddblock/uninstall.log`,
 /// creating the parent dir if needed. Falls back to
 /// `/tmp/redd-block-uninstall.log` if the home dir is somehow
@@ -481,4 +368,32 @@ fn uninstall_log_path() -> String {
         return dir.join("uninstall.log").to_string_lossy().into_owned();
     }
     "/tmp/redd-block-uninstall.log".to_string()
+}
+
+#[cfg(all(test, target_os = "macos"))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn failed_trash_move_preserves_installation() {
+        let error = finish_after_trash(
+            "/unused",
+            |_| Err("Finder refused the move".into()),
+            || panic!("failed uninstall must leave the installation intact"),
+        )
+        .unwrap_err();
+        assert_eq!(error, "Finder refused the move");
+    }
+
+    #[test]
+    fn apparent_success_does_not_allow_cleanup_while_the_path_exists() {
+        let existing_path = std::env::current_exe().unwrap();
+        let error = finish_after_trash(
+            existing_path.to_str().unwrap(),
+            |_| Ok(()),
+            || panic!("unverified uninstall must leave the installation intact"),
+        )
+        .unwrap_err();
+        assert_eq!(error, "the app bundle is still at its original path");
+    }
 }
