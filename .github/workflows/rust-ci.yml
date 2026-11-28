@@ -11,7 +11,7 @@ name: Rust CI
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, codex/safety-registration-base]
     paths:
       - 'src-tauri/**'
       - 'scripts/build-safari-bridge.sh'

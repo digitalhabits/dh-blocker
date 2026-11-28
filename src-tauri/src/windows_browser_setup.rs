@@ -16,28 +16,8 @@ pub(crate) fn require_current_eula(app: &tauri::AppHandle) -> Result<(), String>
     }
 }
 
-/// Older versions wrote this marker even when users skipped browser setup.
-/// Combine it with completed onboarding and saved website rules before
-/// using it to recover native hosts.
-#[cfg(any(target_os = "windows", test))]
-fn legacy_website_setup(data: &Value, has_legacy_marker: bool) -> bool {
-    has_legacy_marker
-        && data["settings"]["onboardingComplete"].as_bool() == Some(true)
-        && data["blocklists"].as_array().is_some_and(|lists| {
-            lists.iter().any(|list| {
-                list["websites"].as_array().is_some_and(|sites| {
-                    sites
-                        .iter()
-                        .filter_map(Value::as_str)
-                        .any(|site| !site.trim().is_empty())
-                })
-            })
-        })
-}
-
 #[cfg(any(target_os = "windows", test))]
 struct BrowserRegistration {
-    installed: bool,
     host_blocked: bool,
     managed_policy_recorded: bool,
     managed_policy_matches: bool,
@@ -46,7 +26,6 @@ struct BrowserRegistration {
 #[cfg(any(target_os = "windows", test))]
 fn reconcile_registration(
     data: &Value,
-    has_legacy_marker: bool,
     direct_install: bool,
     browser_state: impl Fn(&str, bool) -> BrowserRegistration,
     repair_host: impl Fn(&str) -> std::io::Result<()>,
@@ -55,19 +34,16 @@ fn reconcile_registration(
     if !crate::cross_app_consent::has_current_eula(data) {
         return Ok(());
     }
-    let legacy_setup = legacy_website_setup(data, has_legacy_marker);
     let methods = blocking_method::read_map_from_value(data);
     let mut errors = Vec::new();
     for browser in blocking_method::WINDOWS_BLOCKING_METHOD_KEYS {
         let explicitly_selected = methods
             .get(*browser)
             .is_some_and(|method| method == METHOD_EXTENSION);
-        if !explicitly_selected && !legacy_setup {
-            continue;
-        }
         let registration = browser_state(browser, explicitly_selected);
-        let legacy_browser = legacy_setup && registration.installed;
-        if !(explicitly_selected || legacy_browser)
+        // Older releases wrote the startup marker and completed onboarding
+        // even after Skip. Require evidence for this specific browser.
+        if !(explicitly_selected || registration.managed_policy_recorded)
             || blocking_method::windows_method(&methods, browser, registration.host_blocked)
                 != Method::Extension
         {
@@ -119,9 +95,6 @@ fn repair(app: &tauri::AppHandle) -> Result<(), String> {
         return Ok(());
     };
     let local_app_data = dirs::data_local_dir().map(|base| base.join("com.reddblock"));
-    let has_legacy_marker = local_app_data
-        .as_ref()
-        .is_some_and(|base| base.join("extension-hints-installed.v1").is_file());
     let direct_install = !native_host_install::is_msix_packaged_exe_path(
         &std::env::current_exe().map_err(|error| error.to_string())?,
     );
@@ -136,10 +109,8 @@ fn repair(app: &tauri::AppHandle) -> Result<(), String> {
     };
     reconcile_registration(
         &data,
-        has_legacy_marker,
         direct_install,
         |browser, explicitly_selected| BrowserRegistration {
-            installed: crate::profile_scan::find_browser_exe(browser).is_some(),
             host_blocked: crate::browser_policy::read(target(browser))
                 .is_some_and(|policy| policy.blocked),
             managed_policy_recorded: direct_install
@@ -185,13 +156,11 @@ mod tests {
     }
 
     impl Registration {
-        fn reconcile(&self, data: &Value, has_legacy_marker: bool, direct_install: bool) {
+        fn reconcile(&self, data: &Value, direct_install: bool) {
             reconcile_registration(
                 data,
-                has_legacy_marker,
                 direct_install,
                 |browser, _| BrowserRegistration {
-                    installed: browser != "brave",
                     host_blocked: browser == "edge",
                     managed_policy_recorded: self.owned_policies.borrow().contains(browser),
                     managed_policy_matches: self.policies.borrow().contains(browser),
@@ -226,20 +195,27 @@ mod tests {
     }
 
     #[test]
-    fn opted_out_or_app_only_accounts_do_not_gain_registrations() {
-        let mut data = json!({
-            "settings": {"onboardingComplete": true},
+    fn skipped_setup_with_saved_website_rules_does_not_reconnect_any_browser() {
+        let data = json!({
+            "settings": {"eulaAcceptedRevision": 1, "onboardingComplete": true},
             "blocklists": [{"websites": ["example.org"]}]
         });
         let registry = Registration::default();
-        registry.reconcile(&data, true, true); // EULA pending
-        data["settings"]["eulaAcceptedRevision"] = json!(1);
-        registry.reconcile(&data, false, true); // No legacy setup
-        data["settings"]["onboardingComplete"] = json!(false);
-        registry.reconcile(&data, true, true); // Onboarding pending
-        data["settings"]["onboardingComplete"] = json!(true);
-        data["blocklists"][0] = json!({"apps": ["Game.exe"], "websites": []});
-        registry.reconcile(&data, true, true); // App-only rules
+        // The old blanket policy and startup marker could both exist after Skip.
+        registry.policies.borrow_mut().insert("firefox".into());
+        registry.reconcile(&data, true);
+        assert!(registry.hosts.borrow().is_empty());
+        assert!(registry.owned_policies.borrow().is_empty());
+    }
+
+    #[test]
+    fn eula_pending_prevents_repair_even_with_browser_specific_evidence() {
+        let data = json!({
+            "settings": {"blockingMethods": {"brave": "extension"}}
+        });
+        let registry = Registration::default();
+        registry.owned_policies.borrow_mut().insert("chrome".into());
+        registry.reconcile(&data, true);
         assert!(registry.hosts.into_inner().is_empty());
         assert!(registry.policies.into_inner().is_empty());
     }
@@ -256,7 +232,7 @@ mod tests {
         });
         let registry = Registration::default();
         registry.owned_policies.borrow_mut().insert("chrome".into());
-        registry.reconcile(&data, true, true);
+        registry.reconcile(&data, true);
         assert_eq!(
             registry.hosts.into_inner(),
             BTreeSet::from(["chrome".into()])
@@ -278,18 +254,18 @@ mod tests {
             "blocklists": [{"websites": ["example.org"]}]
         });
         let registry = Registration::default();
-        registry.reconcile(&data, true, true);
-        assert_eq!(
-            registry.hosts.borrow().clone(),
-            BTreeSet::from(["firefox".into()])
-        );
-        assert!(registry.policies.borrow().is_empty());
-
         // The old blanket policy may even be present. Without a Firefox
         // choice, do not establish ownership to recreate it after uninstall.
         registry.policies.borrow_mut().insert("firefox".into());
-        registry.reconcile(&data, true, true);
-        assert!(registry.owned_policies.borrow().is_empty());
+        registry.owned_policies.borrow_mut().insert("chrome".into());
+        // Edge defaults to Automation because its host access is blocked.
+        registry.owned_policies.borrow_mut().insert("edge".into());
+        registry.reconcile(&data, true);
+        assert!(registry.hosts.borrow().is_empty());
+        assert_eq!(
+            *registry.policies.borrow(),
+            BTreeSet::from(["firefox".into()])
+        );
     }
 
     #[test]
@@ -299,7 +275,7 @@ mod tests {
         });
         let registry = Registration::default();
         registry.policies.borrow_mut().insert("brave".into());
-        registry.reconcile(&data, false, true);
+        registry.reconcile(&data, true);
         assert_eq!(
             registry.owned_policies.into_inner(),
             BTreeSet::from(["brave".into()])
@@ -312,22 +288,18 @@ mod tests {
             "settings": {"eulaAcceptedRevision": 1, "blockingMethods": {"brave": "extension"}}
         });
         let registry = Registration::default();
-        registry.reconcile(&data, false, true);
+        registry.reconcile(&data, true);
         assert_eq!(
             registry.hosts.into_inner(),
             BTreeSet::from(["brave".into()])
         );
         assert!(registry.policies.into_inner().is_empty());
 
-        let legacy_data = json!({
-            "settings": {"eulaAcceptedRevision": 1, "onboardingComplete": true},
-            "blocklists": [{"websites": ["example.org"]}]
-        });
         let registry = Registration::default();
-        registry.reconcile(&legacy_data, true, false);
+        registry.reconcile(&data, false);
         assert_eq!(
             registry.hosts.into_inner(),
-            BTreeSet::from(["chrome".into(), "firefox".into()])
+            BTreeSet::from(["brave".into()])
         );
         assert!(registry.policies.into_inner().is_empty());
     }
