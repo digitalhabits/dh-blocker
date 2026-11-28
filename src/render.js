@@ -15,7 +15,6 @@ import { confirmDiscardEditorEdits, editorHasUnsavedEdits, getWhenToBlockKind, r
 import { updateOverrideAllButtonVisibility } from './settings.js';
 import { formatDuration, formatTime } from './app.js';
 import { usagePingTick } from './usage-ping.js';
-import { renderEdition } from '@app-edition';
 
 export function render() {
     updateOnboardingVisibility();
@@ -43,7 +42,6 @@ export function render() {
     }
 
     renderBlocklists();
-    renderEdition();
     syncSelectedControlState();
 
     syncSchedulerChromeVisibility();

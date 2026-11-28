@@ -94,6 +94,10 @@ pub fn run() -> ! {
         }
     };
 
+    // Push once on connect.
+    let (domains, blocks) = derive_payload(&data_path);
+    send_payload(&domains, &blocks, false);
+
     // Background refresh: file-watch + 30 s poll. Read stdin on its
     // own thread so native-host updates do not depend on the extension
     // sending heartbeat messages. Native messaging is commonly quiet
@@ -106,50 +110,17 @@ pub fn run() -> ! {
     // the app's foreground grant only lasts until the user's next input.
     let (slow, fast) = (Duration::from_secs(2), Duration::from_millis(250));
     spawn_file_watcher(&data_path, slow, tx.clone(), || HostEvent::Refresh);
-    #[cfg(feature = "classroom")]
-    spawn_file_watcher(
-        &crate::classroom_policy::room_path(&data_path),
-        slow,
-        tx.clone(),
-        || HostEvent::Refresh,
-    );
     spawn_file_watcher(&settings_path, fast, tx.clone(), || HostEvent::OpenSettings);
     spawn_poller(tx.clone());
     spawn_stdin_reader(tx);
 
-    // Push once on connect.
-    let (domains, blocks) = derive_payload(&data_path);
-    #[cfg(feature = "classroom")]
-    let mut room_deadline = classroom_deadline(&blocks);
-    send_payload(&domains, &blocks, false);
-
     // On any refresh signal (file-watch or poll tick), re-derive and
     // push. Stdin events only keep lifecycle/logging wired up.
     loop {
-        #[cfg(not(feature = "classroom"))]
-        let event = rx.recv();
-        #[cfg(feature = "classroom")]
-        let event = match room_deadline {
-            Some(deadline) => {
-                let delay = Duration::from_millis(
-                    deadline.saturating_sub(crate::classroom_policy::clock_ms()),
-                );
-                match rx.recv_timeout(delay) {
-                    Ok(event) => Ok(event),
-                    Err(mpsc::RecvTimeoutError::Timeout) => Ok(HostEvent::Refresh),
-                    Err(mpsc::RecvTimeoutError::Disconnected) => Err(mpsc::RecvError),
-                }
-            }
-            None => rx.recv(),
-        };
-        match event {
+        match rx.recv() {
             Ok(HostEvent::Refresh) => {
                 log_to_file("refresh signal; deriving payload");
                 let (domains, blocks) = derive_payload(&data_path);
-                #[cfg(feature = "classroom")]
-                {
-                    room_deadline = classroom_deadline(&blocks);
-                }
                 send_payload(&domains, &blocks, false);
             }
             // A full payload, not a bare flag: older extensions replace their
@@ -157,10 +128,6 @@ pub fn run() -> ! {
             Ok(HostEvent::OpenSettings) => {
                 let key = std::fs::read_to_string(&settings_path).unwrap_or_default();
                 let (domains, blocks) = derive_payload(&data_path);
-                #[cfg(feature = "classroom")]
-                {
-                    room_deadline = classroom_deadline(&blocks);
-                }
                 send_payload(&domains, &blocks, opens_settings_for(&key, &launcher));
             }
             Ok(HostEvent::Recv(s)) => {
@@ -409,13 +376,15 @@ fn spawn_file_watcher(
     let path = path.to_path_buf();
     // We poll mtime rather than depend on the `notify` crate so this
     // module stays dependency-light and works identically on every OS.
-    let mut last = mtime(&path);
-    std::thread::spawn(move || loop {
-        std::thread::sleep(every);
-        let current = mtime(&path);
-        if current != last {
-            last = current;
-            let _ = tx.send(event());
+    std::thread::spawn(move || {
+        let mut last = mtime(&path);
+        loop {
+            std::thread::sleep(every);
+            let current = mtime(&path);
+            if current != last {
+                last = current;
+                let _ = tx.send(event());
+            }
         }
     });
 }
@@ -496,17 +465,6 @@ pub fn derive_payload(data_path: &std::path::Path) -> (Vec<String>, Vec<BlockInf
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis() as u64)
         .unwrap_or(0);
-
-    #[cfg(feature = "classroom")]
-    let classroom = match crate::classroom_policy::active_room(data_path, now_ms)
-        .filter(|room| !room.websites.is_empty())
-    {
-        // Personal rules cannot widen the room or block its required sites.
-        Some(room) if room.is_allowlist() => {
-            return (Vec::new(), vec![classroom_block_info(&room)])
-        }
-        room => room.map(|room| classroom_block_info(&room)),
-    };
 
     let blocklists = data
         .get("blocklists")
@@ -627,41 +585,8 @@ pub fn derive_payload(data_path: &std::path::Path) -> (Vec<String>, Vec<BlockInf
         }
     }
 
-    #[cfg(feature = "classroom")]
-    if let Some(room) = classroom {
-        domains.extend(room.domains.iter().cloned());
-        blocks.push(room);
-    }
     blocks.sort_by_key(|b| b.ends_at.unwrap_or(u64::MAX));
     (domains.into_iter().collect(), blocks)
-}
-
-#[cfg(feature = "classroom")]
-fn classroom_block_info(room: &crate::classroom_policy::Room) -> BlockInfo {
-    BlockInfo {
-        blocklist_id: format!("classroom:{}", room.room_id),
-        name: Some(room.name.clone()),
-        emoji: None,
-        color: None,
-        mode: room.mode.as_str().to_string(),
-        domains: room
-            .websites
-            .iter()
-            .map(|site| normalize_website_entry(site))
-            .collect(),
-        apps: room.app_names().cloned().collect(),
-        source: "classroom",
-        ends_at: Some(room.ends_at),
-        started_at: Some(room.started_at),
-    }
-}
-
-#[cfg(feature = "classroom")]
-fn classroom_deadline(blocks: &[BlockInfo]) -> Option<u64> {
-    blocks
-        .iter()
-        .find(|block| block.source == "classroom")?
-        .ends_at
 }
 
 /// Backward-compatible wrapper that returns just the flat domain list.
@@ -674,16 +599,6 @@ pub fn derive_blocklist(data_path: &std::path::Path) -> Vec<String> {
 /// segments. App-only schedules (no websites) still contribute here
 /// even though `derive_payload` only surfaces domains.
 pub fn derive_blocked_apps(data_path: &std::path::Path) -> Vec<String> {
-    #[cfg(feature = "classroom")]
-    if let Some(room) =
-        crate::classroom_policy::active_room(data_path, crate::classroom_policy::clock_ms())
-    {
-        return desired_classroom_apps(data_path, &room).0;
-    }
-    derive_personal_blocked_apps(data_path)
-}
-
-pub(crate) fn derive_personal_blocked_apps(data_path: &std::path::Path) -> Vec<String> {
     let data = match crate::data_cache::read(data_path) {
         Some(d) => d,
         None => return vec![],
@@ -782,16 +697,6 @@ pub(crate) fn derive_personal_blocked_apps(data_path: &std::path::Path) -> Vec<S
 /// Effective allowed-app set for allowlist-mode blocks at `now()`.
 /// Mirrors the frontend's `collectAllowedApps` merge.
 pub fn derive_allowed_apps(data_path: &std::path::Path) -> Vec<String> {
-    #[cfg(feature = "classroom")]
-    if let Some(room) =
-        crate::classroom_policy::active_room(data_path, crate::classroom_policy::clock_ms())
-    {
-        return desired_classroom_apps(data_path, &room).1;
-    }
-    derive_personal_allowed_apps(data_path)
-}
-
-pub(crate) fn derive_personal_allowed_apps(data_path: &std::path::Path) -> Vec<String> {
     let data = match crate::data_cache::read(data_path) {
         Some(d) => d,
         None => return vec![],
@@ -885,28 +790,6 @@ pub(crate) fn derive_personal_allowed_apps(data_path: &std::path::Path) -> Vec<S
     }
 
     apps.into_iter().collect()
-}
-
-#[cfg(feature = "classroom")]
-pub(crate) fn desired_classroom_apps(
-    data_path: &std::path::Path,
-    room: &crate::classroom_policy::Room,
-) -> (Vec<String>, Vec<String>, bool) {
-    use std::collections::BTreeSet;
-    let room_apps = room.app_names().cloned();
-    if room.is_allowlist() && !room.apps.is_empty() {
-        let allowed = room_apps.collect::<BTreeSet<_>>().into_iter().collect();
-        return (Vec::new(), allowed, true);
-    }
-    let blocked = derive_personal_blocked_apps(data_path)
-        .into_iter()
-        .chain(room_apps)
-        .collect::<BTreeSet<_>>()
-        .into_iter()
-        .collect();
-    let allowed = derive_personal_allowed_apps(data_path);
-    let allowlist_active = !allowed.is_empty();
-    (blocked, allowed, allowlist_active)
 }
 
 #[derive(Debug, Clone, Copy)]

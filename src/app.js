@@ -79,7 +79,6 @@ import { setupTheme, setupUiZoomShortcuts } from './theme.js';
 import { checkForAppUpdate, updateBannerWhatsNewButtonHtml } from './update-banner.js';
 import { updateDownloadInProgress } from './update-banner.js';
 import { setupUsagePingToggle, startUsagePing } from './usage-ping.js';
-import { editionPrivacyLead, setupEdition } from '@app-edition';
 import { applyStoreReviewPromptCopy, startStoreReviewPrompt } from './store-review-prompt.js';
 import { applyStartWarningsLanguage, setupStartWarningsOnboarding, setupStartWarningsToggle, syncIOSStartWarnings } from './ios-start-warnings.js';
 import { getChallengeController } from './challenge-controller.js';
@@ -172,7 +171,6 @@ export async function runPostAcceptanceStartup() {
 
     startupInitializationPromise = (async () => {
         await runExpiryOnce(); // Reconcile blocks and pauses that expired while the app was closed.
-        await setupEdition();
 
         // Paint desktop state before native reconciliation; iOS waits for Screen Time.
         const renderedBeforeNativeStartup = !state.isIOS;
@@ -1006,7 +1004,7 @@ export function applyEulaOnboardingLanguage() {
     const privacyTitle = document.getElementById('eula-privacy-title');
     if (privacyTitle) privacyTitle.textContent = tSettings('eulaPrivacyTitle');
     const privacyLead = document.getElementById('eula-privacy-lead');
-    if (privacyLead) privacyLead.textContent = editionPrivacyLead(getSettingsLanguage()) ?? tSettings('eulaPrivacyLead');
+    if (privacyLead) privacyLead.textContent = tSettings('eulaPrivacyLead');
     const howWeCountSummary = document.getElementById('eula-how-we-count-summary');
     if (howWeCountSummary) howWeCountSummary.textContent = tSettings('eulaHowWeCount');
     const howWeCountBody = document.getElementById('eula-how-we-count-body');

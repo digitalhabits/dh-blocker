@@ -527,8 +527,6 @@ pub struct Handle {
     /// False until the first `set_policy`, so that call is a baseline
     /// rather than a block-start transition (see `allowlist_block_started`).
     policy_seen: AtomicBool,
-    #[cfg(feature = "classroom")]
-    classroom_allowlist_epoch: Option<String>,
     allowlist_warn_pending: Arc<AtomicBool>,
     pending_warning_apps: PendingWarningApps,
     stop: Arc<AtomicBool>,
@@ -537,15 +535,6 @@ pub struct Handle {
 }
 
 impl Handle {
-    #[cfg(feature = "classroom")]
-    pub(crate) fn track_classroom_allowlist(&mut self, epoch: Option<&str>) -> bool {
-        let started = epoch.is_some()
-            && epoch != self.classroom_allowlist_epoch.as_deref()
-            && self.policy_seen.load(Ordering::SeqCst);
-        self.classroom_allowlist_epoch = epoch.map(String::from);
-        started
-    }
-
     /// Update blocklist-mode blocked apps and allowlist-mode allowed apps.
     pub fn set_policy(
         &self,
@@ -712,8 +701,6 @@ pub fn start(app: Option<AppHandle>) -> Handle {
         allowed_apps,
         allowlist_active,
         policy_seen: AtomicBool::new(false),
-        #[cfg(feature = "classroom")]
-        classroom_allowlist_epoch: None,
         allowlist_warn_pending,
         pending_warning_apps,
         stop,
