@@ -367,3 +367,84 @@ fn per_user_fallback_is_native_to_the_platform() {
         "non-macOS fallback must not be macOS-shaped: {shape}"
     );
 }
+
+#[test]
+fn explicit_recovery_archives_exact_bytes_and_restores_a_valid_backup() {
+    let root = temp_root("recovery");
+    let path = root.join(DATA_FILE_NAME);
+    let invalid = b"\xffbroken";
+    fs::write(&path, invalid).unwrap();
+    fs::write(root.join(PRE_SHARED_IMPORT_BACKUP), PER_USER_DATA).unwrap();
+    let archived = super::recover_invalid_store(&path, Default::default).unwrap();
+    assert_eq!(fs::read(archived).unwrap(), invalid);
+    assert_eq!(fs::read(&path).unwrap(), PER_USER_DATA);
+    assert!(super::recover_invalid_store(&path, Default::default).is_err());
+    assert_eq!(fs::read(&path).unwrap(), PER_USER_DATA);
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn recovery_without_backup_preserves_legacy_source_and_creates_readable_data() {
+    let root = temp_root("legacy-recovery");
+    let path = root.join(DATA_FILE_NAME);
+    let legacy = root.join("old.json");
+    fs::write(&legacy, b"{}").unwrap();
+    let archived = super::recover_invalid_store(&path, || (vec![legacy.clone()], vec![])).unwrap();
+    assert_eq!(fs::read(archived).unwrap(), b"{}");
+    assert_eq!(fs::read(legacy).unwrap(), b"{}");
+    assert!(super::read_saved_data(&path).unwrap().blocklists.is_empty());
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn corrupt_shared_import_does_not_hide_a_valid_older_account_store() {
+    let root = temp_root("mixed-recovery");
+    let path = root.join(DATA_FILE_NAME);
+    let shared = root.join("shared.json");
+    let account = root.join("account.json");
+    fs::write(&shared, b"{}").unwrap();
+    fs::write(&account, PER_USER_DATA).unwrap();
+    super::recover_invalid_store(&path, || (vec![shared.clone()], vec![account.clone()])).unwrap();
+    assert_eq!(fs::read(path).unwrap(), PER_USER_DATA);
+    assert_eq!(fs::read(shared).unwrap(), b"{}");
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn recovery_restores_the_imported_rules_and_keeps_them_on_restart() {
+    let root = temp_root("recover-imported");
+    let shared_dir = root.join("shared");
+    let account = root.join("account");
+    let path = write_shared(&account, PER_USER_DATA);
+    age(&path, 120);
+    let rules = br#"{"blocklists":[{"id":"focus","name":"Focus","websites":["example.org"]}],"activeBlocks":[],"settings":{}}"#;
+    let shared = write_shared(&shared_dir, rules);
+    assert!(import_shared_data_into_per_user(&path, std::slice::from_ref(&shared_dir)).unwrap());
+    assert_eq!(fs::read(&path).unwrap(), rules);
+    assert_eq!(
+        fs::read(account.join(PRE_SHARED_IMPORT_BACKUP)).unwrap(),
+        PER_USER_DATA
+    );
+
+    // Another account can change the machine-wide file after our import.
+    fs::write(&shared, SHARED_DATA).unwrap();
+    fs::write(&path, b"damaged").unwrap();
+    let archive = super::recover_invalid_store(&path, || (vec![shared.clone()], vec![])).unwrap();
+    assert_eq!(fs::read(archive).unwrap(), b"damaged");
+    assert_eq!(fs::read(shared).unwrap(), SHARED_DATA);
+    assert!(!import_shared_data_into_per_user(&path, &[shared_dir]).unwrap());
+    assert_eq!(fs::read(path).unwrap(), rules);
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn recovery_after_an_older_import_prefers_its_source_to_the_pre_import_backup() {
+    let root = temp_root("recover-older-import");
+    let path = write_shared(&root, b"damaged");
+    let shared = write_shared(&root.join("shared"), SHARED_DATA);
+    fs::write(root.join(PRE_SHARED_IMPORT_BACKUP), PER_USER_DATA).unwrap();
+
+    super::recover_invalid_store(&path, || (vec![shared], vec![])).unwrap();
+    assert_eq!(fs::read(path).unwrap(), SHARED_DATA);
+    fs::remove_dir_all(root).unwrap();
+}
