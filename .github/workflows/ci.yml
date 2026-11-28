@@ -95,6 +95,13 @@ jobs:
       # Chromium, fails on any failed assertion or a mid-suite crash.
       - run: pnpm test:tier1
 
+  macos-package-sessions:
+    name: macOS package sessions
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: bash scripts/ci/test-macos-pkg-sessions.sh
+
   ios-activity-timing:
     name: iOS one-off activity timing
     runs-on: macos-latest
