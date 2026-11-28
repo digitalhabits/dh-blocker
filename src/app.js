@@ -79,6 +79,7 @@ import { setupTheme, setupUiZoomShortcuts } from './theme.js';
 import { checkForAppUpdate, updateBannerWhatsNewButtonHtml } from './update-banner.js';
 import { updateDownloadInProgress } from './update-banner.js';
 import { setupUsagePingToggle, startUsagePing } from './usage-ping.js';
+import { setupEdition } from '@app-edition';
 import { applyStoreReviewPromptCopy, startStoreReviewPrompt } from './store-review-prompt.js';
 import { applyStartWarningsLanguage, setupStartWarningsOnboarding, setupStartWarningsToggle, syncIOSStartWarnings } from './ios-start-warnings.js';
 import { getChallengeController } from './challenge-controller.js';
@@ -171,6 +172,7 @@ export async function runPostAcceptanceStartup() {
 
     startupInitializationPromise = (async () => {
         await runExpiryOnce(); // Reconcile blocks and pauses that expired while the app was closed.
+        await setupEdition();
 
         // Paint desktop state before native reconciliation; iOS waits for Screen Time.
         const renderedBeforeNativeStartup = !state.isIOS;
