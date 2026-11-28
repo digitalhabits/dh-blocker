@@ -179,22 +179,35 @@ pub fn sync_blocked_apps_from_disk(app: &AppHandle) {
     let desired_blocked = crate::native_host::derive_personal_blocked_apps(&path);
     let desired_allowed = crate::native_host::derive_personal_allowed_apps(&path);
     let allowlist_active = !desired_allowed.is_empty();
-    let previous_blocked: HashSet<String> = handle.current_apps().into_iter().collect();
-    let newly_added_blocked: Vec<String> = desired_blocked
-        .iter()
-        .filter(|a| !previous_blocked.contains(*a))
-        .cloned()
-        .collect();
-    // No explicit block-start flag from disk sync: the watcher derives the
-    // inactive→active transition from its own previous state (see
-    // `app_watcher::allowlist_block_started`), so this sync arms the
-    // warning sweep exactly when the file flips into an allow block.
-    handle.set_policy(
+    // The watcher detects personal allowlist starts from its previous state.
+    apply_disk_policy(
+        handle,
         desired_blocked,
-        newly_added_blocked,
         desired_allowed,
         allowlist_active,
         false,
+    );
+}
+
+fn apply_disk_policy(
+    handle: &Handle,
+    blocked: Vec<String>,
+    allowed: Vec<String>,
+    allowlist_active: bool,
+    allowlist_started: bool,
+) {
+    let previous_blocked: HashSet<String> = handle.current_apps().into_iter().collect();
+    let newly_added = blocked
+        .iter()
+        .filter(|app| !previous_blocked.contains(*app))
+        .cloned()
+        .collect();
+    handle.set_policy(
+        blocked,
+        newly_added,
+        allowed,
+        allowlist_active,
+        allowlist_started,
     );
 }
 
@@ -212,15 +225,9 @@ fn apply_classroom_policy(handle: &mut Handle, path: &std::path::Path) -> bool {
     };
     let (blocked, allowed, allowlist_active) =
         crate::native_host::desired_classroom_apps(path, &room);
-    let previous_blocked: HashSet<String> = handle.current_apps().into_iter().collect();
-    let newly_added = blocked
-        .iter()
-        .filter(|app| !previous_blocked.contains(*app))
-        .cloned()
-        .collect();
-    handle.set_policy(
+    apply_disk_policy(
+        handle,
         blocked,
-        newly_added,
         allowed,
         allowlist_active,
         allowlist_started,
