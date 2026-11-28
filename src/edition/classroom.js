@@ -20,6 +20,16 @@ let notice = '';
 let lastBarHtml;
 let returnFocus;
 
+const PRIVACY_LEAD = {
+    en: 'When you join a classroom room, the service shares the name you confirm and your check-in status with your teacher. Your teacher cannot see which websites or apps you use.',
+    da: 'Når du deltager i et klasserum, deler tjenesten det navn, du bekræfter, og din status i rummet med din lærer. Din lærer kan ikke se, hvilke hjemmesider eller apps du bruger.',
+    'zh-CN': '加入课堂房间时，服务会向老师提供你确认的姓名和签到状态。老师无法看到你使用了哪些网站或应用。',
+};
+
+export function editionPrivacyLead(language) {
+    return PRIVACY_LEAD[language] ?? PRIVACY_LEAD.en;
+}
+
 function endTime(timestamp) {
     return new Date(timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
