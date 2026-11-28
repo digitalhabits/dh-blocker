@@ -698,8 +698,9 @@ running regardless.
   leave migration pending for retry and halt uninstall before app removal.
 - Windows setup saves recovery copies at the start of a same-product upgrade
   wizard, before maintenance can run the older uninstaller. Legacy hosts and
-  helper artefacts cause setup to block the maintenance uninstaller before launch.
-  `/UPDATE` allows an in-place NSIS upgrade. An older MSI requires administrator
+  helper artefacts cause setup to select an in-place NSIS upgrade and skip the
+  maintenance uninstaller, including when launched without `/UPDATE`.
+  An older MSI requires administrator
   review because Tauri invokes its uninstaller even in update mode. Silent setup
   stops when it finds a same-product MSI and directs the caller to interactive
   setup. If the live hosts file changes before installation, setup leaves the file
