@@ -107,3 +107,47 @@ other accounts, so do not delete them as obsolete installation debris. On macOS,
 in-app uninstall removes autostart entries and native-messaging manifests;
 user data is retained unless the user chooses deletion (`delete_user_data` in
 `src-tauri/src/commands/uninstall.rs`).
+## Testing the desktop installer check
+
+Current macOS PKG and Windows NSIS installers check for the other edition
+before copying the app. The macOS check covers the named bundles in
+`/Applications`. The Windows check covers direct installs registered to
+the invoking account or machine and the default install paths. Windows
+installers share a lock from the install hook until process exit. WebView2
+setup, creation of the destination directory and any same-edition reinstall
+prompt in Tauri can happen before the hook. Previously shipped installers,
+Windows Store/MSIX/MSI, and macOS drag-and-drop installs do not run these
+checks. Renamed or moved Mac bundles and installs under other user profiles
+are outside this coverage.
+
+Use a disposable VM for install tests. Build local unsigned packages from a
+checkout with no signing credentials. For each Classroom build, use a
+separate `CARGO_TARGET_DIR` to keep its app and install outputs isolated.
+
+On macOS, set `BUILD_MAC_TARGET=""` for the wrapper to use the native build:
+
+```sh
+export BUILD_MAC_TARGET=""
+export CARGO_TARGET_DIR="$PWD/src-tauri/target/regular"
+pnpm exec tauri build --bundles app --config src-tauri/tauri.installer-test.conf.json
+scripts/build-mac-pkg.sh --release
+
+export CARGO_TARGET_DIR="$PWD/src-tauri/target/classroom"
+pnpm exec tauri build --bundles app --config src-tauri/tauri.classroom.conf.json --config src-tauri/tauri.installer-test.conf.json
+scripts/build-mac-pkg.sh --release --classroom
+```
+
+On Windows (PowerShell):
+
+```powershell
+pnpm exec tauri build --bundles nsis --no-sign --config src-tauri/tauri.installer-test.conf.json
+$env:CARGO_TARGET_DIR = Join-Path $PWD 'src-tauri\target\classroom'
+pnpm exec tauri build --bundles nsis --no-sign --config src-tauri/tauri.classroom.conf.json --config src-tauri/tauri.installer-test.conf.json
+```
+
+Install the regular build, then attempt Classroom. Check that the installer
+fails, the regular app remains installed, and the Classroom app is absent.
+Uninstall the regular app and retry Classroom. Repeat in the opposite
+direction. On Windows, repeat with the NSIS `/S` switch and check for exit
+code 1, including when the installed edition is in a custom directory. Also
+check that reinstalling the same edition still works.
