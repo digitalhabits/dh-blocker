@@ -1,6 +1,9 @@
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::PathBuf;
+// Keep handle-based data paths and the native host's handle-free path aligned.
+#[cfg(not(target_os = "ios"))]
+use crate::product_identity::BUNDLE_ID;
 // Only `set_window_size` needs this, and that command is desktop-only.
 #[cfg(not(target_os = "ios"))]
 use tauri::WebviewWindow;
@@ -160,10 +163,6 @@ pub struct Settings {
 
 /// Name of the data file in every location it has ever lived.
 pub(crate) const DATA_FILE_NAME: &str = "redd-block-data.json";
-
-/// Per-user directory name — the Tauri bundle identifier, so this
-/// matches `app_data_dir()` for handle-free callers.
-const APP_DIR_NAME: &str = "com.reddblock";
 
 #[cfg(not(target_os = "ios"))]
 const PRE_SHARED_IMPORT_BACKUP: &str = "redd-block-data.pre-shared-import.json";
@@ -436,6 +435,9 @@ fn import_sources() -> Vec<PathBuf> {
     if let Some(dirs) = TEST_IMPORT_SOURCES.lock().unwrap().clone() {
         return dirs;
     }
+    if cfg!(feature = "classroom") {
+        return Vec::new();
+    }
     legacy_shared_dirs()
 }
 
@@ -493,7 +495,7 @@ fn per_user_data_path_static() -> PathBuf {
 #[cfg(not(target_os = "ios"))]
 fn per_user_data_path_from(data_dir: Option<PathBuf>, home: Option<PathBuf>) -> PathBuf {
     if let Some(dir) = data_dir {
-        return dir.join(APP_DIR_NAME).join(DATA_FILE_NAME);
+        return dir.join(BUNDLE_ID).join(DATA_FILE_NAME);
     }
 
     // Only reachable on a broken environment (no $HOME, no %APPDATA%).
@@ -508,7 +510,7 @@ fn per_user_data_path_from(data_dir: Option<PathBuf>, home: Option<PathBuf>) -> 
 
     home.unwrap_or_default()
         .join(relative)
-        .join(APP_DIR_NAME)
+        .join(BUNDLE_ID)
         .join(DATA_FILE_NAME)
 }
 
@@ -978,6 +980,16 @@ pub fn wipe_user_data(app: &AppHandle) {
         if let Err(e) = crate::app_group::remove_blocklist_mirror() {
             log::warn!("wipe_user_data: App Group mirror cleanup failed: {e}");
         }
+    }
+
+    if cfg!(feature = "classroom") {
+        // The regular edition's retained data may still be on disk after
+        // its uninstallation. Classroom only owns its own data container.
+        let path = get_data_path(app);
+        if let Some(dir) = path.parent() {
+            wipe_path(&dir.to_path_buf());
+        }
+        return;
     }
 
     let data_path = get_data_path(app);

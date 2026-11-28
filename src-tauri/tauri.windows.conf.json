@@ -1,5 +1,6 @@
 {
     "build": {
+        "beforeBundleCommand": "node scripts/check-nsis-template.js",
         "features": [
             "desktop"
         ]
@@ -18,7 +19,8 @@
                 "customLanguageFiles": {
                     "English": "./windows/English.nsh"
                 },
-                "installerHooks": "./windows/hooks.nsh"
+                "installerHooks": "./windows/hooks.nsh",
+                "template": "./windows/installer.nsi"
             }
         }
     }

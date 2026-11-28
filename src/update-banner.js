@@ -1,6 +1,7 @@
 // Update banner: release-notes panel, download button, version check.
 // Extracted verbatim from app.js.
 import { state } from './state.js';
+import { UPDATE_MANIFEST_URL } from '@app-edition';
 import { message } from '@tauri-apps/plugin-dialog';
 import { tauriAPI } from './tauri-api.js';
 import { tSettings, tSettingsFmt } from './i18n.js';
@@ -281,7 +282,8 @@ export async function checkForAppUpdate() {
         const currentVersion = await tauriAPI.getAppVersion();
         if (!currentVersion) return;
 
-        const response = await fetch(`https://digitalhabits.github.io/dh-blocker/latest-versions.json?t=${Date.now()}`);
+        const response = await fetch(`${UPDATE_MANIFEST_URL}?t=${Date.now()}`);
+        if (!response.ok) return;
         const manifest = await response.json();
         const platformKey = getLatestVersionPlatformKey();
         const latestVersion = manifest[platformKey];

@@ -50,6 +50,9 @@ function main() {
 
     let macosPkgSha256 = args.macosPkgSha256;
     if (args.macosPkgPath) {
+        if (path.basename(args.macosPkgPath).startsWith('Blocker-Classroom-')) {
+            throw new Error('Classroom publication is blocked. Its installer cannot update the regular feed.');
+        }
         if (!fs.existsSync(args.macosPkgPath)) {
             throw new Error(`macOS pkg not found: ${args.macosPkgPath}`);
         }

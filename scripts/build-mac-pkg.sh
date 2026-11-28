@@ -37,14 +37,27 @@ fi
 CARGO_TARGET_DIR="$(node -e 'process.stdout.write(require("./scripts/build-env").getCargoTargetDir(process.env))')"
 
 PROFILE="debug"
-if [[ "${1:-}" == "--release" ]]; then
-    PROFILE="release"
-fi
-
+EDITION="regular"
 APP_NAME="Digital Habits Blocker"
 PKG_SLUG="Digital-Habits-Blocker"
 BUNDLE_ID="com.reddblock"
 SCRIPTS_DIR="scripts/macos-pkg/scripts"
+ARTIFACT_DIR="for-distribution"
+for arg; do
+    case "$arg" in
+        --release) PROFILE="release" ;;
+        --classroom) EDITION="classroom" ;;
+        *) echo "Unknown option: $arg" >&2; exit 1 ;;
+    esac
+done
+if [[ "$EDITION" == "classroom" ]]; then
+    APP_NAME="Blocker Classroom"
+    PKG_SLUG="Blocker-Classroom"
+    BUNDLE_ID="com.reddblock.classroom"
+    CARGO_TARGET_DIR="$CARGO_TARGET_DIR/classroom"
+    ARTIFACT_DIR="$ARTIFACT_DIR/classroom"
+    unset APPLE_DEVELOPER_INSTALLER_IDENTITY APPLE_NOTARIZE_USER APPLE_NOTARIZE_PASS
+fi
 
 # Match build-mac.sh: universal build by default so the resulting .pkg works on
 # both Intel and Apple Silicon. Set BUILD_MAC_TARGET="" to use the legacy
@@ -65,7 +78,7 @@ APP_PATH="${BUNDLE_BASE}/macos/${APP_NAME}.app"
 
 # Fall back to the legacy non-target path if the targeted .app is missing
 # (e.g. someone ran a plain `tauri build` instead of `pnpm build:mac`).
-if [[ ! -d "$APP_PATH" && -n "$BUILD_TARGET" ]]; then
+if [[ "$EDITION" == "regular" && ! -d "$APP_PATH" && -n "$BUILD_TARGET" ]]; then
     LEGACY_BUNDLE_BASE="${REPO_ROOT}/src-tauri/target/${BUILD_TARGET}/${PROFILE}/bundle"
     if [[ ! -d "$LEGACY_BUNDLE_BASE" ]]; then
         LEGACY_BUNDLE_BASE="${REPO_ROOT}/src-tauri/target/${PROFILE}/bundle"
@@ -81,6 +94,11 @@ fi
 if [[ ! -d "$APP_PATH" ]]; then
     echo "ERROR: $APP_PATH not found."
     echo "       Run 'pnpm build:mac' first (or 'pnpm tauri build' for a single-arch dev build)."
+    exit 1
+fi
+
+if [[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP_PATH/Contents/Info.plist")" != "$BUNDLE_ID" ]]; then
+    echo "Wrong bundle identifier for $EDITION: $APP_PATH" >&2
     exit 1
 fi
 
@@ -124,6 +142,7 @@ fi
 # maintenance.
 PKG_SCRIPTS_DIR=$(mktemp -d /tmp/redd-block-pkgscripts.XXXXXX)
 cp "$SCRIPTS_DIR"/* "$PKG_SCRIPTS_DIR/"
+printf '%s\n' "$EDITION" > "$PKG_SCRIPTS_DIR/edition"
 cp "src-tauri/src/commands/migration/cleanup.sh" "$PKG_SCRIPTS_DIR/cleanup.sh"
 chmod 755 "$PKG_SCRIPTS_DIR"/preinstall "$PKG_SCRIPTS_DIR"/postinstall
 echo "Bundled scripts in $PKG_SCRIPTS_DIR:"
@@ -243,7 +262,7 @@ ls -lh "$DIST_PKG"
 
 # Mirror build-mac.sh: also drop a copy in for-distribution/ so all shippable
 # artifacts (.app, .dmg, .pkg) live in one well-known folder.
-mkdir -p for-distribution
-DIST_PKG_COPY="for-distribution/$(basename "$DIST_PKG")"
+mkdir -p "$ARTIFACT_DIR"
+DIST_PKG_COPY="$ARTIFACT_DIR/$(basename "$DIST_PKG")"
 cp "$DIST_PKG" "$DIST_PKG_COPY"
 echo "Copied to: $DIST_PKG_COPY"

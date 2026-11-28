@@ -13,6 +13,8 @@
     "build:mac-pkg": "./scripts/build-mac-pkg.sh --release",
     "build:mac-pkg:debug": "./scripts/build-mac-pkg.sh",
     "build:mac-all": "pnpm run build:mac && pnpm run build:mac-pkg",
+    "build:mac:classroom": "bash ./scripts/build-mac.sh --classroom && bash ./scripts/build-mac-pkg.sh --release --classroom",
+    "build:win:classroom": "powershell -ExecutionPolicy Bypass -File ./scripts/build-win.ps1 -Classroom -Unsigned",
     "build:ios": "bash ./scripts/ios-appstore-build.sh",
     "build:win": "powershell -ExecutionPolicy Bypass -File ./scripts/build-win.ps1",
     "build:win:unsigned": "powershell -ExecutionPolicy Bypass -File ./scripts/build-win.ps1 -Unsigned",

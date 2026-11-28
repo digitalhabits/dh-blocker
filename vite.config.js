@@ -83,11 +83,20 @@ export default defineConfig(async ({ mode }) => ({
         __SYSTEM_TEST_BUILD__: JSON.stringify(process.env.REDD_BLOCK_SYSTEM_TEST_BUILD === '1'),
     },
 
+    resolve: {
+        alias: {
+            '@app-edition': fileURLToPath(new URL(
+                mode === 'classroom' ? './src/edition/classroom.js' : './src/edition/regular.js',
+                import.meta.url,
+            )),
+        },
+    },
+
     // Root directory is src/
     root: 'src',
 
     build: {
-        outDir: '../dist',
+        outDir: mode === 'classroom' ? '../dist-classroom' : '../dist',
         emptyOutDir: true,
         target: SUPPORTED_BROWSER_TARGETS,
         cssTarget: SUPPORTED_BROWSER_TARGETS,

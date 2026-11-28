@@ -75,6 +75,28 @@ Also turn on **Settings → System → For developers → Developer Mode**. If `
 
 Built artifacts are copied to `for-distribution/` for upload or direct distribution.
 
+#### Blocker Classroom desktop builds
+
+`pnpm build:mac:classroom` and `pnpm build:win:classroom` produce local
+test installers under `for-distribution/classroom/`. The app uses the
+`classroom` Cargo feature and Vite mode, a separate desktop data container,
+and its own update feed and asset names. The regular build commands continue
+to build Digital Habits Blocker. The new macOS packages and Windows NSIS
+installers check for the opposite edition before installation and share an
+installer lock. Uninstall the other edition before switching.
+
+Classroom publication is blocked. Keep its version manifest empty and its
+artifacts outside the regular release pipeline. On Windows the guarded NSIS
+installers can check the installing account and machine-wide direct
+registrations. They cannot see every other account's current-user or Store
+installation. On macOS the check covers the known bundle names in system and
+local users' Applications directories. Moved or renamed copies can fall
+outside this check. Historical installers, MSI, Microsoft Store packages
+and manually copied apps can install without running the new checks. Before
+publishing, close those gaps and verify both installation orders on each
+platform, including across accounts. Update the pinned NSIS template and its
+verification script together when upgrading Tauri CLI.
+
 ### Testing
 
 See [testing.md](testing.md) for test commands, coverage limits and visual checks,
