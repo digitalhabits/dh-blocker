@@ -131,6 +131,8 @@ summarized below:
 | `release.yml` | macOS (.pkg) | `cargo test --lib` before signing | every release run |
 | `rust-ci.yml` | Rust unit tests | `cargo test --lib` on `macos-latest` | `src-tauri/**` changes, on PRs and `main` |
 | `rust-ci.yml` | Clippy (desktop) | `cargo clippy --lib --bins --tests --locked -- -D warnings` on `macos-latest` **and** `windows-latest` | `src-tauri/**` changes, on PRs and `main` |
+| `rust-ci.yml` | Classroom backend and update feed | Classroom Cargo tests and Clippy on macOS and Windows, plus both Vite bundle checks | backend or edition build changes, on PRs and `main` |
+| `classroom-install.yml` | [Hosted Classroom installer acceptance](e2e/classroom-install/README.md) | Current standard and Classroom PKG/NSIS install, rejection, upgrade, uninstall, switching and simultaneous attempts | installer and build metadata PRs, or manual dispatch |
 | `e2e-ci.yml` | Tier 2 (macOS + Windows) | `runIntegrationTests('full')` against a real built app over WebDriver | Tier 2 sources, `e2e/**`, `vite.config.js`, on PRs and `main` |
 
 Notes on the non-obvious choices:
