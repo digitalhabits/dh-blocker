@@ -1,0 +1,86 @@
+export const ROOM_CODE_LENGTH = 6;
+export const ROOM_NAME_LIMIT = 60;
+const ROOM_MAX_MS = 4 * 60 * 60_000;
+const MAX_CHALLENGE_WORDS = 150;
+
+export function normaliseRoomCode(input) {
+    return input.toUpperCase().replace(/[\s-]/g, '');
+}
+
+export function normaliseName(input) {
+    return Array.from(input.trim().replace(/\s+/g, ' ')).slice(0, ROOM_NAME_LIMIT).join('');
+}
+
+function validLeave(leave) {
+    if (leave?.type === 'challenge') {
+        return Number.isInteger(leave.words) && leave.words >= 1 && leave.words <= MAX_CHALLENGE_WORDS;
+    }
+    return leave?.type === 'code'
+        && typeof leave.salt === 'string' && /^[0-9a-f]{16,64}$/.test(leave.salt)
+        && typeof leave.codeHash === 'string' && /^[0-9a-f]{64}$/.test(leave.codeHash);
+}
+
+function validList(value) {
+    return Array.isArray(value) && value.every((entry) => typeof entry === 'string' && entry.trim().length > 0);
+}
+
+export function validatePreview(room, now = Date.now()) {
+    if (!room || !Number.isSafeInteger(room.endsAt) || room.endsAt <= now || room.endsAt - now > ROOM_MAX_MS) return null;
+    if (typeof room.roomId !== 'string' || !/^[a-zA-Z0-9_-]{1,80}$/.test(room.roomId)) return null;
+    if (typeof room.name !== 'string' || !normaliseName(room.name)) return null;
+    if (room.mode !== 'allowlist' && room.mode !== 'blocklist') return null;
+    if (!validList(room.websites) || !validList(room.apps) || (!room.websites.length && !room.apps.length)) return null;
+    if (!validLeave(room.leave)) return null;
+    const { roomId, mode, websites, apps, endsAt, leave } = room;
+    return { roomId, name: normaliseName(room.name), mode, websites, apps, endsAt, leave };
+}
+
+// macOS matches bundle names, Windows matches executable names. Expand only
+// the named application, alongside the teacher's original entry.
+const APP_ALIASES = [
+    ['Google Chrome', 'chrome'], ['Microsoft Edge', 'msedge'], ['Brave Browser', 'brave'],
+    ['Microsoft Word', 'WINWORD'], ['Microsoft Excel', 'EXCEL'], ['Microsoft PowerPoint', 'POWERPNT'],
+    ['Microsoft Outlook', 'OUTLOOK', 'olk'], ['Microsoft OneNote', 'ONENOTE'], ['Microsoft Teams', 'ms-teams'],
+    ['Visual Studio Code', 'Code'], ['zoom.us', 'Zoom'], ['Adobe Acrobat Reader', 'AcroRd32'],
+];
+
+export function appMatches(app) {
+    const original = app.trim();
+    const key = original.replace(/\.exe$/i, '').toLowerCase();
+    const aliases = APP_ALIASES.find((names) => names.some((name) => name.toLowerCase() === key));
+    return [original, ...(aliases || [])];
+}
+
+export function expandAppAliases(apps) {
+    return [...new Map(apps.flatMap(appMatches).map((app) => [app.toLowerCase(), app])).values()];
+}
+
+export function missingAllowedApps(apps, installed) {
+    if (!installed.length) return [];
+    const names = new Set(installed.map((name) => name.toLowerCase().replace(/\.exe$/i, '')));
+    return apps.filter((app) => !appMatches(app).some((name) => names.has(name.toLowerCase().replace(/\.exe$/i, ''))));
+}
+
+function hex(bytes) {
+    return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+export function newJoinEpoch(crypto = globalThis.crypto) {
+    if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+    const bytes = crypto.getRandomValues(new Uint8Array(16));
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    const value = hex(bytes);
+    return `${value.slice(0, 8)}-${value.slice(8, 12)}-${value.slice(12, 16)}-${value.slice(16, 20)}-${value.slice(20)}`;
+}
+
+let installId;
+export function getInstallId() {
+    if (installId) return installId;
+    const key = 'classroomInstallId';
+    try { installId = globalThis.localStorage.getItem(key); } catch { /* This run only. */ }
+    if (installId && /^[0-9a-f-]{36}$/.test(installId)) return installId;
+    installId = newJoinEpoch();
+    try { globalThis.localStorage.setItem(key, installId); } catch { /* This run only. */ }
+    return installId;
+}
