@@ -93,7 +93,6 @@ function installerFor(edition, role, version) {
 
 const manifest = { source: process.env.GITHUB_SHA, platform: process.platform, editions: {} };
 try {
-    build(process.execPath, ['scripts/ensure-dev-icons.js'], target);
     const editions = selection ? ['classroom'] : ['standard', 'classroom'];
     const roles = selection ? ['current'] : ['older', 'current'];
     for (const edition of editions) {
