@@ -1,9 +1,0 @@
-{
-  "bundle": {
-    "active": true,
-    "targets": ["nsis"],
-    "windows": {
-      "signCommand": null
-    }
-  }
-}

@@ -142,9 +142,6 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Check Classroom publication hold
-        run: node scripts/check-classroom-publication.js
-
       - name: Lint
         run: pnpm lint
 

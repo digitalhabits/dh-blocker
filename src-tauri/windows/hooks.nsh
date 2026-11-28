@@ -4,47 +4,6 @@
 ; windows/ — so File would miss legacy-preinstall.ps1 at makensis time.
 !define LEGACY_PREINSTALL_PS1 "${__FILEDIR__}\legacy-preinstall.ps1"
 
-!define EDITION_PREFLIGHT_PS1 "${__FILEDIR__}\edition-preflight.ps1"
-
-; Called from .onInit before the reinstall page, WebView setup, SetOutPath
-; or migration. The process holds the shared handle until install exits.
-!macro BLOCKER_EDITION_INSTALL_GUARD
-  System::Call 'kernel32::CreateMutexW(p 0, i 0, w "Global\DigitalHabitsBlockerInstaller") p.r0 ?e'
-  Pop $1
-  ${If} $0 = 0
-  ${OrIf} $1 = 183
-    MessageBox MB_ICONSTOP "Another Blocker installation is running, or its lock could not be acquired." /SD IDOK
-    SetErrorLevel 1
-    Quit
-  ${EndIf}
-
-  !if "${BUNDLEID}" == "com.reddblock.classroom"
-    StrCpy $0 "classroom"
-    StrCpy $1 "Digital Habits Blocker"
-  !else
-    StrCpy $0 "regular"
-    StrCpy $1 "Blocker Classroom"
-  !endif
-  InitPluginsDir
-  File "/oname=$PLUGINSDIR\edition-preflight.ps1" "${EDITION_PREFLIGHT_PS1}"
-  ; Use native PowerShell when NSIS runs under WOW64.
-  StrCpy $2 "$SYSDIR\WindowsPowerShell\v1.0\powershell.exe"
-  IfFileExists "$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe" 0 +2
-  StrCpy $2 "$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe"
-  nsExec::Exec '"$2" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\edition-preflight.ps1" $0'
-  Pop $0
-  Delete "$PLUGINSDIR\edition-preflight.ps1"
-  ${If} $0 = 2
-    MessageBox MB_ICONSTOP "Uninstall $1 before installing ${PRODUCTNAME}." /SD IDOK
-    SetErrorLevel 1
-    Quit
-  ${ElseIf} $0 != 0
-    MessageBox MB_ICONSTOP "Could not check for the other Blocker edition. Installation cancelled." /SD IDOK
-    SetErrorLevel 1
-    Quit
-  ${EndIf}
-!macroend
-
 !macro NSIS_HOOK_PREINSTALL
   ; Best-effort cleanup of a legacy direct-install app so the direct
   ; Digital Habits Blocker installer leaves only one desktop app installed.
@@ -57,13 +16,11 @@
   ; the old app behind. This hook runs the old uninstaller (when present)
   ; and falls back to deleting known legacy install dirs / shortcuts /
   ; Run values. See windows/legacy-preinstall.ps1.
-  !if "${BUNDLEID}" == "com.reddblock"
-    InitPluginsDir
-    File "/oname=$PLUGINSDIR\legacy-preinstall.ps1" "${LEGACY_PREINSTALL_PS1}"
-    nsExec::ExecToLog 'powershell -NoProfile -ExecutionPolicy Bypass -File "$PLUGINSDIR\legacy-preinstall.ps1"'
-    Pop $0
-    Delete "$PLUGINSDIR\legacy-preinstall.ps1"
-  !endif
+  InitPluginsDir
+  File "/oname=$PLUGINSDIR\legacy-preinstall.ps1" "${LEGACY_PREINSTALL_PS1}"
+  nsExec::ExecToLog 'powershell -NoProfile -ExecutionPolicy Bypass -File "$PLUGINSDIR\legacy-preinstall.ps1"'
+  Pop $0
+  Delete "$PLUGINSDIR\legacy-preinstall.ps1"
 !macroend
 
 !macro NSIS_HOOK_POSTINSTALL
@@ -86,7 +43,7 @@
   ;    redd-block.exe between the kill below and the actual file
   ;    deletion that NSIS does after this hook returns. Idempotent —
   ;    schtasks /Delete /F is silent if the task isn't present.
-  nsExec::ExecToLog 'schtasks /Delete /TN "${PRODUCTNAME} Watchdog" /F'
+  nsExec::ExecToLog 'schtasks /Delete /TN "Digital Habits Blocker Watchdog" /F'
   Pop $0
   nsExec::ExecToLog 'schtasks /Delete /TN "ReDD Blocker Watchdog" /F'
   Pop $0

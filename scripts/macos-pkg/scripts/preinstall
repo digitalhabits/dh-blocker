@@ -19,32 +19,11 @@
 # We never fail the install on cleanup errors. The new app's in-app
 # migration code is the safety net.
 
-SCRIPTS_DIR="$(cd "$(dirname "$0")" && pwd -P)" || exit 1
-EDITION="$(cat "$SCRIPTS_DIR/edition")" || exit 1
-# Both editions install to the system volume. Claims are shared across
-# editions and made before quitting a process or touching legacy files.
-if [[ "${3:-}" != "/" ]]; then
-    echo "The Blocker installer requires the running macOS volume." >&2
-    exit 1
-fi
-/usr/bin/perl "$SCRIPTS_DIR/edition-guard.pl" acquire "$EDITION" "$SCRIPTS_DIR" / /Users /private/var/run/dh-blocker-install || exit 1
-
 set +e
 
 LOG=/var/log/redd-block-pkg-preinstall.log
 exec > >(tee -a "$LOG") 2>&1
 echo "=== preinstall $(date '+%F %T') ==="
-
-if [[ "$EDITION" == "classroom" ]]; then
-    # Stop only Classroom from the canonical bundle before its upgrade.
-    pattern='/Applications/Blocker Classroom\.app/Contents/MacOS/redd-block'
-    if pgrep -f "$pattern" >/dev/null; then
-        pkill -TERM -f "$pattern"
-        sleep 2
-        pkill -KILL -f "$pattern"
-    fi
-    exit 0
-fi
 
 # 1. Stop any running app process. Order:
 #    - polite quit (only when the .app is already on disk — on a

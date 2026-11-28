@@ -11,11 +11,9 @@ name: Rust CI
 
 on:
   pull_request:
+    branches: [main]
     paths:
       - 'src-tauri/**'
-      - 'src/edition/**'
-      - 'vite.config.js'
-      - 'e2e/classroom-install/check-bundles.js'
       - 'scripts/build-safari-bridge.sh'
       - 'scripts/*msix*.ps1'
       - '.github/workflows/rust-ci.yml'
@@ -25,9 +23,6 @@ on:
     branches: [main]
     paths:
       - 'src-tauri/**'
-      - 'src/edition/**'
-      - 'vite.config.js'
-      - 'e2e/classroom-install/check-bundles.js'
       - 'scripts/build-safari-bridge.sh'
       - 'scripts/*msix*.ps1'
       - '.github/workflows/rust-ci.yml'
@@ -126,15 +121,3 @@ jobs:
         if: runner.os == 'Windows'
         working-directory: src-tauri
         run: cargo test --lib --locked
-      - name: Build Classroom frontend
-        run: pnpm vite:build --mode classroom
-      - name: Verify that both frontends use their own update feed
-        run: node e2e/classroom-install/check-bundles.js
-      - name: Classroom backend regression tests
-        working-directory: src-tauri
-        shell: bash
-        run: TAURI_CONFIG="$(cat tauri.classroom.conf.json)" cargo test --lib --features classroom --locked
-      - name: Classroom backend Clippy
-        working-directory: src-tauri
-        shell: bash
-        run: TAURI_CONFIG="$(cat tauri.classroom.conf.json)" cargo clippy --lib --bins --tests --features classroom --locked -- -D warnings
