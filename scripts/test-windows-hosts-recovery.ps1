@@ -71,6 +71,16 @@ try {
     Assert-FileBytes (Join-Path $snapshot.Folder 'hosts') $original
     Assert-FileBytes (Join-Path $snapshot.Folder 'hosts.redd-backup') $legacy
 
+    # The installer has selected in-place NSIS update mode. It still needs
+    # a fresh verified snapshot, but never runs the old uninstaller.
+    & $preinstall @options -BeforeMaintenance -SnapshotFile $manifest
+    Assert-Condition ($LASTEXITCODE -eq 0) 'An in-place NSIS update was blocked by the retained legacy backup'
+    $snapshot = [IO.File]::ReadAllText($manifest) | ConvertFrom-Json
+    Assert-FileBytes $hosts $original
+    Assert-FileBytes $backup $legacy
+    Assert-FileBytes (Join-Path $snapshot.Folder 'hosts') $original
+    Assert-FileBytes (Join-Path $snapshot.Folder 'hosts.redd-backup') $legacy
+
     [IO.File]::Delete($backup)
     $global:LASTEXITCODE = 0
     & $preinstall @options -SnapshotFile $manifest
