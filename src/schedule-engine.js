@@ -383,6 +383,13 @@ export function getRepeatScheduleLastDayInclusiveMs(schedule) {
     return null;
 }
 
+export function isScheduleExpired(schedule, now) {
+    if (schedule.repeatType === 'forever') return false;
+    const cutoff = getRepeatScheduleLastDayInclusiveMs(schedule);
+    if (cutoff !== null) return now > cutoff;
+    return resolveOneShotOccurrences(schedule).every(({ end }) => end.getTime() <= now);
+}
+
 export function computeNextOneShotOccurrenceMs(schedule, floorMs) {
     let best = null;
     for (const occ of resolveOneShotOccurrences(schedule)) {

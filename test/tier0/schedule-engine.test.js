@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { buildPersistedAppData, dayIndexMonday0FromDate, getRepeatScheduleLastDayInclusiveMs, isNonRepeatingSchedule, isOneOffBlockEnforced, isOneOffBlockStillActive, isSchedulePausedNow } from '../../src/schedule-engine.js';
+import { buildPersistedAppData, dayIndexMonday0FromDate, getRepeatScheduleLastDayInclusiveMs, isScheduleExpired, isNonRepeatingSchedule, isOneOffBlockEnforced, isOneOffBlockStillActive, isSchedulePausedNow } from '../../src/schedule-engine.js';
 import { state } from '../../src/state.js';
 
 describe('schedule repeat classification', () => {
@@ -24,6 +24,18 @@ describe('schedule repeat classification', () => {
         expect(getRepeatScheduleLastDayInclusiveMs({ repeatType: 'forever' })).toBeNull();
         expect(getRepeatScheduleLastDayInclusiveMs({ repeatType: 'date' })).toBeNull();
     });
+});
+
+test.each([0, 2])('a Sunday one-shot ending at %i:00 expires on Monday', endHour => {
+    const createdAt = new Date(2026, 10, 29, 23, 15).getTime();
+    const end = new Date(2026, 10, 30, endHour).getTime();
+    const schedule = {
+        createdAt, repeatType: 'no',
+        segments: [{ days: [6], startHour: 23, startMinute: 0, endHour, endMinute: 0 }],
+    };
+    expect(isScheduleExpired(schedule, createdAt)).toBe(false);
+    expect(isScheduleExpired(schedule, end - 1)).toBe(false);
+    expect(isScheduleExpired(schedule, end)).toBe(true);
 });
 
 describe('schedule persistence', () => {
