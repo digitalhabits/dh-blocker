@@ -164,7 +164,11 @@ ls -l "$PKG_SCRIPTS_DIR"
 COMPONENT_PLIST_DIR=$(mktemp -d /tmp/redd-block-cplist.XXXXXX)
 COMPONENT_PLIST="$COMPONENT_PLIST_DIR/component.plist"
 pkgbuild --analyze --root "$PKG_ROOT_DIR" "$COMPONENT_PLIST" >/dev/null
-/usr/libexec/PlistBuddy -c "Set :0:BundleIsRelocatable false" "$COMPONENT_PLIST"
+if /usr/libexec/PlistBuddy -c 'Print :0:BundleIsRelocatable' "$COMPONENT_PLIST" >/dev/null 2>&1; then
+    /usr/libexec/PlistBuddy -c 'Set :0:BundleIsRelocatable false' "$COMPONENT_PLIST"
+else
+    /usr/libexec/PlistBuddy -c 'Add :0:BundleIsRelocatable bool false' "$COMPONENT_PLIST"
+fi
 echo "Component plist (post-tweak):"
 cat "$COMPONENT_PLIST"
 

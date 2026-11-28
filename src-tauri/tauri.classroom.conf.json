@@ -8,6 +8,9 @@
     "beforeBuildCommand": "pnpm vite:build --mode classroom"
   },
   "bundle": {
-    "active": false
+    "active": false,
+    "macOS": {
+      "infoPlist": "Info.classroom.plist"
+    }
   }
 }
