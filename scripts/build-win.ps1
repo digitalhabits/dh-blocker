@@ -1,8 +1,7 @@
 param(
     [switch]$x64Only,
     [switch]$arm64Only,
-    [switch]$Unsigned,
-    [switch]$Classroom
+    [switch]$Unsigned
 )
 
 $ErrorActionPreference = "Stop"
@@ -29,14 +28,6 @@ function Invoke-TauriWinBuild {
     param([string]$Target)
 
     Push-Location $ProjectRoot
-    if ($Classroom) {
-        # No signed Classroom installer while regular Store and historical
-        # installers can still install alongside it.
-        node (Join-Path $ProjectRoot 'node_modules\@tauri-apps\cli\tauri.js') build --target $Target --config src-tauri/tauri.classroom.conf.json --config src-tauri/tauri.classroom-nsis.conf.json
-        if ($LASTEXITCODE -ne 0) { Pop-Location; exit 1 }
-        Pop-Location
-        return
-    }
     # Absolute-path signing config so Tauri finds the script regardless of CWD.
     # sign-bundle.cmd delegates to sign.ps1, which loads .env on each sign call.
     & (Join-Path $ProjectRoot "scripts\write-signing-config.ps1") -ProjectRoot $ProjectRoot
@@ -54,9 +45,6 @@ Write-Host "=== Digital Habits Blocker Windows Build ===" -ForegroundColor Cyan
 Write-Host ""
 
 $ProjectRoot = Split-Path -Parent $PSScriptRoot
-if ($Classroom -and -not $Unsigned) {
-    throw 'Classroom publication is blocked. Use -Unsigned for a local installer.'
-}
 
 # Load .env file from project root if it exists
 $envFile = Join-Path $ProjectRoot ".env"
@@ -102,7 +90,7 @@ if ((Test-Path $dotnetX64) -and -not $env:DOTNET_ROOT) {
 }
 
 . (Join-Path $PSScriptRoot "windows-signing-preflight.ps1")
-if (-not $Unsigned -and -not (Test-ReddBlockWindowsSigning)) { exit 1 }
+if (-not (Test-ReddBlockWindowsSigning)) { exit 1 }
 $hasSigningVars = $env:AZURE_CLIENT_ID -and $env:AZURE_CLIENT_SECRET -and $env:AZURE_TENANT_ID
 if (-not $hasSigningVars) {
     Write-Host "  Set AZURE_CLIENT_ID, AZURE_CLIENT_SECRET, AZURE_TENANT_ID in .env to enable signing." -ForegroundColor Yellow
@@ -113,12 +101,6 @@ if ($Unsigned) {
     $env:REDD_SKIP_CODE_SIGN = "1"
     Write-Host "  Code signing: skipped (-Unsigned flag; installers will be unsigned)." -ForegroundColor Yellow
     Write-Host ""
-}
-
-if ($Classroom) {
-    $baseTarget = node -e "process.stdout.write(require(require('path').join(process.argv[1], 'scripts', 'build-env')).getCargoTargetDir(process.env))" $ProjectRoot
-    if ($LASTEXITCODE -ne 0 -or -not $baseTarget) { throw 'Could not resolve CARGO_TARGET_DIR' }
-    $env:CARGO_TARGET_DIR = Join-Path $baseTarget 'classroom'
 }
 
 # Determine which architectures to build
@@ -159,12 +141,6 @@ $ReleaseSlug = "Digital-Habits-Blocker"
 
 # Copy installers to for-distribution with clean lowercase filenames
 $distDir = Join-Path $ProjectRoot "for-distribution"
-if ($Classroom) {
-    $edition = Get-Content (Join-Path $ProjectRoot 'src-tauri\tauri.classroom.conf.json') | ConvertFrom-Json
-    $ProductName = $edition.productName
-    $ReleaseSlug = 'Blocker-Classroom'
-    $distDir = Join-Path $distDir 'classroom'
-}
 if (-not (Test-Path $distDir)) { New-Item -ItemType Directory -Path $distDir | Out-Null }
 
 Write-Host ""
@@ -187,8 +163,7 @@ if ($buildX64) {
         Copy-Item $nsisSource (Join-Path $distDir "${ReleaseSlug}_${AppVersion}_x64-setup.exe")
         Write-Host "    ${ReleaseSlug}_${AppVersion}_x64-setup.exe" -ForegroundColor Gray
     }
-    elseif ($Classroom) { throw "Missing Classroom installer: $nsisSource" }
-    if (-not $Classroom -and (Test-Path $msiSource)) {
+    if (Test-Path $msiSource) {
         Copy-Item $msiSource (Join-Path $distDir "${ReleaseSlug}_${AppVersion}_x64.msi")
         Write-Host "    ${ReleaseSlug}_${AppVersion}_x64.msi" -ForegroundColor Gray
     }
@@ -201,8 +176,7 @@ if ($buildArm64) {
         Copy-Item $nsisSource (Join-Path $distDir "${ReleaseSlug}_${AppVersion}_arm64-setup.exe")
         Write-Host "    ${ReleaseSlug}_${AppVersion}_arm64-setup.exe" -ForegroundColor Gray
     }
-    elseif ($Classroom) { throw "Missing Classroom installer: $nsisSource" }
-    if (-not $Classroom -and (Test-Path $msiSource)) {
+    if (Test-Path $msiSource) {
         Copy-Item $msiSource (Join-Path $distDir "${ReleaseSlug}_${AppVersion}_arm64.msi")
         Write-Host "    ${ReleaseSlug}_${AppVersion}_arm64.msi" -ForegroundColor Gray
     }

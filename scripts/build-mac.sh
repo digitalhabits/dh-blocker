@@ -28,23 +28,11 @@ elif [ "$TAURI_CI" = "0" ]; then
   TAURI_CI="false"
 fi
 
+PROJECT_ROOT="$(pwd)"
 BUILD_TARGET="${BUILD_MAC_TARGET:-universal-apple-darwin}"
-APP_NAME="Digital Habits Blocker"
-DIST_DIR="for-distribution"
 
 CONFIG_ARGS=()
-if [[ "${1:-}" == "--classroom" ]]; then
-  APP_NAME="Blocker Classroom"
-  DIST_DIR="$DIST_DIR/classroom"
-  # Package tests use ad-hoc signing. Classroom publication is held while
-  # old regular installers and the Store can still install beside it.
-  unset APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_ID APPLE_PASSWORD
-  unset APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID APPLE_API_KEY APPLE_API_KEY_PATH APPLE_API_ISSUER
-  CONFIG_ARGS=(
-    --config src-tauri/tauri.classroom.conf.json
-    --config '{"bundle":{"active":true,"macOS":{"signingIdentity":"-"}}}'
-  )
-elif [ -n "${APPLE_SIGNING_IDENTITY_OVERRIDE:-}" ]; then
+if [ -n "${APPLE_SIGNING_IDENTITY_OVERRIDE:-}" ]; then
   echo "Using signing identity override: ${APPLE_SIGNING_IDENTITY_OVERRIDE}"
   CONFIG_ARGS=(
     --config
@@ -53,30 +41,28 @@ elif [ -n "${APPLE_SIGNING_IDENTITY_OVERRIDE:-}" ]; then
 fi
 
 CARGO_TARGET_DIR="$(node -e 'process.stdout.write(require("./scripts/build-env").getCargoTargetDir(process.env))')"
-if [[ "${1:-}" == "--classroom" ]]; then
-  CARGO_TARGET_DIR="$CARGO_TARGET_DIR/classroom"
-fi
 export CARGO_TARGET_DIR
 TARGET_DIR="${CARGO_TARGET_DIR}/${BUILD_TARGET}/release/bundle"
 
-echo "Building $APP_NAME for macOS (${BUILD_TARGET})..."
+echo "Building Digital Habits Blocker for macOS (${BUILD_TARGET})..."
 # `--bundles app` tells Tauri to produce only the .app, skipping its
 # own .dmg target. We distribute via scripts/build-mac-pkg.sh, which
 # wraps the .app in a signed .pkg with migration pre/post-install scripts.
 CI="${TAURI_CI:-false}" \
-pnpm exec tauri build --bundles app --target "${BUILD_TARGET}" ${CONFIG_ARGS[@]+"${CONFIG_ARGS[@]}"}
+pnpm tauri build --bundles app --target "${BUILD_TARGET}" ${CONFIG_ARGS[@]+"${CONFIG_ARGS[@]}"}
 
-APP_SOURCE="${TARGET_DIR}/macos/$APP_NAME.app"
+APP_SOURCE="${TARGET_DIR}/macos/Digital Habits Blocker.app"
 
-mkdir -p "$DIST_DIR"
+mkdir -p for-distribution
 
-if [[ ! -d "$APP_SOURCE" ]]; then
-  echo "Missing app bundle: $APP_SOURCE" >&2
-  exit 1
+if [ -d "$APP_SOURCE" ]; then
+  rm -rf "for-distribution/Digital Habits Blocker.app"
+  cp -R "$APP_SOURCE" "for-distribution/Digital Habits Blocker.app"
 fi
-rm -rf "$DIST_DIR/$APP_NAME.app"
-cp -R "$APP_SOURCE" "$DIST_DIR/$APP_NAME.app"
 
 echo ""
 echo "Build complete."
-echo "  App: $DIST_DIR/$APP_NAME.app"
+if [ -d "for-distribution/Digital Habits Blocker.app" ]; then
+  echo "  App: for-distribution/Digital Habits Blocker.app"
+fi
+echo "  (Run scripts/build-mac-pkg.sh --release for a shippable .pkg.)"
