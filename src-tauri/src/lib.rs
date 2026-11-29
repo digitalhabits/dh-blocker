@@ -165,6 +165,8 @@ pub mod accessibility;
 #[cfg(target_os = "macos")]
 pub mod firefox_ax;
 #[cfg(target_os = "macos")]
+pub mod mac_instance;
+#[cfg(target_os = "macos")]
 pub mod running_apps;
 #[cfg(target_os = "macos")]
 pub mod safari_services;
@@ -252,6 +254,13 @@ pub fn run() {
         }
     }
 
+    // launchd supervises the installed copy, so it must win over a copy
+    // opened from a DMG or Downloads instead of exiting and being relaunched.
+    #[cfg(all(target_os = "macos", not(feature = "system-test")))]
+    if commands::uninstall::uses_pkg_launch_agent() {
+        mac_instance::replace_other_copies();
+    }
+
     let builder = tauri::Builder::default();
 
     // Single-instance enforcement (desktop only). On Windows, the NSIS
@@ -321,6 +330,18 @@ pub fn run() {
 
     builder
         .setup(|app| {
+            // The single-instance plugin has already run. It cannot see a
+            // second copy when another account owns its machine-wide socket.
+            #[cfg(all(target_os = "macos", not(feature = "system-test")))]
+            if let Some(dir) = commands::canonical_data_path(app.handle())
+                .as_deref()
+                .and_then(std::path::Path::parent)
+            {
+                if !mac_instance::claim_account(dir) {
+                    std::process::exit(0);
+                }
+            }
+
             // Initialise tauri-plugin-log on EVERY build, not just
             // debug. Previously this block was gated on
             // `cfg!(debug_assertions)`, which meant release builds —

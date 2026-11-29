@@ -65,6 +65,23 @@ test.each([
     expect(invoke.mock.calls.some(([command]) => command === 'activate_app')).toBe(expected);
 });
 
+test.each([
+    ['rename notice', { welcomeOnboardingShown: true, eulaAcceptedRevision: 1 }],
+    ['welcome screen', { digitalHabitsRebrandNoticeShown: true, eulaAcceptedRevision: 1 }],
+])('a hidden Mac launch reveals the window before waiting on the %s', async (_name, settings) => {
+    // Enforcement starts only after this sequence, so a prompt in a hidden
+    // window would leave blocking off without the user knowing.
+    invoke.mockResolvedValue(undefined);
+    const { state } = await import('../../src/state.js');
+    const { runInitialOnboardingSequence } = await import('../../src/onboarding.js');
+    state.isMacOSDesktop = true;
+    state.isIOS = false;
+    state.forceShowEulaThisSession = false;
+    state.appData.settings = settings;
+    void runInitialOnboardingSequence();
+    await vi.waitFor(() => expect(invoke.mock.calls.some(([command]) => command === 'activate_app')).toBe(true));
+});
+
 test('damaged desktop data offers recovery and cancelling keeps the original file', async () => {
     invoke.mockImplementation(async (command) => {
         if (command === 'load_data') throw new Error('Invalid saved data in rules.json: missing field');

@@ -2,40 +2,27 @@ use framework "Foundation"
 use scripting additions
 
 on run argv
-    set bundlePath to "/Applications/Digital Habits Blocker.app"
     set invokingUid to item 1 of argv
     set cleanupScript to "__PACKAGE_CLEANUP__"
     set cleanupCommand to "/bin/bash -c " & quoted form of cleanupScript & " package-cleanup "
-    set promptText to "Digital Habits: Blocker needs to remove its shared launch-at-login item."
+    set promptText to "Digital Habits: Blocker needs to remove the app and its shared launch-at-login item."
 
-    -- Request approval before moving the bundle. The fixed command only checks
-    -- the installation at this point. Within this script macOS reuses approval
-    -- for the second invocation, which runs after Trash succeeds.
-    do shell script (cleanupCommand & "preflight " & quoted form of invokingUid) with administrator privileges with prompt promptText
+    -- One privileged step takes the app out of /Applications and removes the
+    -- shared job, or restores the app and fails. See package-cleanup.sh.
+    set cleanupOutput to do shell script (cleanupCommand & quoted form of invokingUid) with administrator privileges with prompt promptText without altering line endings
+    set stagePath to paragraph 1 of cleanupOutput
 
+    -- The app is uninstalled from here on, so problems are warnings only.
     set fileManager to current application's NSFileManager's defaultManager()
-    set bundleUrl to current application's NSURL's fileURLWithPath:bundlePath isDirectory:true
-    set {moved, trashUrl, trashError} to fileManager's trashItemAtURL:bundleUrl resultingItemURL:(reference) |error|:(reference)
+    set stageUrl to current application's NSURL's fileURLWithPath:stagePath isDirectory:true
+    set bundleUrl to stageUrl's URLByAppendingPathComponent:"Digital Habits Blocker.app" isDirectory:true
+    set {moved, trashError} to fileManager's trashItemAtURL:bundleUrl resultingItemURL:(missing value) |error|:(reference)
     if not moved then
-        try
-            set bundleAlias to POSIX file bundlePath as alias
-            tell application "Finder" to set trashedItem to delete bundleAlias
-            set trashPath to POSIX path of (trashedItem as alias)
-            set trashUrl to current application's NSURL's fileURLWithPath:trashPath isDirectory:true
-        on error finderError
-            error "could not move the app to Trash: " & (trashError's localizedDescription() as text) & linefeed & "Finder: " & finderError
-        end try
+        set cleanupOutput to cleanupOutput & linefeed & "Deleted the app because it could not be moved to Trash: " & (trashError's localizedDescription() as text)
     end if
-
-    try
-        return do shell script (cleanupCommand & "commit " & quoted form of invokingUid) with administrator privileges with prompt promptText
-    on error cleanupError
-        -- NSFileManager refuses to overwrite an item at bundleUrl if another
-        -- installer has already replaced the app.
-        set {restored, restoreError} to fileManager's moveItemAtURL:trashUrl toURL:bundleUrl |error|:(reference)
-        if not restored then
-            error cleanupError & linefeed & "Could not restore the app from Trash: " & (restoreError's localizedDescription() as text)
-        end if
-        error cleanupError
-    end try
+    set {removed, removeError} to fileManager's removeItemAtURL:stageUrl |error|:(reference)
+    if not removed then
+        set cleanupOutput to cleanupOutput & linefeed & "Could not remove " & stagePath & ": " & (removeError's localizedDescription() as text)
+    end if
+    return cleanupOutput
 end run

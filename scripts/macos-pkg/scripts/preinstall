@@ -26,8 +26,22 @@ exec > >(tee -a "$LOG") 2>&1
 echo "=== preinstall $(date '+%F %T') ==="
 
 # Close the installed app before replacing the bundle.
-/bin/bash "$(dirname "$0")/package-agent.sh" unload || exit 1
-/bin/bash "$(dirname "$0")/stop-apps.sh" || exit 1
+# If that fails the old bundle stays in place, so put its supervision back:
+# otherwise blocking would silently stop at the next logout.
+AGENT_PLIST=/Library/LaunchAgents/org.digitalhabits.blocker.plist
+SAVED_AGENT=
+if [ -f "$AGENT_PLIST" ] && [ ! -L "$AGENT_PLIST" ]; then
+    SAVED_AGENT=$(mktemp /tmp/redd-block-agent.XXXXXX) && cp "$AGENT_PLIST" "$SAVED_AGENT" || exit 1
+fi
+abort_upgrade() {
+    echo "ERROR: $1; restoring the previous version"
+    /bin/bash "$(dirname "$0")/package-agent.sh" restore "$SAVED_AGENT"
+    [ -z "$SAVED_AGENT" ] || rm -f "$SAVED_AGENT"
+    exit 1
+}
+/bin/bash "$(dirname "$0")/package-agent.sh" unload || abort_upgrade "could not unload the shared LaunchAgent"
+/bin/bash "$(dirname "$0")/stop-apps.sh" || abort_upgrade "could not stop the running app"
+[ -z "$SAVED_AGENT" ] || rm -f "$SAVED_AGENT"
 
 # 1b. Clean up stale Tauri DMG temp files that earlier builds of this
 #     .pkg accidentally laid down alongside the .app in /Applications.

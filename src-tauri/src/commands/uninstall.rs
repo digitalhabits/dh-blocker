@@ -102,9 +102,14 @@ fn trash_pkg_installation(bundle: &str) -> Result<(), String> {
     if !output.status.success() {
         return Err(String::from_utf8_lossy(&output.stderr).trim().to_string());
     }
-    let warnings = String::from_utf8_lossy(&output.stdout);
-    if !warnings.trim().is_empty() {
-        log::warn!("package uninstall: {}", warnings.trim());
+    // The first line names the directory the bundle was moved through.
+    let details = String::from_utf8_lossy(&output.stdout);
+    for warning in details
+        .lines()
+        .skip(1)
+        .filter(|line| !line.trim().is_empty())
+    {
+        log::warn!("package uninstall: {warning}");
     }
     Ok(())
 }
