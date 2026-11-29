@@ -12103,8 +12103,17 @@ body.dark-mode .schedule-overlay-record-level-bar.is-active{
 }
 
 /* Desktop typing progress: the correctly typed part of the reference text.
-   Colour only, so monospace glyph widths never shift. */
+   Colour and weight only: monospace bold keeps the same advance width, so the
+   reference text still wraps on the same words as the input. Never add padding,
+   borders or letter-spacing here. Light mode uses a brighter green than
+   --redd-teal (#005d53), which was barely distinguishable from the navy body
+   text; dark mode's teal already contrasts with the cream text. */
 .challenge-text .challenge-typed{
+    color: #0a9270;
+    font-weight: 500;
+}
+
+body.dark-mode .challenge-text .challenge-typed{
     color: var(--redd-teal);
 }
 
