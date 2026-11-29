@@ -628,7 +628,13 @@ fn autostart_enabled(app: &tauri::AppHandle) -> bool {
     use tauri_plugin_autostart::ManagerExt;
     #[cfg(target_os = "macos")]
     if super::uninstall::uses_pkg_launch_agent() {
-        return true;
+        let uid = unsafe { libc::getuid() };
+        return std::process::Command::new("/bin/launchctl")
+            .args(["print", &format!("gui/{uid}/org.digitalhabits.blocker")])
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()
+            .is_ok_and(|status| status.success());
     }
     app.autolaunch().is_enabled().unwrap_or(false)
 }

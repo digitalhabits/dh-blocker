@@ -6,6 +6,7 @@ on:
       - "scripts/macos-pkg/**"
       - "scripts/build-mac-pkg.sh"
       - "scripts/ci/test-macos-package-agent.sh"
+      - "scripts/ci/test-macos-package-upgrade.sh"
       - "scripts/ci/test-macos-package-uninstall.mjs"
       - "src-tauri/src/commands/uninstall/**"
       - ".github/workflows/macos-package-agent.yml"
@@ -20,4 +21,5 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: bash scripts/ci/test-macos-package-agent.sh
+      - run: bash scripts/ci/test-macos-package-upgrade.sh
       - run: node scripts/ci/test-macos-package-uninstall.mjs

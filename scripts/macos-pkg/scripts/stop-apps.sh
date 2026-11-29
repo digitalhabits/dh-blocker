@@ -11,6 +11,13 @@ stop_apps() {
             '/Applications/Digital Habits Blocker.app') ;;
             '/Applications/ReDD Blocker.app'|'/Applications/ReDD Block.app'|'/Applications/Fristed.app')
                 [ -z "$exclude_uid" ] || continue ;;
+            *.app)
+                # An older copy in Downloads or App Translocation can hold
+                # the single-instance slot. Match its bundle identity as well
+                # as its executable, and leave other copies alone on uninstall.
+                [ -z "$exclude_uid" ] && [ "$exe" = "$bundle/Contents/MacOS/redd-block" ] || continue
+                [ -f "$bundle/Contents/Info.plist" ] || continue
+                [ "$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$bundle/Contents/Info.plist" 2>/dev/null)" = com.reddblock ] || continue ;;
             *) continue ;;
         esac
         [ "$uid" != "$exclude_uid" ] || continue

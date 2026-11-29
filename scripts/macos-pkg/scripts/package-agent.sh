@@ -17,7 +17,11 @@ case "$1" in
     *) exit 2 ;;
 esac
 
-/bin/ps -axo uid= | /usr/bin/sort -un | while read -r uid; do
+# A logged-in Aqua session owns a loginwindow process. At the login screen
+# loginwindow is owned by root; a printable bootstrap domain alone is insufficient.
+/bin/ps -axww -o uid=,comm= |
+    /usr/bin/awk '$1 != 0 && $2 == "/System/Library/CoreServices/loginwindow.app/Contents/MacOS/loginwindow" {print $1}' |
+    /usr/bin/sort -un | while read -r uid; do
     domain="gui/$uid"
     /bin/launchctl print "$domain" >/dev/null 2>&1 || continue
     if [ "$1" = unload ] && /bin/launchctl print "$domain/$label" >/dev/null 2>&1; then
@@ -29,8 +33,9 @@ esac
         /bin/launchctl bootstrap "$domain" "$plist" || {
             # The session may have logged out or launchd may already have
             # loaded the new job at login.
-            if /bin/launchctl print "$domain" >/dev/null 2>&1; then
-                /bin/launchctl print "$domain/$label" >/dev/null || exit 1
+            if /bin/launchctl print "$domain" >/dev/null 2>&1 &&
+                ! /bin/launchctl print "$domain/$label" >/dev/null 2>&1; then
+                echo "Warning: could not load $label in $domain; launchd can load it at the next login" >&2
             fi
         }
     fi
