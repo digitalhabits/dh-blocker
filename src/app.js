@@ -272,6 +272,7 @@ function showStartupRecovery(error) {
 
     if (state.isMacOSDesktop) {
         setupInAppUninstall({ recovery: true });
+        void invoke('activate_app').catch(err => console.warn('[recovery] activate_app failed:', err));
     } else if (state.isWindowsDesktop) {
         setupWindowsUninstallGuidance({ recovery: true });
     }
