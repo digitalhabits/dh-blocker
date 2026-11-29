@@ -262,8 +262,13 @@ pub fn run() {
     // already running focuses the existing window instead of
     // spawning a duplicate.
     #[cfg(all(not(target_os = "ios"), not(feature = "system-test")))]
-    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
         use tauri::Manager;
+        // During a package upgrade an old per-user LaunchAgent may race the
+        // shared job on the next login. Both are meant to start hidden.
+        if cfg!(target_os = "macos") && args.iter().any(|arg| arg == "--autostart") {
+            return;
+        }
         if let Some(w) = app.get_webview_window("main") {
             let _ = w.unminimize();
             let _ = w.show();
@@ -296,9 +301,6 @@ pub fn run() {
     #[cfg(any(target_os = "macos", target_os = "windows"))]
     let builder = builder.plugin(tauri_plugin_notification::init());
 
-    // Autostart: launch at login on desktop. The "keep alive" /
-    // restart-on-failure behaviour is platform-configured below once
-    // the app is running (see `apply_keep_alive` in the setup block).
     // Autostart: launch at login on desktop. The "--autostart" arg
     // is appended to the LaunchAgent / Run-key entry so we can tell
     // login launches apart from user-clicked launches and start
@@ -803,14 +805,13 @@ pub fn run() {
             // Self-heal launch-at-login on every startup. For ReDD
             // Block 2.0 the app IS the enforcement engine, so blocking
             // dies if the user reboots and we don't come back. We
-            // therefore (re)register on every release-build launch.
+            // therefore (re)register on every release-build launch unless
+            // the macOS package already manages the shared LaunchAgent.
             //
             // Calling `enable()` unconditionally — instead of only
             // when `is_enabled()` is false — is deliberate: it makes
             // the most-recently-launched release build win the slot.
             // This rewrites the LaunchAgent / Run-key so that:
-            //   - reinstalling .pkg into a different location heals
-            //     the registered path,
             //   - moving the .app within /Applications heals on next
             //     launch,
             //   - a slot orphaned by an uninstall + reinstall cycle
@@ -838,13 +839,18 @@ pub fn run() {
             {
                 use tauri_plugin_autostart::ManagerExt;
                 #[cfg(target_os = "macos")]
-                crate::commands::uninstall::scrub_stale_autostart_plists();
+                let package_managed = crate::commands::uninstall::uses_pkg_launch_agent();
+                #[cfg(not(target_os = "macos"))]
+                let package_managed = false;
+                #[cfg(target_os = "macos")]
+                crate::commands::uninstall::scrub_stale_autostart_plists(package_managed);
                 #[cfg(target_os = "windows")]
                 crate::windows_login::scrub_legacy_autostart_run_values();
-                log::info!(
-                    "tcc-probe: about to call autolaunch().enable() (LaunchAgent plist write)"
-                );
-                if let Err(e) = app.autolaunch().enable() {
+                if package_managed {
+                    if let Err(e) = app.autolaunch().disable() {
+                        log::warn!("could not remove duplicate per-user launch item: {e}");
+                    }
+                } else if let Err(e) = app.autolaunch().enable() {
                     log::warn!("autostart enable failed: {e}");
                 } else {
                     log::info!(

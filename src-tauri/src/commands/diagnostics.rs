@@ -626,6 +626,10 @@ fn current_residue_items() -> Vec<String> {
 
 fn autostart_enabled(app: &tauri::AppHandle) -> bool {
     use tauri_plugin_autostart::ManagerExt;
+    #[cfg(target_os = "macos")]
+    if super::uninstall::uses_pkg_launch_agent() {
+        return true;
+    }
     app.autolaunch().is_enabled().unwrap_or(false)
 }
 
