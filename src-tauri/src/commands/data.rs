@@ -167,6 +167,8 @@ const APP_DIR_NAME: &str = "com.reddblock";
 
 #[cfg(not(target_os = "ios"))]
 const PRE_SHARED_IMPORT_BACKUP: &str = "redd-block-data.pre-shared-import.json";
+#[cfg(not(target_os = "ios"))]
+const IMPORTED_RULES_BACKUP: &str = "redd-block-data.imported.json";
 
 fn get_per_user_data_path(app: &AppHandle) -> PathBuf {
     // `app_data_dir()` fails only when the platform dirs are unresolvable.
@@ -332,6 +334,16 @@ pub(crate) fn import_shared_data_into_per_user(
             )
         })?;
     }
+    // Keep the validated import in this account before replacing its store.
+    // A later edit to the machine-wide source must not change what we restore.
+    write_data_file_atomic(&dest.with_file_name(IMPORTED_RULES_BACKUP), &contents).map_err(
+        |e| {
+            format!(
+                "Could not back up imported rules for {}: {e}",
+                dest.display()
+            )
+        },
+    )?;
     transaction.write(&contents).map_err(|e| {
         format!(
             "Could not copy {} to {}: {e}",
@@ -722,7 +734,7 @@ pub fn is_microsoft_store_package() -> bool {
 /// Returns the path to the most recently modified data file found in any of:
 /// - Current per-user Tauri app data dir (the old default location)
 /// - Legacy bundle identifier directories (com.redd.block, redd-block)
-fn find_per_user_data(app: &AppHandle) -> Option<PathBuf> {
+fn per_user_data_candidates(app: &AppHandle) -> Vec<PathBuf> {
     let mut candidates: Vec<PathBuf> = Vec::new();
 
     // Current Tauri app data dir (the old per-user location before shared migration)
@@ -737,20 +749,14 @@ fn find_per_user_data(app: &AppHandle) -> Option<PathBuf> {
         }
     }
 
-    let mut best: Option<(PathBuf, std::time::SystemTime)> = None;
-    for path in candidates {
-        if path.exists() {
-            if let Ok(meta) = fs::metadata(&path) {
-                if let Ok(modified) = meta.modified() {
-                    if best.as_ref().map_or(true, |(_, t)| modified > *t) {
-                        best = Some((path, modified));
-                    }
-                }
-            }
-        }
-    }
+    candidates.retain(|p| p.is_file());
+    candidates
+        .sort_by_cached_key(|p| std::cmp::Reverse(fs::metadata(p).and_then(|m| m.modified()).ok()));
+    candidates
+}
 
-    best.map(|(p, _)| p)
+fn find_per_user_data(app: &AppHandle) -> Option<PathBuf> {
+    per_user_data_candidates(app).into_iter().next()
 }
 
 fn normalize_eula_state(data: &mut AppData) -> bool {
@@ -864,10 +870,85 @@ pub fn load_data(app: AppHandle) -> Result<AppData, String> {
     Ok(data)
 }
 
+/// This action is offered only after a decoding failure. Recheck the bytes
+/// under the writer lock so retrying cannot reset a repaired or healthy store.
+#[cfg(not(target_os = "ios"))]
+#[tauri::command]
+pub fn recover_invalid_data(app: AppHandle) -> Result<String, String> {
+    let path = apply_system_test_override(|| get_per_user_data_path(&app));
+    recover_invalid_store(&path, || {
+        #[cfg(feature = "system-test")]
+        if !should_import_legacy_data() {
+            return (vec![], vec![]);
+        }
+        let shared = import_sources()
+            .into_iter()
+            .map(|d| d.join(DATA_FILE_NAME))
+            .filter(|p| p.is_file())
+            .collect();
+        let mut account = per_user_data_candidates(&app);
+        account.retain(|p| p != &path);
+        (shared, account)
+    })
+    .map(|p| p.display().to_string())
+    .map_err(|e| e.to_string())
+}
+
+#[cfg(not(target_os = "ios"))]
+fn recover_invalid_store(
+    path: &std::path::Path,
+    legacy_sources: impl FnOnce() -> (Vec<PathBuf>, Vec<PathBuf>),
+) -> std::io::Result<PathBuf> {
+    use sha2::{Digest, Sha256};
+    let transaction = DataFileWrite::lock(path)?;
+    let (shared, account) = legacy_sources();
+    let bytes = match fs::read(path) {
+        Ok(bytes) => bytes,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            fs::read(shared.first().or_else(|| account.first()).ok_or(e)?)?
+        }
+        Err(e) => return Err(e),
+    };
+    if serde_json::from_slice::<AppData>(&bytes).is_ok() {
+        return Err(std::io::Error::other(
+            "The saved data is readable. Try again.",
+        ));
+    }
+    let archived = path.with_file_name(format!(
+        "redd-block-data.damaged-{:x}.json",
+        Sha256::digest(&bytes)
+    ));
+    write_data_file_atomic(&archived, &bytes)?;
+    // Older imports have no snapshot. Migration selected the first shared
+    // source, so try that before the account's pre-import backup.
+    let mut shared = shared.into_iter();
+    let candidates = std::iter::once(path.with_file_name(IMPORTED_RULES_BACKUP))
+        .chain(shared.next())
+        .chain(std::iter::once(
+            path.with_file_name(PRE_SHARED_IMPORT_BACKUP),
+        ))
+        .chain(shared)
+        .chain(account);
+    for candidate in candidates {
+        match fs::read(candidate) {
+            Ok(bytes) if serde_json::from_slice::<AppData>(&bytes).is_ok() => {
+                transaction.write(&bytes)?;
+                return Ok(archived);
+            }
+            Ok(_) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e),
+        }
+    }
+    let replacement = serde_json::to_vec(&AppData::default())?;
+    transaction.write(&replacement)?;
+    Ok(archived)
+}
+
 fn read_saved_data(source: &std::path::Path) -> Result<AppData, String> {
-    let content = fs::read_to_string(source)
-        .map_err(|e| format!("Could not read {}: {e}", source.display()))?;
-    serde_json::from_str(&content)
+    let content =
+        fs::read(source).map_err(|e| format!("Could not read {}: {e}", source.display()))?;
+    serde_json::from_slice(&content)
         .map_err(|e| format!("Invalid saved data in {}: {e}", source.display()))
 }
 
@@ -982,6 +1063,7 @@ pub fn wipe_user_data(app: &AppHandle) {
 
     let data_path = get_data_path(app);
     let mut files: Vec<PathBuf> = vec![
+        data_path.with_file_name(IMPORTED_RULES_BACKUP),
         data_path.with_file_name(PRE_SHARED_IMPORT_BACKUP),
         data_path,
     ];
