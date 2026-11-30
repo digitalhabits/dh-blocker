@@ -42,7 +42,7 @@ targets:
     info:
       path: redd-block_iOS/Info.plist
       properties:
-        CFBundleDisplayName: "Digital Habits: Blocker"
+        CFBundleDisplayName: "DH Blocker"
         LSRequiresIPhoneOS: true
         ITSAppUsesNonExemptEncryption: false
         UILaunchStoryboardName: LaunchScreen
