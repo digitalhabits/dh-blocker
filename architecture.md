@@ -567,11 +567,9 @@ non-destructively (`sweep_allowlist`) rather than quit:
   after 350 ms (macOS native full-screen Spaces, elevated Windows apps, or
   stubborn full-screen windows), a full-screen Calm Shield (`AllowShieldPanel`
   with `FullScreenAuxiliary` on macOS, topmost borderless window on Windows)
-  covers the display(s) and auto-dismisses as soon as focus leaves or the
-  session ends — never escalating to `SIGKILL`. Allowed-app chips on the shield
-  and in the floating `allow-indicator` call `activate_allowed_app`, which
-  validates the requested app against the active effective allowlist on disk
-  before focusing/launching it; normal hides emit a brief notice to the
+  covers the display(s) with read-only allowed-app chips and a single "Return
+  to desktop" button, auto-dismissing as soon as focus leaves or the session
+  ends — never escalating to `SIGKILL`. Normal hides emit a brief notice to the
   floating indicator so hiding feels intentional.
 
 Same enforcement model on macOS and Windows; only process enumeration and

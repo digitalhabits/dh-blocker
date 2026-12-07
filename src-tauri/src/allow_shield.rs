@@ -1,23 +1,20 @@
-//! Calm Shield fallback for desktop allow mode + allowlist-validated app
-//! switching.
+//! Calm Shield fallback for desktop allow mode.
 //!
 //! Normally allow mode hides (macOS) or minimizes (Windows) non-allowed apps
 //! without showing any full-screen surface. When an app cannot be hidden
 //! (macOS native full-screen Spaces, Windows elevated/UIPI apps, or a stubborn
 //! window that keeps re-activating) and remains frontmost past
 //! [`SHIELD_TRIGGER_DELAY`], this module raises a calm dark shield over the
-//! display(s) offering only clickable chips to switch to allowed apps or
-//! return to the desktop.
+//! display(s) listing the allowed apps as a read-only reminder plus a single
+//! "Return to desktop" button.
 //!
 //! Failure direction: if the shield window cannot be created, enforcement does
 //! not escalate to `SIGKILL`; hiding keeps retrying. When focus leaves the
-//! non-allowed app or the allow session ends/pauses, the shield is destroyed
+//! non-allowed app or the allow session ends/pauses, the shield is hidden
 //! unconditionally so it can never stay stuck on screen.
 //!
-//! Security/product invariant: `activate_allowed_app` validates the requested
-//! label against the currently active effective allowlist (minus any active
-//! blocklist) on disk — neither the shield nor the floating indicator can
-//! launch or focus a disallowed app, and neither exposes unblock/pause controls.
+//! Product invariant: neither the shield nor the floating indicator exposes
+//! pause, stop, unblock, or arbitrary app-launching controls.
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -42,16 +39,10 @@ const AUX_PREFIX: &str = "allow-shield-aux-";
 pub const SHIELD_TRIGGER_DELAY: Duration = Duration::from_millis(350);
 
 #[derive(Serialize, Clone, Debug, PartialEq, Eq)]
-pub struct ShieldAppItem {
-    pub label: String,
-    pub display_name: String,
-}
-
-#[derive(Serialize, Clone, Debug, PartialEq, Eq)]
 pub struct ShieldPayload {
     pub app_name: String,
     pub space_names: Vec<String>,
-    pub allowed_apps: Vec<ShieldAppItem>,
+    pub allowed_apps: Vec<String>,
     pub language: Option<String>,
 }
 
@@ -159,7 +150,7 @@ pub fn note_frontmost_non_allowed(app: Option<&AppHandle>, pid: u32, app_name: &
     }
 }
 
-/// Clear pending/active shield state and destroy any visible shield windows.
+/// Clear pending/active shield state and hide any visible shield windows.
 /// Called whenever allow mode ends/pauses or focus moves to an allowed/protected app.
 pub fn clear(app: Option<&AppHandle>) {
     let decision = match runtime().lock() {
@@ -176,18 +167,8 @@ pub fn clear(app: Option<&AppHandle>) {
     }
 }
 
-/// Immediately dismiss the shield (e.g. after the user chose an allowed app
-/// chip or "Return to desktop"). Resets the tracker cleanly.
-pub fn dismiss(app: &AppHandle) {
-    if let Ok(mut g) = runtime().lock() {
-        g.tracker.on_clear();
-        g.last_payload = None;
-    }
-    hide_shield_windows(app);
-}
-
 /// Pure snapshot of effective allowed apps + active allow-space names for the
-/// shield UI and for validating `activate_allowed_app`.
+/// shield UI.
 pub(crate) fn effective_allowlist_apps(
     path: &Path,
 ) -> Option<(Vec<String>, Vec<String>, Option<String>)> {
@@ -223,10 +204,7 @@ fn build_shield_payload(path: &Path, app_name: &str) -> Option<ShieldPayload> {
     let (space_names, allowed_apps, language) = effective_allowlist_apps(path)?;
     let allowed_apps = allowed_apps
         .into_iter()
-        .map(|label| ShieldAppItem {
-            display_name: display_name_for_app_label(&label),
-            label,
-        })
+        .map(|label| display_name_for_app_label(&label))
         .collect();
     Some(ShieldPayload {
         app_name: app_name.to_string(),
@@ -246,19 +224,6 @@ fn display_name_for_app_label(label: &str) -> String {
 #[cfg(not(target_os = "macos"))]
 fn display_name_for_app_label(label: &str) -> String {
     label.to_string()
-}
-
-/// Validate that `requested` is explicitly permitted by the active effective
-/// allowlist at `path` (and not overridden by an active blocklist).
-pub(crate) fn allowed_app_is_permitted(path: &Path, requested: &str) -> Option<String> {
-    let trimmed = requested.trim();
-    if trimmed.is_empty() {
-        return None;
-    }
-    let (_names, allowed_apps, _lang) = effective_allowlist_apps(path)?;
-    allowed_apps
-        .into_iter()
-        .find(|app| app.eq_ignore_ascii_case(trimmed))
 }
 
 fn monitor_logical_size(monitor: &tauri::Monitor) -> LogicalSize<f64> {
@@ -468,23 +433,6 @@ pub fn get_allow_shield_state() -> Option<ShieldPayload> {
     runtime().lock().ok().and_then(|g| g.last_payload.clone())
 }
 
-/// Focus (or launch, on macOS) an app that is permitted by the currently active
-/// effective allowlist. Rejects any app not on the effective allowlist.
-///
-/// Deliberately does NOT unconditionally hide the Calm Shield here: on macOS
-/// (and Windows), once the OS actually switches focus to the allowed app,
-/// `sweep_allowlist` observes the new frontmost app and auto-dismisses the
-/// shield cleanly. If switching fails, the shield stays up rather than
-/// uncovering the disallowed app.
-#[tauri::command]
-pub fn activate_allowed_app(_app: AppHandle, app_label: String) -> Result<bool, String> {
-    let path = crate::commands::canonical_data_path_static();
-    let Some(canonical_label) = allowed_app_is_permitted(&path, &app_label) else {
-        return Err("App is not permitted by an active allow-mode focus space".into());
-    };
-    Ok(activate_app_by_label(&canonical_label))
-}
-
 /// Leave the Calm Shield by focusing Finder / desktop (macOS) or shell
 /// desktop (Windows), moving the user cleanly off any full-screen Space.
 /// Auto-dismiss happens once macOS/Windows actually switches foreground focus.
@@ -492,104 +440,6 @@ pub fn activate_allowed_app(_app: AppHandle, app_label: String) -> Result<bool, 
 pub fn return_to_desktop_from_shield(_app: AppHandle) -> Result<(), String> {
     focus_desktop_platform();
     Ok(())
-}
-
-#[cfg(target_os = "macos")]
-#[allow(deprecated)] // cocoa crate; objc2 migration is separate work
-fn activate_app_by_label(label: &str) -> bool {
-    use cocoa::base::{id, BOOL, YES};
-    use objc::runtime::Class;
-    use objc::{msg_send, sel, sel_impl};
-    use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
-
-    // 1. Check running applications first so apps installed outside standard
-    //    /Applications directories (or dev builds) still resolve their bundle.
-    let mut sys = System::new();
-    sys.refresh_processes_specifics(
-        ProcessesToUpdate::All,
-        true,
-        ProcessRefreshKind::nothing().with_exe(UpdateKind::OnlyIfNotSet),
-    );
-    let mut matched_bundle: Option<std::path::PathBuf> = None;
-    unsafe {
-        if let Some(ws_class) = Class::get("NSWorkspace") {
-            let ws: id = msg_send![ws_class, sharedWorkspace];
-            let apps: id = msg_send![ws, runningApplications];
-            if !apps.is_null() {
-                let count: usize = msg_send![apps, count];
-                for i in 0..count {
-                    let app: id = msg_send![apps, objectAtIndex: i];
-                    if app.is_null() {
-                        continue;
-                    }
-                    let terminated: BOOL = msg_send![app, isTerminated];
-                    if terminated == YES {
-                        continue;
-                    }
-                    let policy: i64 = msg_send![app, activationPolicy];
-                    if policy != 0 {
-                        continue;
-                    }
-                    let raw_pid: i32 = msg_send![app, processIdentifier];
-                    if raw_pid <= 0 {
-                        continue;
-                    }
-                    let name: id = msg_send![app, localizedName];
-                    if name.is_null() {
-                        continue;
-                    }
-                    let cstr: *const i8 = msg_send![name, UTF8String];
-                    if cstr.is_null() {
-                        continue;
-                    }
-                    let name_str = std::ffi::CStr::from_ptr(cstr)
-                        .to_string_lossy()
-                        .into_owned();
-                    let pid = sysinfo::Pid::from_u32(raw_pid as u32);
-                    let proc_exe = sys.process(pid).and_then(|p| p.exe());
-                    let app_path = crate::app_watcher::ns_running_app_path(app);
-                    if crate::app_watcher::process_matches_app_label(label, &name_str, proc_exe)
-                        || app_path.as_deref().is_some_and(|exe| {
-                            crate::app_watcher::process_matches_app_label(
-                                label,
-                                &name_str,
-                                Some(exe),
-                            )
-                        })
-                    {
-                        let _: BOOL = msg_send![app, unhide];
-                        let bundle_url: id = msg_send![app, bundleURL];
-                        if !bundle_url.is_null() {
-                            let path: id = msg_send![bundle_url, path];
-                            if !path.is_null() {
-                                let p: *const i8 = msg_send![path, UTF8String];
-                                if !p.is_null() {
-                                    matched_bundle = Some(std::path::PathBuf::from(
-                                        std::ffi::CStr::from_ptr(p).to_string_lossy().into_owned(),
-                                    ));
-                                }
-                            }
-                        }
-                        break;
-                    }
-                }
-            }
-        }
-    }
-
-    // 2. Launch / activate via LaunchServices (`open -a <bundle>`). On macOS
-    //    14+, `-[NSRunningApplication activateWithOptions:]` from a background
-    //    or non-activating panel is silently ignored and does not leave a
-    //    full-screen Space; `open -a` reliably switches Spaces and activates.
-    if let Some(bundle_path) = matched_bundle.or_else(|| find_macos_app_bundle(label)) {
-        return std::process::Command::new("open")
-            .arg("-a")
-            .arg(&bundle_path)
-            .status()
-            .is_ok_and(|s| s.success());
-    }
-
-    false
 }
 
 #[cfg(target_os = "macos")]
@@ -641,34 +491,6 @@ fn focus_desktop_platform() {
 }
 
 #[cfg(target_os = "windows")]
-fn activate_app_by_label(label: &str) -> bool {
-    use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
-    use windows::Win32::UI::WindowsAndMessaging::{
-        SetForegroundWindow, ShowWindowAsync, SW_RESTORE,
-    };
-
-    let mut sys = System::new();
-    sys.refresh_processes_specifics(
-        ProcessesToUpdate::All,
-        true,
-        ProcessRefreshKind::nothing().with_exe(UpdateKind::OnlyIfNotSet),
-    );
-    for (pid, proc_) in sys.processes() {
-        let name = proc_.name().to_string_lossy();
-        if crate::app_watcher::process_matches_app_label(label, &name, proc_.exe()) {
-            if let Some(hwnd) = crate::app_watcher::first_user_facing_hwnd_for_pid(pid.as_u32()) {
-                unsafe {
-                    let _ = ShowWindowAsync(hwnd, SW_RESTORE);
-                    let _ = SetForegroundWindow(hwnd);
-                }
-                return true;
-            }
-        }
-    }
-    false
-}
-
-#[cfg(target_os = "windows")]
 fn focus_desktop_platform() {
     use windows::Win32::Foundation::HWND;
     use windows::Win32::UI::WindowsAndMessaging::{GetShellWindow, SetForegroundWindow};
@@ -679,11 +501,6 @@ fn focus_desktop_platform() {
             let _ = SetForegroundWindow(shell);
         }
     }
-}
-
-#[cfg(all(not(target_os = "macos"), not(target_os = "windows")))]
-fn activate_app_by_label(_label: &str) -> bool {
-    false
 }
 
 #[cfg(all(not(target_os = "macos"), not(target_os = "windows")))]
@@ -761,7 +578,7 @@ mod tests {
     }
 
     #[test]
-    fn allowed_app_validation_only_permits_effective_allowlist_entries() {
+    fn effective_allowlist_apps_subtracts_overlapping_blocklist_entries() {
         let path = std::env::temp_dir().join(format!("allow-shield-{}.json", std::process::id()));
         let data = json!({
             "settings": {"eulaAcceptedRevision": 1, "language": "en"},
@@ -777,20 +594,10 @@ mod tests {
         std::fs::write(&path, data.to_string()).unwrap();
         crate::data_cache::invalidate(&path);
 
-        // Permitted allowlist entries (case-insensitive lookup returns stored label).
-        assert_eq!(
-            allowed_app_is_permitted(&path, "DIGITAL-HABITS-PLANNER").as_deref(),
-            Some("digital-habits-planner")
-        );
-        assert_eq!(
-            allowed_app_is_permitted(&path, "Notes").as_deref(),
-            Some("Notes")
-        );
-        // Overlapping explicit blocklist wins -> rejected.
-        assert_eq!(allowed_app_is_permitted(&path, "Slack"), None);
-        // Unlisted app -> rejected.
-        assert_eq!(allowed_app_is_permitted(&path, "Safari"), None);
-        assert_eq!(allowed_app_is_permitted(&path, "   "), None);
+        let (names, apps, lang) = effective_allowlist_apps(&path).unwrap();
+        assert_eq!(names, vec!["Planner"]);
+        assert_eq!(apps, vec!["Notes", "digital-habits-planner"]);
+        assert_eq!(lang.as_deref(), Some("en"));
 
         std::fs::remove_file(path).unwrap();
     }

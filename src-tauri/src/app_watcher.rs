@@ -519,7 +519,7 @@ fn exe_file_name_matches_label(label: &str, proc_exe: Option<&std::path::Path>) 
 /// "sublime_text") while allow-mode checks pass `NSRunningApplication`'s
 /// localized display name — match against the executable basename and the
 /// `/<label>.app/` bundle segment as well as `proc_name`.
-pub(crate) fn process_matches_app_label(
+fn process_matches_app_label(
     label: &str,
     proc_name: &str,
     proc_exe: Option<&std::path::Path>,
@@ -1928,7 +1928,7 @@ unsafe fn ns_url_path(url: cocoa::base::id) -> Option<std::path::PathBuf> {
 /// remain available even when `sysinfo` cannot read `proc_pidpath`.
 #[cfg(target_os = "macos")]
 #[allow(deprecated)] // cocoa crate; objc2 migration is separate work
-pub(crate) unsafe fn ns_running_app_path(app: cocoa::base::id) -> Option<std::path::PathBuf> {
+unsafe fn ns_running_app_path(app: cocoa::base::id) -> Option<std::path::PathBuf> {
     use cocoa::base::id;
     use objc::{msg_send, sel, sel_impl};
 
@@ -2358,14 +2358,6 @@ fn frontmost_app_pid_and_name() -> Option<(sysinfo::Pid, String, String, Option<
 #[cfg(target_os = "macos")]
 fn current_user_facing_window_pids() -> HashSet<u32> {
     user_facing_window_pids()
-}
-
-#[cfg(target_os = "windows")]
-pub(crate) fn first_user_facing_hwnd_for_pid(pid: u32) -> Option<windows::Win32::Foundation::HWND> {
-    collect_user_facing_windows()
-        .into_iter()
-        .find(|w| w.pid == pid)
-        .map(|w| w.hwnd)
 }
 
 #[cfg(target_os = "windows")]

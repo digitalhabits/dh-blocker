@@ -946,7 +946,6 @@ fn all_commands() -> impl Fn(tauri::ipc::Invoke) -> bool {
         commands::set_blocked_apps,
         commands::clear_blocked_apps,
         allow_shield::get_allow_shield_state,
-        allow_shield::activate_allowed_app,
         allow_shield::return_to_desktop_from_shield,
         commands::app_blocking_bring_forward_then_quit_again,
         commands::lets_go_acknowledge,
@@ -1027,7 +1026,6 @@ fn all_commands() -> impl Fn(tauri::ipc::Invoke) -> bool {
         commands::set_blocked_apps,
         commands::clear_blocked_apps,
         allow_shield::get_allow_shield_state,
-        allow_shield::activate_allowed_app,
         allow_shield::return_to_desktop_from_shield,
         commands::app_blocking_bring_forward_then_quit_again,
         commands::lets_go_acknowledge,
@@ -1114,7 +1112,6 @@ mod command_registration_tests {
             );
             for shield_cmd in [
                 "allow_shield::get_allow_shield_state,",
-                "allow_shield::activate_allowed_app,",
                 "allow_shield::return_to_desktop_from_shield,",
             ] {
                 assert!(

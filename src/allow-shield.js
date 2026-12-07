@@ -26,18 +26,11 @@ function renderShield(payload) {
         appsLabel.hidden = false;
         appsEl.hidden = false;
         appsLabel.textContent = t.allowShieldAppsLabel;
-        for (const item of allowedApps) {
-            const label = typeof item === 'string' ? item : item.label;
-            const displayName = typeof item === 'string' ? item : (item.display_name || item.label);
-            const btn = document.createElement('button');
-            btn.type = 'button';
-            btn.className = 'chip';
-            btn.textContent = displayName;
-            btn.title = t.allowIndicatorSwitchApp.replace('{app}', displayName);
-            btn.onclick = () => {
-                void invoke('activate_allowed_app', { appLabel: label }).catch(() => {});
-            };
-            appsEl.append(btn);
+        for (const displayName of allowedApps) {
+            const chip = document.createElement('span');
+            chip.className = 'chip';
+            chip.textContent = displayName;
+            appsEl.append(chip);
         }
     } else {
         appsLabel.hidden = true;

@@ -1,4 +1,3 @@
-import { invoke } from '@tauri-apps/api/core';
 import { LogicalSize, getCurrentWindow } from '@tauri-apps/api/window';
 import { SETTINGS_TRANSLATIONS } from './i18n.js';
 
@@ -48,9 +47,9 @@ function renderIndicator(payload) {
     const list = document.getElementById('list');
     list.replaceChildren();
     let excepted = false;
-    for (const [items, icon, heading, all, blocked, empty, clickableApps] of [
-        [payload.websites, ICON_WEBSITES, t.allowIndicatorWebsitesHeading, t.allowIndicatorAllWebsites, payload.blocked_sites, t.allowIndicatorNoWebsitesLeft, false],
-        [payload.apps, ICON_APPS, t.allowIndicatorAppsHeading, t.allowIndicatorAllApps, payload.blocked_apps, t.allowIndicatorNoAppsLeft, true],
+    for (const [items, icon, heading, all, blocked, empty] of [
+        [payload.websites, ICON_WEBSITES, t.allowIndicatorWebsitesHeading, t.allowIndicatorAllWebsites, payload.blocked_sites, t.allowIndicatorNoWebsitesLeft],
+        [payload.apps, ICON_APPS, t.allowIndicatorAppsHeading, t.allowIndicatorAllApps, payload.blocked_apps, t.allowIndicatorNoAppsLeft],
     ]) {
         const row = document.createElement('section');
         row.className = 'row';
@@ -68,9 +67,7 @@ function renderIndicator(payload) {
             none.textContent = empty;
             chips.append(none);
         } else {
-            chips.append(...items.map((item) => (
-                clickableApps ? appChip(item, t) : chip(item, 'chip')
-            )));
+            chips.append(...items.map((item) => chip(item, 'chip')));
         }
         row.append(chips);
         list.append(row);
@@ -88,18 +85,6 @@ function chip(text, className) {
     el.className = className;
     el.textContent = text;
     return el;
-}
-
-function appChip(appName, t) {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'chip';
-    btn.textContent = appName;
-    btn.title = t.allowIndicatorSwitchApp.replace('{app}', appName);
-    btn.onclick = () => {
-        void invoke('activate_allowed_app', { appLabel: appName }).catch(() => {});
-    };
-    return btn;
 }
 
 function showHiddenNotice(appName) {
