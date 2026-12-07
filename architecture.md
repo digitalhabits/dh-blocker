@@ -534,30 +534,40 @@ policy: `apps`, `newly_added`, `allowed_apps`, `allowlist_active`,
 `allowlist_newly_started`.
 
 **Allow-mode app blocking** inverts the target set: while an allowlist with
-apps is active, any app **not** on the allowed union is a quit candidate
-(`sweep_allowlist`). Semantics differ from blocklist mode:
+apps is active, any visible regular app **not** on the allowed union is hidden
+non-destructively (`sweep_allowlist`) rather than quit:
 
-- **At allow-mode start** (one-shot): every currently visible non-allowed
-  regular app gets the "Let's go!" warning — nothing is quit silently on that
-  tick. The watcher derives the start itself (`allowlist_block_started`): armed
-  when its previous `allowlist_active` was false and the incoming one is true,
-  or when the caller passes `allowlist_newly_started` (kept on the wire and
-  honoured, though no caller sets it). The first policy after `start()` is a
-  baseline, not a transition, so launching into an already-running allow block
-  does not warn about everything already open. Active→active never re-arms,
-  whatever the allowed set did, since the 2 s disk sync pushes the same policy
-  for as long as the block runs. If nothing needs closing, a sentinel
-  `__allowlist_intention__` entry (PID 0) raises an intention-only overlay so
-  the user still confirms the session; acknowledging dismisses it with no
-  countdown.
-- **Mid-session:** only the **frontmost** non-allowed app is enrolled and
-  politely quit — background agents keep running.
-- Allowlist-origin entries get a re-check before each quit step
-  (`allowlist_entry_still_user_facing`): if the PID is no longer user-facing,
-  the quit is aborted. Blocklist entries keep the unconditional behavior.
+- **Non-destructive hide/minimize:** macOS calls `-[NSRunningApplication hide]`
+  (and when the frontmost app is hidden, activates an already-running allowed
+  app or Finder so focus leaves it cleanly); Windows calls
+  `ShowWindowAsync(hwnd, SW_MINIMIZE)` on every visible non-iconic user-facing
+  window (never `SW_HIDE`, so a crash or uninstall cannot orphan invisible
+  windows). Allow mode never enrols PIDs into `PreQuit`/`PostQuit`/`SIGKILL`,
+  so unsaved work and workspace state survive the session.
+- **Blocklist wins on overlap:** if an app is also matched by an active
+  blocklist, `sweep_allowlist` leaves it alone so the blocklist's warning/quit
+  path handles it. If that blocklist ends while allow mode stays active, its
+  pending quit countdown is cancelled and allow mode takes over by hiding it.
+- **At allow-mode start** (one-shot): `allowlist_block_started` (derived from
+  inactive→active, or explicit `allowlist_newly_started`) raises the
+  `__allowlist_intention__` sentinel (PID 0) so optional start-of-session
+  overlays still run with no "apps about to be closed" countdown. The first
+  policy after `start()` is a baseline, not a transition, and active→active
+  never re-arms.
+- **Every sweep hides all visible non-allowed regular apps** (not only the
+  frontmost app), catching apps opened behind an allowed window. On macOS, a
+  frontmost regular app is hidden immediately without waiting for
+  `CGWindowListCopyWindowInfo` to map its first window, and event wakeups run a
+  brief 350 ms burst (~1.4 s) before returning to `EVENTED_SAFETY_NET` (15 s)
+  so apps whose window maps slightly after launch are tucked away right away.
+- **Failure direction:** `PROTECTED` apps, `ALLOW_MODE_NEVER_CLOSE` installers /
+  disk / assistive utilities, and Windows `ApplicationFrameHost.exe` stay
+  unhidden rather than risking system breakage. Apps that ignore hide/minimize
+  (macOS native full-screen Spaces, elevated Windows apps) are not escalated to
+  `SIGKILL` — a follow-up Calm Shield overlay covers them instead.
 
-Same state machine on macOS and Windows; only process enumeration and quit
-primitives differ. Linux has no app watcher (no-op).
+Same enforcement model on macOS and Windows; only process enumeration and
+hide/quit primitives differ. Linux has no app watcher (no-op).
 
 Before advancing any pending warning or quit timer, the watcher rechecks the
 effective app policy. Stopping or pausing a space cancels timers for apps it

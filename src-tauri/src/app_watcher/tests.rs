@@ -343,42 +343,56 @@ fn stopping_one_block_cancels_its_tracked_app_while_another_block_remains() {
     let pending = Arc::new(Mutex::new(HashSet::new()));
     let mut sys = sysinfo::System::new();
     let later = Instant::now() + Duration::from_secs(3600);
-    for origin in [EntryOrigin::Blocklist, EntryOrigin::Allowlist] {
-        for phase in [
-            PidPhase::AwaitingUserAck,
-            PidPhase::PreQuit { quit_at: later },
-            PidPhase::PostQuit { kill_at: later },
-        ] {
-            let mut entries = HashMap::from([(
-                pid,
-                PidEntry {
-                    matched_name: "Previously blocked app".to_string(),
-                    phase,
-                    warning_raised: false,
-                    origin,
-                    intention_only: false,
-                },
-            )]);
-            sweep(
-                None,
-                &apps,
-                &allowed,
-                &AtomicBool::new(false),
-                &AtomicBool::new(false),
-                &pending,
-                &mut entries,
-                &mut sys,
-            );
-            assert!(
-                sys.process(pid).is_some(),
-                "test process must still be alive"
-            );
-            assert!(
-                entries.is_empty(),
-                "stopped block left a stale quit timer: {entries:?}"
-            );
-        }
+    for phase in [
+        PidPhase::AwaitingUserAck,
+        PidPhase::PreQuit { quit_at: later },
+        PidPhase::PostQuit { kill_at: later },
+    ] {
+        let mut entries = HashMap::from([(
+            pid,
+            PidEntry {
+                matched_name: "Previously blocked app".to_string(),
+                phase,
+                warning_raised: false,
+                intention_only: false,
+            },
+        )]);
+        sweep(
+            None,
+            &apps,
+            &allowed,
+            &AtomicBool::new(false),
+            &AtomicBool::new(false),
+            &pending,
+            &mut entries,
+            &mut sys,
+        );
+        assert!(
+            sys.process(pid).is_some(),
+            "test process must still be alive"
+        );
+        assert!(
+            entries.is_empty(),
+            "stopped block left a stale quit timer: {entries:?}"
+        );
     }
+}
+
+#[test]
+fn stopping_blocklist_while_allowlist_remains_drops_quit_entry() {
+    // Allow mode hides non-allowed apps instead of quitting them. Once an
+    // explicit blocklist stops, any pending quit countdown for that app must
+    // be dropped even while an allowlist stays active.
+    let blocked = vec!["Slack".to_string()];
+    let allowed = vec!["Notes".to_string()];
+    assert!(should_keep_quit_entry(
+        &blocked, &allowed, true, "Slack", None
+    ));
+    assert!(!should_keep_quit_entry(&[], &allowed, true, "Slack", None));
+    // Explicit blocklist still wins on overlap, even if Slack is also allowed.
+    assert!(should_keep_quit_entry(
+        &blocked, &blocked, true, "Slack", None
+    ));
 }
 
 #[cfg(any(target_os = "macos", target_os = "windows"))]
@@ -393,7 +407,6 @@ fn stopping_allow_mode_cancels_its_intention_card_with_another_block_active() {
             matched_name: ALLOWLIST_INTENTION_NAME.to_string(),
             phase: PidPhase::AwaitingUserAck,
             warning_raised: false,
-            origin: EntryOrigin::Allowlist,
             intention_only: true,
         },
     )]);
@@ -414,25 +427,43 @@ fn stopping_allow_mode_cancels_its_intention_card_with_another_block_active() {
 }
 
 #[test]
-fn a_blocked_app_opened_mid_block_is_quit_without_ceremony() {
-    // Blocklist mode: the user was warned when the block started and has
-    // now deliberately launched something on the list.
+fn blocklist_mode_quits_while_allow_mode_hides() {
     assert_eq!(
-        mid_block_sighting_quit(EntryOrigin::Blocklist),
-        SightingQuit::Silent
+        enforcement_action_for(EntryOrigin::Blocklist),
+        EnforcementAction::Quit
+    );
+    assert_eq!(
+        enforcement_action_for(EntryOrigin::Allowlist),
+        EnforcementAction::Hide
     );
 }
 
 #[test]
-fn an_allow_mode_sighting_gets_the_polite_quit_so_work_can_be_saved() {
-    // Allow mode: the trigger is any non-allowed app coming to the front —
-    // one that was hidden when the block started, or one that raised itself.
-    // Nobody chose to open it, and it may hold unsaved work, so it must get
-    // the quit that runs the app's own "save changes?" path, never a signal
-    // that skips it.
+fn allowlist_poll_cadence_bursts_after_event_wake_then_returns_to_safety_net() {
+    // Evented (macOS): short burst catches apps whose window maps slightly
+    // after launch, then settles back to EVENTED_SAFETY_NET when quiet.
     assert_eq!(
-        mid_block_sighting_quit(EntryOrigin::Allowlist),
-        SightingQuit::Polite
+        next_poll_interval(false, false, true, ALLOWLIST_BURST_TICKS, true),
+        POLL_INTERVAL_ALLOWLIST_FAST
+    );
+    assert_eq!(
+        next_poll_interval(false, false, true, 0, true),
+        EVENTED_SAFETY_NET
+    );
+    // Non-evented (Windows): fast steady-state allowlist poll so Alt-Tab
+    // bounces promptly, normal idle poll when no allowlist is active.
+    assert_eq!(
+        next_poll_interval(false, false, true, 0, false),
+        POLL_INTERVAL_ALLOWLIST_FAST
+    );
+    assert_eq!(
+        next_poll_interval(false, false, false, 0, false),
+        POLL_INTERVAL
+    );
+    // Active blocklist quit countdown keeps its 1 s cadence.
+    assert_eq!(
+        next_poll_interval(true, false, true, ALLOWLIST_BURST_TICKS, true),
+        POLL_INTERVAL_ACTIVE
     );
 }
 
