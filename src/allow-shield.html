@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>Digital Habits: Blocker</title>
+    <style>
+        :root {
+            color-scheme: dark;
+            font: 15px/1.5 system-ui, -apple-system, sans-serif;
+        }
+        * { box-sizing: border-box; }
+        html, body {
+            height: 100%;
+            margin: 0;
+            background:
+                radial-gradient(circle at 50% 30%, rgba(15, 118, 110, 0.22), transparent 60%),
+                #0f172a;
+            color: #e2e8f0;
+            user-select: none;
+        }
+        body {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 32px;
+        }
+        main {
+            width: min(460px, 100%);
+            padding: 32px 28px;
+            border-radius: 18px;
+            background: rgba(15, 23, 42, 0.82);
+            border: 1px solid rgba(148, 163, 184, 0.2);
+            box-shadow: 0 24px 64px rgba(0, 0, 0, 0.45);
+            text-align: center;
+        }
+        .badge {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 44px;
+            height: 44px;
+            border-radius: 999px;
+            background: rgba(16, 185, 129, 0.14);
+            color: #9fe1cb;
+            margin-bottom: 14px;
+        }
+        h1 {
+            margin: 0 0 8px;
+            font-size: 22px;
+            font-weight: 600;
+            letter-spacing: -0.01em;
+            color: #f8fafc;
+        }
+        #body {
+            margin: 0 0 22px;
+            color: #94a3b8;
+            font-size: 14px;
+        }
+        #apps-label {
+            margin: 0 0 10px;
+            font-size: 12px;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            color: #94a3b8;
+        }
+        #apps {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 8px;
+            margin-bottom: 22px;
+        }
+        button {
+            font: inherit;
+            cursor: pointer;
+            border: 0;
+            transition: background 140ms ease, transform 100ms ease;
+        }
+        button:active { transform: translateY(1px); }
+        .chip {
+            padding: 7px 14px;
+            border-radius: 999px;
+            font-size: 14px;
+            font-weight: 500;
+            background: rgba(8, 80, 65, 0.55);
+            border: 1px solid rgba(159, 225, 203, 0.28);
+            color: #d1fae5;
+        }
+        .chip:hover { background: rgba(13, 110, 90, 0.78); }
+        #desktop-btn {
+            padding: 8px 16px;
+            border-radius: 10px;
+            font-size: 13px;
+            background: rgba(148, 163, 184, 0.14);
+            color: #cbd5e1;
+        }
+        #desktop-btn:hover { background: rgba(148, 163, 184, 0.24); }
+    </style>
+</head>
+<body>
+    <main>
+        <div class="badge" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 3a12 12 0 0 0 8.5 3a12 12 0 0 1 -8.5 15a12 12 0 0 1 -8.5 -15a12 12 0 0 0 8.5 -3" />
+            </svg>
+        </div>
+        <h1 id="heading"></h1>
+        <p id="body"></p>
+        <p id="apps-label" hidden></p>
+        <div id="apps" hidden></div>
+        <button id="desktop-btn" type="button"></button>
+    </main>
+    <script type="module" src="./allow-shield.js"></script>
+</body>
+</html>

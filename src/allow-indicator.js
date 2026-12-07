@@ -1,9 +1,15 @@
+import { invoke } from '@tauri-apps/api/core';
 import { LogicalSize, getCurrentWindow } from '@tauri-apps/api/window';
 import { SETTINGS_TRANSLATIONS } from './i18n.js';
 
 const WIDTH = 300;
 const HEADER_HEIGHT = 40;
 const MAX_HEIGHT = 360;
+const NOTICE_DURATION_MS = 2600;
+
+let latestSummary = '';
+let latestTranslations = SETTINGS_TRANSLATIONS.en;
+let noticeTimer = null;
 
 // Size the expanded window to its list instead of a fixed height, so a short
 // list leaves no blank space and a long one scrolls inside MAX_HEIGHT.
@@ -31,15 +37,20 @@ function renderIndicator(payload) {
         : payload.apps.length === 1 ? t.allowIndicatorCountAppOne
             : t.allowIndicatorCountApps.replace('{n}', payload.apps.length);
     const label = document.getElementById('toggle-label');
-    label.textContent = title + ' · ' + t.allowIndicatorSummary.replace('{websites}', sites).replace('{apps}', apps);
-    toggle.title = label.textContent;
+    latestTranslations = t;
+    latestSummary = title + ' · ' + t.allowIndicatorSummary.replace('{websites}', sites).replace('{apps}', apps);
+    if (!noticeTimer) {
+        label.textContent = latestSummary;
+        label.classList.remove('is-notice');
+    }
+    toggle.title = latestSummary;
     document.getElementById('dismiss').setAttribute('aria-label', t.allowIndicatorDismiss);
     const list = document.getElementById('list');
     list.replaceChildren();
     let excepted = false;
-    for (const [items, icon, heading, all, blocked, empty] of [
-        [payload.websites, ICON_WEBSITES, t.allowIndicatorWebsitesHeading, t.allowIndicatorAllWebsites, payload.blocked_sites, t.allowIndicatorNoWebsitesLeft],
-        [payload.apps, ICON_APPS, t.allowIndicatorAppsHeading, t.allowIndicatorAllApps, payload.blocked_apps, t.allowIndicatorNoAppsLeft],
+    for (const [items, icon, heading, all, blocked, empty, clickableApps] of [
+        [payload.websites, ICON_WEBSITES, t.allowIndicatorWebsitesHeading, t.allowIndicatorAllWebsites, payload.blocked_sites, t.allowIndicatorNoWebsitesLeft, false],
+        [payload.apps, ICON_APPS, t.allowIndicatorAppsHeading, t.allowIndicatorAllApps, payload.blocked_apps, t.allowIndicatorNoAppsLeft, true],
     ]) {
         const row = document.createElement('section');
         row.className = 'row';
@@ -57,7 +68,9 @@ function renderIndicator(payload) {
             none.textContent = empty;
             chips.append(none);
         } else {
-            chips.append(...items.map((item) => chip(item, 'chip')));
+            chips.append(...items.map((item) => (
+                clickableApps ? appChip(item, t) : chip(item, 'chip')
+            )));
         }
         row.append(chips);
         list.append(row);
@@ -75,6 +88,33 @@ function chip(text, className) {
     el.className = className;
     el.textContent = text;
     return el;
+}
+
+function appChip(appName, t) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'chip';
+    btn.textContent = appName;
+    btn.title = t.allowIndicatorSwitchApp.replace('{app}', appName);
+    btn.onclick = () => {
+        void invoke('activate_allowed_app', { appLabel: appName }).catch(() => {});
+    };
+    return btn;
+}
+
+function showHiddenNotice(appName) {
+    const name = String(appName || '').trim();
+    if (!name) return;
+    const label = document.getElementById('toggle-label');
+    if (!label) return;
+    label.textContent = latestTranslations.allowIndicatorHiddenNotice.replace('{app}', name);
+    label.classList.add('is-notice');
+    if (noticeTimer) clearTimeout(noticeTimer);
+    noticeTimer = setTimeout(() => {
+        noticeTimer = null;
+        label.textContent = latestSummary;
+        label.classList.remove('is-notice');
+    }, NOTICE_DURATION_MS);
 }
 
 // Tabler "world" and "apps" outline icons, inlined so the window needs no font.
@@ -105,6 +145,9 @@ async function init() {
         if (!list.hidden) await win.setSize(new LogicalSize(WIDTH, expandedHeight()));
         if (previous === undefined) await win.show();
         previous = key;
+    });
+    await win.listen('allow-indicator-notice', ({ payload }) => {
+        showHiddenNotice(payload);
     });
 }
 

@@ -519,7 +519,7 @@ fn exe_file_name_matches_label(label: &str, proc_exe: Option<&std::path::Path>) 
 /// "sublime_text") while allow-mode checks pass `NSRunningApplication`'s
 /// localized display name — match against the executable basename and the
 /// `/<label>.app/` bundle segment as well as `proc_name`.
-fn process_matches_app_label(
+pub(crate) fn process_matches_app_label(
     label: &str,
     proc_name: &str,
     proc_exe: Option<&std::path::Path>,
@@ -1191,11 +1191,16 @@ fn run(
         // enough to bounce Alt-Tab promptly.
         let evented = workspace_events_active();
         let allow_on = allowlist_active.load(Ordering::SeqCst);
+        let shield_active = crate::allow_shield::is_shield_active();
         let interval = next_poll_interval(
             !entries.is_empty(),
             allowlist_warn_pending.load(Ordering::SeqCst),
             allow_on,
-            allowlist_burst_remaining,
+            if shield_active {
+                allowlist_burst_remaining.max(1)
+            } else {
+                allowlist_burst_remaining
+            },
             evented,
         );
         if allow_on && allowlist_burst_remaining > 0 {
@@ -1208,10 +1213,11 @@ fn run(
             allowlist_burst_remaining = 0;
         }
     }
-    // On stop: clear any in-flight warnings so the UI doesn't keep
-    // showing a stale modal after the watcher's gone. Mid-block PIDs
+    // On stop: clear any in-flight warnings and Calm Shield so the UI doesn't
+    // keep showing a stale modal after the watcher's gone. Mid-block PIDs
     // (warning_raised=false) never emitted a show, so they don't
     // emit a hide either — keeps the panel-mode refcount balanced.
+    crate::allow_shield::clear(app.as_ref());
     for (pid, entry) in entries.drain() {
         if entry.warning_raised {
             emit_warning_hide(
@@ -1273,6 +1279,7 @@ fn sweep(
         Err(_) => HashSet::new(),
     };
     if blocked.is_empty() && !allowlist_on {
+        crate::allow_shield::clear(app);
         if !entries.is_empty() {
             for (pid, entry) in entries.drain() {
                 if entry.warning_raised {
@@ -1484,6 +1491,8 @@ fn sweep(
             &mut still_alive,
             allowlist_window_pids.as_ref(),
         );
+    } else {
+        crate::allow_shield::clear(app);
     }
 
     // Allowlist block-start uses a sentinel PID for its optional intention card,
@@ -1560,23 +1569,30 @@ fn sweep_allowlist(
     let frontmost = frontmost_non_allowed_app(allowed);
     let frontmost_pid = frontmost.first().map(|(pid, _, _, _)| *pid);
 
-    let mut targets: Vec<(sysinfo::Pid, String, Option<std::path::PathBuf>, bool)> = Vec::new();
+    let mut targets: Vec<(
+        sysinfo::Pid,
+        String,
+        String,
+        Option<std::path::PathBuf>,
+        bool,
+    )> = Vec::new();
     let mut seen_pids: HashSet<sysinfo::Pid> = HashSet::new();
-    for (pid, proc_name, _display_name, app_exe) in frontmost {
+    for (pid, proc_name, display_name, app_exe) in frontmost {
         if seen_pids.insert(pid) {
-            targets.push((pid, proc_name, app_exe, true));
+            targets.push((pid, proc_name, display_name, app_exe, true));
         }
     }
-    for (pid, proc_name, _display_name, app_exe) in visible_non_allowed_regular_apps(allowed) {
+    for (pid, proc_name, display_name, app_exe) in visible_non_allowed_regular_apps(allowed) {
         if seen_pids.insert(pid) {
             let is_front = frontmost_pid == Some(pid);
-            targets.push((pid, proc_name, app_exe, is_front));
+            targets.push((pid, proc_name, display_name, app_exe, is_front));
         }
     }
 
     let mut hid_frontmost = false;
+    let mut frontmost_non_allowed: Option<(u32, String)> = None;
 
-    for (pid, proc_name, app_exe, is_frontmost) in targets {
+    for (pid, proc_name, display_name, app_exe, is_frontmost) in targets {
         if blocklist_matched.contains(&pid) || is_protected_process(&proc_name, pid) {
             continue;
         }
@@ -1618,8 +1634,15 @@ fn sweep_allowlist(
             continue;
         }
 
+        if is_frontmost {
+            frontmost_non_allowed = Some((pid.as_u32(), display_name.clone()));
+        }
+
         if hide_allowlist_app(pid, &proc_name) && is_frontmost {
             hid_frontmost = true;
+            if let Some(a) = app {
+                crate::allow_indicator::notify_app_hidden(a, &display_name);
+            }
         }
     }
 
@@ -1629,6 +1652,38 @@ fn sweep_allowlist(
     }
     #[cfg(not(target_os = "macos"))]
     let _ = hid_frontmost;
+
+    if let Some((pid, display_name)) = frontmost_non_allowed {
+        crate::allow_shield::note_frontmost_non_allowed(app, pid, &display_name);
+    } else if !frontmost_window_is_allow_shield(app) {
+        crate::allow_shield::clear(app);
+    }
+}
+
+/// True on Windows when the Calm Shield window itself currently holds Win32
+/// foreground focus — prevents clicking the shield's own dark backdrop from
+/// clearing it and exposing an elevated app underneath. On macOS the shield is
+/// a non-activating NSPanel so it never takes foreground focus.
+#[cfg(target_os = "windows")]
+fn frontmost_window_is_allow_shield(app: Option<&AppHandle>) -> bool {
+    use tauri::Manager;
+    use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
+
+    let Some(app) = app else {
+        return false;
+    };
+    let Some(win) = app.get_webview_window(crate::allow_shield::SHIELD_LABEL) else {
+        return false;
+    };
+    let Ok(shield_hwnd) = win.hwnd() else {
+        return false;
+    };
+    unsafe { GetForegroundWindow() == shield_hwnd }
+}
+
+#[cfg(not(target_os = "windows"))]
+fn frontmost_window_is_allow_shield(_app: Option<&AppHandle>) -> bool {
+    false
 }
 
 #[cfg(target_os = "macos")]
@@ -1873,7 +1928,7 @@ unsafe fn ns_url_path(url: cocoa::base::id) -> Option<std::path::PathBuf> {
 /// remain available even when `sysinfo` cannot read `proc_pidpath`.
 #[cfg(target_os = "macos")]
 #[allow(deprecated)] // cocoa crate; objc2 migration is separate work
-unsafe fn ns_running_app_path(app: cocoa::base::id) -> Option<std::path::PathBuf> {
+pub(crate) unsafe fn ns_running_app_path(app: cocoa::base::id) -> Option<std::path::PathBuf> {
     use cocoa::base::id;
     use objc::{msg_send, sel, sel_impl};
 
@@ -2303,6 +2358,14 @@ fn frontmost_app_pid_and_name() -> Option<(sysinfo::Pid, String, String, Option<
 #[cfg(target_os = "macos")]
 fn current_user_facing_window_pids() -> HashSet<u32> {
     user_facing_window_pids()
+}
+
+#[cfg(target_os = "windows")]
+pub(crate) fn first_user_facing_hwnd_for_pid(pid: u32) -> Option<windows::Win32::Foundation::HWND> {
+    collect_user_facing_windows()
+        .into_iter()
+        .find(|w| w.pid == pid)
+        .map(|w| w.hwnd)
 }
 
 #[cfg(target_os = "windows")]

@@ -560,11 +560,19 @@ non-destructively (`sweep_allowlist`) rather than quit:
   `CGWindowListCopyWindowInfo` to map its first window, and event wakeups run a
   brief 350 ms burst (~1.4 s) before returning to `EVENTED_SAFETY_NET` (15 s)
   so apps whose window maps slightly after launch are tucked away right away.
-- **Failure direction:** `PROTECTED` apps, `ALLOW_MODE_NEVER_CLOSE` installers /
-  disk / assistive utilities, and Windows `ApplicationFrameHost.exe` stay
-  unhidden rather than risking system breakage. Apps that ignore hide/minimize
-  (macOS native full-screen Spaces, elevated Windows apps) are not escalated to
-  `SIGKILL` — a follow-up Calm Shield overlay covers them instead.
+- **Failure direction & Calm Shield fallback (`allow_shield.rs`):** `PROTECTED`
+  apps, `ALLOW_MODE_NEVER_CLOSE` installers / disk / assistive utilities, and
+  Windows `ApplicationFrameHost.exe` stay unhidden rather than risking system
+  breakage. If a non-allowed app ignores hide/minimize and remains frontmost
+  after 350 ms (macOS native full-screen Spaces, elevated Windows apps, or
+  stubborn full-screen windows), a full-screen Calm Shield (`AllowShieldPanel`
+  with `FullScreenAuxiliary` on macOS, topmost borderless window on Windows)
+  covers the display(s) and auto-dismisses as soon as focus leaves or the
+  session ends — never escalating to `SIGKILL`. Allowed-app chips on the shield
+  and in the floating `allow-indicator` call `activate_allowed_app`, which
+  validates the requested app against the active effective allowlist on disk
+  before focusing/launching it; normal hides emit a brief notice to the
+  floating indicator so hiding feels intentional.
 
 Same enforcement model on macOS and Windows; only process enumeration and
 hide/quit primitives differ. Linux has no app watcher (no-op).
