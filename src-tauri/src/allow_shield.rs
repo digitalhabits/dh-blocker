@@ -42,8 +42,10 @@ pub const SHIELD_TRIGGER_DELAY: Duration = Duration::from_millis(150);
 pub struct ShieldPayload {
     pub app_name: String,
     pub space_names: Vec<String>,
+    pub emoji: Option<String>,
     pub allowed_apps: Vec<String>,
     pub language: Option<String>,
+    pub theme: Option<String>,
 }
 
 /// Pure trigger state machine for deciding when a frontmost non-allowed app
@@ -216,21 +218,36 @@ fn clear_inner(app: Option<&AppHandle>, ignore_hold: bool) {
     }
 }
 
-/// Pure snapshot of effective allowed apps + active allow-space names for the
-/// shield UI.
-pub(crate) fn effective_allowlist_apps(
-    path: &Path,
-) -> Option<(Vec<String>, Vec<String>, Option<String>)> {
+pub(crate) struct AllowlistSnapshot {
+    pub names: Vec<String>,
+    pub emoji: Option<String>,
+    pub apps: Vec<String>,
+    pub language: Option<String>,
+    pub theme: Option<String>,
+}
+
+/// Pure snapshot of effective allowed apps + active allow-space metadata for
+/// the shield UI.
+pub(crate) fn effective_allowlist_apps(path: &Path) -> Option<AllowlistSnapshot> {
     let data = crate::data_cache::read(path)?;
     let settings = &data["settings"];
     let (_blocked_sites, blocks) = native_host::derive_payload(path);
     let mut names = BTreeSet::new();
+    let mut emoji: Option<String> = None;
     let mut apps = BTreeSet::new();
     let mut blocked_apps = BTreeSet::new();
     for block in &blocks {
         if native_host::blocklist_mode_is_allowlist(&block.mode) {
             if !block.apps.is_empty() {
                 names.extend(block.name.iter().cloned());
+                if emoji.is_none() {
+                    emoji = block
+                        .emoji
+                        .as_deref()
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                        .map(String::from);
+                }
                 apps.extend(block.apps.iter().cloned());
             }
         } else {
@@ -241,25 +258,29 @@ pub(crate) fn effective_allowlist_apps(
         return None;
     }
     apps.retain(|app| !blocked_apps.contains(&app.to_ascii_lowercase()));
-    let language = settings["language"].as_str().map(String::from);
-    Some((
-        names.into_iter().collect(),
-        apps.into_iter().collect(),
-        language,
-    ))
+    Some(AllowlistSnapshot {
+        names: names.into_iter().collect(),
+        emoji,
+        apps: apps.into_iter().collect(),
+        language: settings["language"].as_str().map(String::from),
+        theme: settings["themeMode"].as_str().map(String::from),
+    })
 }
 
 fn build_shield_payload(path: &Path, app_name: &str) -> Option<ShieldPayload> {
-    let (space_names, allowed_apps, language) = effective_allowlist_apps(path)?;
-    let allowed_apps = allowed_apps
+    let snap = effective_allowlist_apps(path)?;
+    let allowed_apps = snap
+        .apps
         .into_iter()
         .map(|label| display_name_for_app_label(&label))
         .collect();
     Some(ShieldPayload {
         app_name: app_name.to_string(),
-        space_names,
+        space_names: snap.names,
+        emoji: snap.emoji,
         allowed_apps,
-        language,
+        language: snap.language,
+        theme: snap.theme,
     })
 }
 
@@ -372,7 +393,7 @@ fn create_shield_windows(app: &AppHandle) -> tauri::Result<()> {
                 .inner_size(size.width, size.height)
                 .position(pos.x as f64, pos.y as f64)
                 .initialization_script(
-                    "window.addEventListener('DOMContentLoaded', () => { document.documentElement.style.background = '#0f172a'; document.body.style.margin = '0'; document.body.style.background = '#0f172a'; });",
+                    "window.addEventListener('DOMContentLoaded', () => { const dark = window.matchMedia('(prefers-color-scheme: dark)').matches; const bg = dark ? '#14202c' : '#f5f1ea'; document.documentElement.style.background = bg; document.body.style.margin = '0'; document.body.style.background = bg; });",
                 )
                 .build();
             if let Ok(aux_win) = aux {
@@ -660,10 +681,10 @@ mod tests {
         std::fs::write(&path, data.to_string()).unwrap();
         crate::data_cache::invalidate(&path);
 
-        let (names, apps, lang) = effective_allowlist_apps(&path).unwrap();
-        assert_eq!(names, vec!["Planner"]);
-        assert_eq!(apps, vec!["Notes", "digital-habits-planner"]);
-        assert_eq!(lang.as_deref(), Some("en"));
+        let snap = effective_allowlist_apps(&path).unwrap();
+        assert_eq!(snap.names, vec!["Planner"]);
+        assert_eq!(snap.apps, vec!["Notes", "digital-habits-planner"]);
+        assert_eq!(snap.language.as_deref(), Some("en"));
 
         std::fs::remove_file(path).unwrap();
     }

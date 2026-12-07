@@ -9,36 +9,57 @@ function resolveTranslations(language) {
     return { lang, t: SETTINGS_TRANSLATIONS[lang] };
 }
 
+function appInitial(name) {
+    const first = String(name || '').trim().charAt(0);
+    return first ? first.toLocaleUpperCase() : '?';
+}
+
 function renderShield(payload) {
     const { lang, t } = resolveTranslations(payload.language);
     document.documentElement.lang = lang;
+    const theme = ['dark', 'light'].includes(payload.theme) ? payload.theme : null;
+    document.documentElement.style.colorScheme = theme ?? 'light dark';
+    if (theme) document.documentElement.dataset.theme = theme;
+    else delete document.documentElement.dataset.theme;
+
+    const emojiEl = document.getElementById('emoji');
+    const emoji = String(payload.emoji || '').trim();
+    if (emoji) {
+        emojiEl.textContent = emoji;
+        emojiEl.hidden = false;
+    } else {
+        emojiEl.hidden = true;
+    }
+
     const space = (payload.space_names || []).join(' · ') || t.allowIndicatorUnnamed;
     document.getElementById('heading').textContent = t.allowShieldHeading
         .replace('{app}', payload.app_name || '');
     document.getElementById('body').textContent = t.allowShieldBody
         .replace('{space}', space);
 
-    const appsLabel = document.getElementById('apps-label');
     const appsEl = document.getElementById('apps');
     const allowedApps = Array.isArray(payload.allowed_apps) ? payload.allowed_apps : [];
     appsEl.replaceChildren();
     if (allowedApps.length > 0) {
-        appsLabel.hidden = false;
         appsEl.hidden = false;
-        appsLabel.textContent = t.allowShieldAppsLabel;
+        appsEl.setAttribute('aria-label', t.allowShieldAppsLabel);
         for (const displayName of allowedApps) {
-            const chip = document.createElement('span');
-            chip.className = 'chip';
-            chip.textContent = displayName;
-            appsEl.append(chip);
+            const pill = document.createElement('span');
+            pill.className = 'pill';
+            const icon = document.createElement('span');
+            icon.className = 'pill-icon';
+            icon.setAttribute('aria-hidden', 'true');
+            icon.textContent = appInitial(displayName);
+            const text = document.createElement('span');
+            text.textContent = displayName;
+            pill.append(icon, text);
+            appsEl.append(pill);
         }
     } else {
-        appsLabel.hidden = true;
         appsEl.hidden = true;
     }
 
-    const desktopBtn = document.getElementById('desktop-btn');
-    desktopBtn.textContent = t.allowShieldReturnToDesktop;
+    document.getElementById('desktop-btn').textContent = t.allowShieldReturnToDesktop;
 }
 
 async function init() {
