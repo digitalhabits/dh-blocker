@@ -342,8 +342,47 @@ fn children(element: &AxElement) -> Vec<AxElement> {
     out
 }
 
+/// Maximum `AXParent` hops when checking whether a focused control lives
+/// inside a content `AXWebArea` (web page) rather than browser chrome.
+const MAX_ANCESTOR_DEPTH: u32 = 40;
+
+fn is_inside_content_web_area(element: &AxElement) -> bool {
+    let mut current = element.attr_element("AXParent");
+    for _ in 0..MAX_ANCESTOR_DEPTH {
+        let Some(node) = current else {
+            break;
+        };
+        if node.attr_string("AXRole").as_deref() == Some("AXWebArea") {
+            if let Some(url) = node.attr_url("AXURL") {
+                if is_content_url(&url) {
+                    return true;
+                }
+            }
+        }
+        current = node.attr_element("AXParent");
+    }
+    false
+}
+
+fn classify_focus(role: Option<&str>, inside_web_content: bool) -> Focus {
+    if inside_web_content {
+        return Focus::WebContent;
+    }
+    match role {
+        Some("AXWebArea") => Focus::WebContent,
+        Some("AXTextField") | Some("AXComboBox") => Focus::AddressBar,
+        _ => Focus::Other,
+    }
+}
+
 /// Where the user's keyboard focus is, so a redirect can hold off rather than
 /// overwrite what they are typing.
+///
+/// HTML `<input>` / `<textarea>` fields inside a web page also expose
+/// `AXTextField` / `AXComboBox`, so we walk `AXParent` first: anything nested
+/// inside a content `AXWebArea` is `Focus::WebContent`, never the address bar.
+/// Failing to distinguish them lets any site with an auto-focused login or
+/// search field (e.g. x.com) defer redirects indefinitely.
 pub fn focus_kind(pid: i32) -> Focus {
     if !is_trusted() {
         return Focus::Other;
@@ -352,11 +391,10 @@ pub fn focus_kind(pid: i32) -> Focus {
     let Some(focused) = app.attr_element("AXFocusedUIElement") else {
         return Focus::Other;
     };
-    match focused.attr_string("AXRole").as_deref() {
-        Some("AXWebArea") => Focus::WebContent,
-        Some("AXTextField") | Some("AXComboBox") => Focus::AddressBar,
-        _ => Focus::Other,
-    }
+    let role = focused.attr_string("AXRole");
+    let inside_web_content = matches!(role.as_deref(), Some("AXTextField") | Some("AXComboBox"))
+        && is_inside_content_web_area(&focused);
+    classify_focus(role.as_deref(), inside_web_content)
 }
 
 /// Focus the address bar without synthesising a shortcut.
@@ -403,19 +441,24 @@ fn press_menu_item_titled(element: &AxElement, depth: u32) -> bool {
 /// Send the current tab to `url`, the way a user would: focus the address
 /// bar, replace its contents, press Return.
 ///
-/// Returns `Ok(false)` when the redirect was deliberately *not* attempted
-/// because the address bar already had focus. That means the user is most
-/// likely part-way through typing, and seizing the field would delete what
-/// they had written. Deferring costs one tick; clobbering costs their input.
+/// When `defer_if_address_bar` is `true`, returns `Ok(false)` if browser chrome
+/// input (`Focus::AddressBar`) currently has focus so we don't clobber a URL
+/// the user is mid-typing. Callers pass `false` after a bounded deferral window
+/// (or when Firefox is in the background) so parking the cursor in the address
+/// bar or Find bar cannot permanently bypass a block.
 ///
 /// Events go to the browser's pid rather than the shared HID tap, so the
 /// browser never has to be activated and the user's frontmost app is left
 /// alone.
-pub fn redirect_active_tab(pid: i32, url: &str) -> Result<bool, String> {
+pub fn redirect_active_tab(
+    pid: i32,
+    url: &str,
+    defer_if_address_bar: bool,
+) -> Result<bool, String> {
     if !is_trusted() {
         return Err("accessibility permission not granted".into());
     }
-    if focus_kind(pid) == Focus::AddressBar {
+    if defer_if_address_bar && focus_kind(pid) == Focus::AddressBar {
         return Ok(false);
     }
 
@@ -491,6 +534,23 @@ mod tests {
         assert!(is_content_url("file:///tmp/blocked.html"));
     }
 
+    #[test]
+    fn text_field_inside_web_content_is_not_address_bar() {
+        assert_eq!(classify_focus(Some("AXTextField"), true), Focus::WebContent);
+        assert_eq!(classify_focus(Some("AXComboBox"), true), Focus::WebContent);
+    }
+
+    #[test]
+    fn chrome_text_field_outside_web_content_is_address_bar() {
+        assert_eq!(
+            classify_focus(Some("AXTextField"), false),
+            Focus::AddressBar
+        );
+        assert_eq!(classify_focus(Some("AXComboBox"), false), Focus::AddressBar);
+        assert_eq!(classify_focus(Some("AXWebArea"), false), Focus::WebContent);
+        assert_eq!(classify_focus(Some("AXButton"), false), Focus::Other);
+    }
+
     /// Local-only: needs the Accessibility grant and a running Firefox, so
     /// it is ignored by default and never runs in CI. Re-run it with
     /// `cargo test --lib accessibility -- --ignored --nocapture`.
@@ -545,7 +605,7 @@ mod tests {
 
         let target = "file:///tmp/redd-block-ax-check.html";
         assert!(
-            redirect_active_tab(pid, target).expect("redirect failed"),
+            redirect_active_tab(pid, target, true).expect("redirect failed"),
             "redirect was deferred; is the address bar focused?"
         );
         let landed = wait_for_url(pid, |u| u.starts_with("file:///tmp/redd-block-ax-check"))
@@ -553,7 +613,7 @@ mod tests {
         println!("landed: {landed}");
 
         // Restore, which is what a pause/stop/expiry does to a parked tab.
-        redirect_active_tab(pid, &original).expect("restore failed");
+        redirect_active_tab(pid, &original, true).expect("restore failed");
         let restored = wait_for_url(pid, |u| u == original).expect("tab never returned");
         println!("restored: {restored}");
     }

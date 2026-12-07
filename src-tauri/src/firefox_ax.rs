@@ -52,6 +52,12 @@ const NUDGE_INTERVAL: Duration = Duration::from_secs(5);
 const IDLE_RESTORE_ATTEMPTS: u32 = 15;
 const IDLE_RESTORE_RETRY: Duration = Duration::from_secs(15);
 
+/// Maximum consecutive ticks (~4 s) a live block will defer while browser
+/// chrome (address bar / Find bar) has focus. Long enough to type a new URL,
+/// short enough that parking the cursor in the address bar cannot keep a
+/// blocked page open indefinitely. Idle restores always defer.
+const MAX_ADDRESS_BAR_DEFERRALS: u32 = 4;
+
 #[derive(Default)]
 struct Shared {
     enabled: bool,
@@ -130,8 +136,10 @@ trait FirefoxIo {
     fn firefox_pid(&mut self) -> Option<i32>;
     fn nudge(&mut self, pid: i32);
     fn active_tab_url(&mut self, pid: i32) -> Option<String>;
-    /// `Ok(false)` means the redirect was deliberately deferred.
-    fn redirect(&mut self, pid: i32, url: &str) -> Result<bool, String>;
+    /// `Ok(false)` means the redirect was deliberately deferred while the
+    /// address bar had focus (only possible when `defer_if_address_bar` is true).
+    fn redirect(&mut self, pid: i32, url: &str, defer_if_address_bar: bool)
+        -> Result<bool, String>;
 }
 
 struct ProductionIo<'a> {
@@ -173,8 +181,13 @@ impl FirefoxIo for ProductionIo<'_> {
         crate::accessibility::active_tab_url(pid)
     }
 
-    fn redirect(&mut self, pid: i32, url: &str) -> Result<bool, String> {
-        crate::accessibility::redirect_active_tab(pid, url)
+    fn redirect(
+        &mut self,
+        pid: i32,
+        url: &str,
+        defer_if_address_bar: bool,
+    ) -> Result<bool, String> {
+        crate::accessibility::redirect_active_tab(pid, url, defer_if_address_bar)
     }
 }
 
@@ -196,6 +209,9 @@ struct TickState {
     /// `IDLE_RESTORE_ATTEMPTS`.
     idle_misses: u32,
     next_idle_read: Option<Instant>,
+    /// Consecutive ticks a live block redirect was deferred for address-bar
+    /// focus; capped by `MAX_ADDRESS_BAR_DEFERRALS`.
+    blocked_deferrals: u32,
 }
 
 impl Default for TickState {
@@ -205,6 +221,7 @@ impl Default for TickState {
             last_nudge: None,
             idle_misses: 0,
             next_idle_read: None,
+            blocked_deferrals: 0,
         }
     }
 }
@@ -332,9 +349,10 @@ fn tick_with_io<I: FirefoxIo>(
     // Already parked on our block page: restore when the block that put it
     // there no longer applies.
     if is_block_page_url(&url, block_page_url) {
+        state.blocked_deferrals = 0;
         if let Some(original) = original_url_from_block_page(&url) {
             if !blocking_active || !url_is_blocked(&original, &blocks) {
-                match io.redirect(pid, &original) {
+                match io.redirect(pid, &original, true) {
                     Ok(true) => state.needs_restore = false,
                     // Deferred, or failed: keep the latch armed and retry.
                     Ok(false) => {}
@@ -347,14 +365,29 @@ fn tick_with_io<I: FirefoxIo>(
 
     if blocking_active && url_is_blocked(&url, &blocks) {
         let blocked_url = build_blocked_url(block_page_url, &url, &blocks);
-        match io.redirect(pid, &blocked_url) {
-            Ok(true) => log::info!("firefox_ax: redirected the active tab to the block page"),
-            Ok(false) => log::debug!("firefox_ax: redirect deferred, the address bar has focus"),
+        let defer = io.firefox_frontmost() != Some(false)
+            && state.blocked_deferrals < MAX_ADDRESS_BAR_DEFERRALS;
+        match io.redirect(pid, &blocked_url, defer) {
+            Ok(true) => {
+                state.blocked_deferrals = 0;
+                log::info!("firefox_ax: redirected the active tab to the block page");
+            }
+            Ok(false) => {
+                state.blocked_deferrals = state.blocked_deferrals.saturating_add(1);
+                log::debug!(
+                    "firefox_ax: redirect deferred, the address bar has focus ({}/{})",
+                    state.blocked_deferrals,
+                    MAX_ADDRESS_BAR_DEFERRALS
+                );
+            }
             Err(e) => log::warn!("firefox_ax: redirect failed: {e}"),
         }
-    } else if !blocking_active {
-        // A full pass with nothing left to restore.
-        state.needs_restore = false;
+    } else {
+        state.blocked_deferrals = 0;
+        if !blocking_active {
+            // A full pass with nothing left to restore.
+            state.needs_restore = false;
+        }
     }
     Status::Watching
 }
