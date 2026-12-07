@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>Digital Habits: Blocker</title>
+    <style>
+        :root { color-scheme: light dark; font: 14px system-ui, sans-serif; }
+        * { box-sizing: border-box; }
+        body { margin: 0; background: Canvas; color: CanvasText; }
+        header { height: 40px; display: flex; align-items: center; gap: 4px; padding: 4px 8px; }
+        button { font: inherit; color: inherit; background: transparent; border: 0; border-radius: 4px; cursor: pointer; }
+        button:hover { background: color-mix(in srgb, CanvasText 10%, transparent); }
+        #toggle { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: left; }
+        #grip { cursor: grab; user-select: none; padding: 5px; }
+        main { height: calc(100vh - 40px); overflow: auto; padding: 0 14px 12px; overflow-wrap: anywhere; }
+        h2 { margin: 8px 0 4px; font-size: 1em; }
+        p { margin: 0; white-space: pre-line; }
+    </style>
+</head>
+<body>
+    <header>
+        <span id="grip" data-tauri-drag-region aria-hidden="true">⠿</span>
+        <button id="toggle" aria-expanded="false" aria-controls="list"></button>
+        <button id="dismiss" type="button">×</button>
+    </header>
+    <main id="list" hidden></main>
+    <script type="module" src="./allow-indicator.js"></script>
+</body>
+</html>

@@ -127,6 +127,8 @@ tauri_nspanel::tauri_panel! {
     })
 }
 
+#[cfg(not(target_os = "ios"))]
+pub mod allow_indicator;
 #[cfg(target_os = "macos")]
 pub mod app_group;
 #[cfg(not(target_os = "ios"))]
@@ -703,6 +705,8 @@ pub fn run() {
                 commands::enforcement::register(app);
                 commands::enforcement::auto_start(app.handle());
             }
+            #[cfg(not(target_os = "ios"))]
+            allow_indicator::register(app);
 
             // Windows UI Automation is opt-in (or a policy fallback). The watcher
             // sleeps while no browser uses it and checks each browser's method
