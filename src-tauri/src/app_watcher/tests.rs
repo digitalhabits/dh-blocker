@@ -112,6 +112,69 @@ fn bundle_path_match_does_not_fire_on_a_longer_bundle_name() {
 }
 
 #[test]
+fn label_matches_executable_filename_when_display_name_differs() {
+    // Regression for #296: the macOS app picker stores CFBundleExecutable
+    // ("sublime_text", "digital-habits-planner"), while allow-mode checks
+    // pass NSRunningApplication.localizedName ("Sublime Text", "Digital Habits
+    // Planner") as `proc_name`. Matching the executable basename keeps these
+    // explicitly allowed apps from being terminated.
+    let sublime_exe =
+        std::path::Path::new("/Applications/Sublime Text.app/Contents/MacOS/sublime_text");
+    assert!(process_matches_app_label(
+        "sublime_text",
+        "Sublime Text",
+        Some(sublime_exe)
+    ));
+    assert!(process_matches_app_label(
+        "SUBLIME_TEXT",
+        "Sublime Text",
+        Some(sublime_exe)
+    ));
+    assert!(!process_matches_app_label(
+        "sublime",
+        "Sublime Text",
+        Some(sublime_exe)
+    ));
+
+    let planner_exe = std::path::Path::new(
+        "/Applications/Digital Habits Planner.app/Contents/MacOS/digital-habits-planner",
+    );
+    assert!(process_matches_app_label(
+        "digital-habits-planner",
+        "Digital Habits Planner",
+        Some(planner_exe)
+    ));
+    assert!(!process_matches_app_label(
+        "planner",
+        "Digital Habits Planner",
+        Some(planner_exe)
+    ));
+
+    // Windows-style executable basename with `.exe` suffix still matches a bare label.
+    let win_exe = std::path::Path::new("chrome.exe");
+    assert!(process_matches_app_label(
+        "Chrome",
+        "Google Chrome",
+        Some(win_exe)
+    ));
+    assert!(process_matches_app_label(
+        "chrome.exe",
+        "Google Chrome",
+        Some(win_exe)
+    ));
+}
+
+#[test]
+fn allow_mode_keeps_app_matched_by_bundle_executable_name() {
+    let allowed = vec!["sublime_text".to_string()];
+    let exe = std::path::Path::new("/Applications/Sublime Text.app/Contents/MacOS/sublime_text");
+    assert_eq!(
+        current_entry_origin(&[], &allowed, true, "Sublime Text", Some(exe)),
+        None
+    );
+}
+
+#[test]
 fn allow_check_spans_the_whole_allowed_list() {
     let allowed = vec!["Safari".to_string(), "Notes".to_string()];
     assert!(process_is_allowed(&allowed, "Notes", None));
