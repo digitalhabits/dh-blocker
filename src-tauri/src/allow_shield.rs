@@ -69,9 +69,19 @@ pub(crate) enum ShieldDecision {
 }
 
 impl ShieldTracker {
-    pub(crate) fn on_frontmost_non_allowed(&mut self, pid: u32, now: Instant) -> ShieldDecision {
+    pub(crate) fn on_frontmost_non_allowed(
+        &mut self,
+        pid: u32,
+        now: Instant,
+        immediate: bool,
+    ) -> ShieldDecision {
         if self.active_pid == Some(pid) {
             return ShieldDecision::Keep;
+        }
+        if immediate {
+            self.pending = Some((pid, now));
+            self.active_pid = Some(pid);
+            return ShieldDecision::Show;
         }
         match self.pending {
             Some((pending_pid, since)) if pending_pid == pid => {
@@ -164,9 +174,34 @@ pub fn is_shield_active_for_pid(pid: u32) -> bool {
         .unwrap_or(false)
 }
 
-/// Record that `pid` (display label `app_name`) is frontmost and non-allowed
-/// right after `sweep_allowlist` attempted to hide/minimize it.
-pub fn note_frontmost_non_allowed(app: Option<&AppHandle>, pid: u32, app_name: &str) {
+/// Pre-create the hidden Calm Shield window(s) as soon as allow mode is active
+/// so the first swipe into a full-screen Space raises the panel with zero
+/// WebView cold-start lag. Safe and idempotent to call repeatedly.
+pub fn prewarm(app: Option<&AppHandle>) {
+    if cfg!(feature = "e2e-webdriver") {
+        return;
+    }
+    let Some(app) = app else {
+        return;
+    };
+    if app.get_webview_window(SHIELD_LABEL).is_some() {
+        return;
+    }
+    if let Err(e) = create_shield_windows(app, false) {
+        log::warn!("allow_shield: prewarm failed: {e}");
+    }
+}
+
+/// Record that `pid` (display label `app_name`) is frontmost and non-allowed.
+/// When `immediate` is `true` (e.g. a native macOS full-screen Space that
+/// `-[NSRunningApplication hide]` cannot hide), raises the shield with zero
+/// settle delay.
+pub fn note_frontmost_non_allowed(
+    app: Option<&AppHandle>,
+    pid: u32,
+    app_name: &str,
+    immediate: bool,
+) {
     if cfg!(feature = "e2e-webdriver") {
         return;
     }
@@ -174,7 +209,9 @@ pub fn note_frontmost_non_allowed(app: Option<&AppHandle>, pid: u32, app_name: &
         return;
     };
     let decision = match runtime().lock() {
-        Ok(mut g) => g.tracker.on_frontmost_non_allowed(pid, Instant::now()),
+        Ok(mut g) => g
+            .tracker
+            .on_frontmost_non_allowed(pid, Instant::now(), immediate),
         Err(_) => return,
     };
     if decision == ShieldDecision::Show {
@@ -317,7 +354,7 @@ fn monitor_logical_size(monitor: &tauri::Monitor) -> LogicalSize<f64> {
 fn show_or_update_shield(app: &AppHandle, payload: ShieldPayload) {
     let exists = app.get_webview_window(SHIELD_LABEL).is_some();
     if !exists {
-        if let Err(e) = create_shield_windows(app) {
+        if let Err(e) = create_shield_windows(app, true) {
             log::warn!("allow_shield: failed to create shield window: {e}");
             return;
         }
@@ -333,7 +370,7 @@ fn show_or_update_shield(app: &AppHandle, payload: ShieldPayload) {
     }
 }
 
-fn create_shield_windows(app: &AppHandle) -> tauri::Result<()> {
+fn create_shield_windows(app: &AppHandle, show_immediately: bool) -> tauri::Result<()> {
     let primary = app.primary_monitor()?;
     let mut builder = WebviewWindowBuilder::new(
         app,
@@ -370,11 +407,13 @@ fn create_shield_windows(app: &AppHandle) -> tauri::Result<()> {
     }
 
     #[cfg(target_os = "macos")]
-    configure_macos_shield_panel(&window);
+    configure_macos_shield_panel(&window, show_immediately);
     #[cfg(not(target_os = "macos"))]
-    let _ = window.show();
+    if show_immediately {
+        let _ = window.show();
+    }
 
-    // Cover secondary monitors with matching calm dark panels.
+    // Cover secondary monitors with matching calm panels.
     let mut aux_labels = Vec::new();
     if let Ok(monitors) = window.available_monitors() {
         for (idx, monitor) in monitors.iter().enumerate() {
@@ -390,6 +429,7 @@ fn create_shield_windows(app: &AppHandle) -> tauri::Result<()> {
                 .title("")
                 .decorations(false)
                 .resizable(false)
+                .visible(false)
                 .focused(false)
                 .always_on_top(true)
                 .skip_taskbar(true)
@@ -406,7 +446,11 @@ fn create_shield_windows(app: &AppHandle) -> tauri::Result<()> {
             if let Ok(aux_win) = aux {
                 let _ = aux_win.set_position(PhysicalPosition::new(pos.x, pos.y));
                 #[cfg(target_os = "macos")]
-                configure_macos_shield_panel(&aux_win);
+                configure_macos_shield_panel(&aux_win, show_immediately);
+                #[cfg(not(target_os = "macos"))]
+                if show_immediately {
+                    let _ = aux_win.show();
+                }
                 aux_labels.push(label);
             }
         }
@@ -425,7 +469,7 @@ fn create_shield_windows(app: &AppHandle) -> tauri::Result<()> {
 /// the disallowed app's full-screen Space instead of riding back onto the
 /// user's Desktop Space when they swipe away.
 #[cfg(target_os = "macos")]
-fn configure_macos_shield_panel(window: &tauri::WebviewWindow) {
+fn configure_macos_shield_panel(window: &tauri::WebviewWindow, show_immediately: bool) {
     use tauri_nspanel::{
         objc2_app_kit::NSWindowStyleMask, CollectionBehavior, PanelLevel, WebviewWindowExt,
     };
@@ -442,7 +486,11 @@ fn configure_macos_shield_panel(window: &tauri::WebviewWindow) {
                     .ignores_cycle()
                     .into(),
             );
-            panel.order_front_regardless();
+            if show_immediately {
+                panel.order_front_regardless();
+            } else {
+                panel.hide();
+            }
         }
         Err(e) => {
             log::warn!("allow_shield: failed to convert window to AllowShieldPanel: {e:?}");
@@ -635,29 +683,32 @@ mod tests {
 
         // First sighting starts the settle delay — do not flash the shield yet.
         assert_eq!(
-            tracker.on_frontmost_non_allowed(42, t0),
+            tracker.on_frontmost_non_allowed(42, t0, false),
             ShieldDecision::Wait
         );
         assert!(!tracker.is_active());
 
         // Still inside the settle window.
         assert_eq!(
-            tracker
-                .on_frontmost_non_allowed(42, t0 + SHIELD_TRIGGER_DELAY - Duration::from_millis(1)),
+            tracker.on_frontmost_non_allowed(
+                42,
+                t0 + SHIELD_TRIGGER_DELAY - Duration::from_millis(1),
+                false
+            ),
             ShieldDecision::Wait
         );
         assert!(!tracker.is_active());
 
         // Same PID still frontmost once delay elapses -> raise shield.
         assert_eq!(
-            tracker.on_frontmost_non_allowed(42, t0 + SHIELD_TRIGGER_DELAY),
+            tracker.on_frontmost_non_allowed(42, t0 + SHIELD_TRIGGER_DELAY, false),
             ShieldDecision::Show
         );
         assert!(tracker.is_active());
 
         // Subsequent ticks keep shield active without re-scanning/re-emitting.
         assert_eq!(
-            tracker.on_frontmost_non_allowed(42, t0 + Duration::from_secs(2)),
+            tracker.on_frontmost_non_allowed(42, t0 + Duration::from_secs(2), false),
             ShieldDecision::Keep
         );
 
@@ -665,6 +716,13 @@ mod tests {
         assert_eq!(tracker.on_clear(), ShieldDecision::Dismiss);
         assert!(!tracker.is_active());
         assert_eq!(tracker.on_clear(), ShieldDecision::Wait);
+
+        // Immediate mode (e.g. native macOS full-screen Space) shows with zero delay.
+        assert_eq!(
+            tracker.on_frontmost_non_allowed(99, t0 + Duration::from_secs(3), true),
+            ShieldDecision::Show
+        );
+        assert!(tracker.is_active());
     }
 
     #[test]
@@ -673,22 +731,27 @@ mod tests {
         let t0 = Instant::now();
 
         assert_eq!(
-            tracker.on_frontmost_non_allowed(10, t0),
+            tracker.on_frontmost_non_allowed(10, t0, false),
             ShieldDecision::Wait
         );
         assert_eq!(
-            tracker.on_frontmost_non_allowed(20, t0 + Duration::from_millis(200)),
+            tracker.on_frontmost_non_allowed(20, t0 + Duration::from_millis(200), false),
             ShieldDecision::Wait
         );
-        // 350ms after t0 is only 150ms after PID 20 took frontmost -> still waiting.
+        // Not enough time elapsed since PID 20 took frontmost -> still waiting.
         assert_eq!(
-            tracker.on_frontmost_non_allowed(20, t0 + SHIELD_TRIGGER_DELAY),
+            tracker.on_frontmost_non_allowed(
+                20,
+                t0 + Duration::from_millis(200) + SHIELD_TRIGGER_DELAY - Duration::from_millis(1),
+                false
+            ),
             ShieldDecision::Wait
         );
         assert_eq!(
             tracker.on_frontmost_non_allowed(
                 20,
-                t0 + Duration::from_millis(200) + SHIELD_TRIGGER_DELAY
+                t0 + Duration::from_millis(200) + SHIELD_TRIGGER_DELAY,
+                false
             ),
             ShieldDecision::Show
         );

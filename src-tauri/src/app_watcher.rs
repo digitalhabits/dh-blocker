@@ -1572,6 +1572,10 @@ fn sweep_allowlist(
         raise_allowlist_intention_warning(app, entries);
         still_alive.insert(allowlist_intention_pid());
     }
+    crate::allow_shield::prewarm(app);
+
+    #[cfg(target_os = "macos")]
+    let fullscreen_pids = crate::window_inventory::fullscreen_window_pids();
 
     let frontmost = frontmost_non_allowed_app(allowed);
     let frontmost_pid = frontmost.first().map(|(pid, _, _, _)| *pid);
@@ -1597,7 +1601,7 @@ fn sweep_allowlist(
     }
 
     let mut hid_frontmost = false;
-    let mut frontmost_non_allowed: Option<(u32, String)> = None;
+    let mut frontmost_non_allowed: Option<(u32, String, bool)> = None;
 
     for (pid, proc_name, display_name, app_exe, is_frontmost) in targets {
         if blocklist_matched.contains(&pid) || is_protected_process(&proc_name, pid) {
@@ -1641,11 +1645,17 @@ fn sweep_allowlist(
             continue;
         }
 
+        #[cfg(target_os = "macos")]
+        let is_fullscreen = fullscreen_pids.contains(&pid.as_u32());
+        #[cfg(not(target_os = "macos"))]
+        let is_fullscreen = false;
+
         if is_frontmost {
-            frontmost_non_allowed = Some((pid.as_u32(), display_name.clone()));
-            // Already covered by the Calm Shield for this exact PID — skip
-            // redundant hide/handoff AppKit churn every tick.
-            if crate::allow_shield::is_shield_active_for_pid(pid.as_u32()) {
+            frontmost_non_allowed = Some((pid.as_u32(), display_name.clone(), is_fullscreen));
+            // Native full-screen apps on macOS cannot be hidden by AppKit; raise
+            // the pre-warmed Calm Shield immediately with zero delay. Also skip
+            // redundant hide/handoff churn when the shield already covers this PID.
+            if is_fullscreen || crate::allow_shield::is_shield_active_for_pid(pid.as_u32()) {
                 continue;
             }
         }
@@ -1665,8 +1675,8 @@ fn sweep_allowlist(
     #[cfg(not(target_os = "macos"))]
     let _ = hid_frontmost;
 
-    if let Some((pid, display_name)) = frontmost_non_allowed {
-        crate::allow_shield::note_frontmost_non_allowed(app, pid, &display_name);
+    if let Some((pid, display_name, immediate)) = frontmost_non_allowed {
+        crate::allow_shield::note_frontmost_non_allowed(app, pid, &display_name, immediate);
     } else if !frontmost_window_is_allow_shield(app) {
         crate::allow_shield::clear(app);
     }

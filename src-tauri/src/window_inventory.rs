@@ -5,20 +5,27 @@ use core_foundation::base::{CFType, TCFType};
 use core_foundation::dictionary::CFDictionary;
 use core_foundation::number::CFNumber;
 use core_foundation::string::CFString;
+use core_graphics::display::{CGDisplayBounds, CGGetActiveDisplayList};
 use core_graphics::geometry::CGRect;
 use core_graphics::window::{
     copy_window_info, kCGNullWindowID, kCGWindowAlpha, kCGWindowBounds, kCGWindowLayer,
-    kCGWindowListExcludeDesktopElements, kCGWindowListOptionAll, kCGWindowOwnerPID,
+    kCGWindowListExcludeDesktopElements, kCGWindowListOptionAll, kCGWindowListOptionOnScreenOnly,
+    kCGWindowOwnerPID,
 };
 
 /// Ignore tiny overlays/tooltips that shouldn't make a process count as a
 /// user-facing window owner for allowlist app enforcement.
 const MIN_USER_WINDOW_EDGE: f64 = 50.0;
+/// AppKit's full-screen menu-bar reveal window layer (`NSToolbarFullScreenWindow`
+/// / menu-bar host), present only while an app owns a native macOS full-screen Space.
+const FULLSCREEN_MENUBAR_LAYER: i64 = 26;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct WindowRecord {
     owner_pid: u32,
     layer: i64,
+    x: f64,
+    y: f64,
     width: f64,
     height: f64,
     alpha: f64,
@@ -38,7 +45,6 @@ struct WindowRecord {
 ///
 /// Uses `kCGWindowListOptionAll` (not on-screen-only) so minimized windows
 /// and windows on other Spaces still count as user-facing.
-#[allow(dead_code)] // Wired into allowlist enforcement in Pass 2
 pub(crate) fn user_facing_window_pids() -> HashSet<u32> {
     let Some(window_info) = copy_window_info(
         kCGWindowListOptionAll | kCGWindowListExcludeDesktopElements,
@@ -48,6 +54,60 @@ pub(crate) fn user_facing_window_pids() -> HashSet<u32> {
     };
 
     filter_user_facing_window_pids(window_records_from_cf_array(&window_info))
+}
+
+/// Return PIDs that currently own an on-screen native macOS full-screen Space
+/// (or a borderless display-filling full-screen surface) on the active Space.
+/// Uses `kCGWindowListOptionOnScreenOnly` so an app with both a full-screen
+/// Space and a normal Desktop window only counts as full-screen while the user
+/// is actually viewing its full-screen Space.
+pub(crate) fn fullscreen_window_pids() -> HashSet<u32> {
+    let Some(window_info) = copy_window_info(
+        kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements,
+        kCGNullWindowID,
+    ) else {
+        return HashSet::new();
+    };
+    let displays = active_display_rects();
+    filter_fullscreen_window_pids(&window_records_from_cf_array(&window_info), &displays)
+}
+
+fn active_display_rects() -> Vec<(f64, f64, f64, f64)> {
+    let mut ids = [0u32; 16];
+    let mut count = 0u32;
+    let err = unsafe { CGGetActiveDisplayList(ids.len() as u32, ids.as_mut_ptr(), &mut count) };
+    if err != 0 {
+        return Vec::new();
+    }
+    ids[..(count as usize).min(ids.len())]
+        .iter()
+        .map(|&id| {
+            let b = unsafe { CGDisplayBounds(id) };
+            (b.origin.x, b.origin.y, b.size.width, b.size.height)
+        })
+        .collect()
+}
+
+fn filter_fullscreen_window_pids(
+    records: &[WindowRecord],
+    displays: &[(f64, f64, f64, f64)],
+) -> HashSet<u32> {
+    records
+        .iter()
+        .filter(|r| r.owner_pid > 0)
+        .filter(|r| {
+            r.layer == FULLSCREEN_MENUBAR_LAYER
+                || (r.layer == 0
+                    && r.alpha > 0.0
+                    && displays.iter().any(|&(dx, dy, dw, dh)| {
+                        (r.x - dx).abs() <= 1.0
+                            && (r.y - dy).abs() <= 1.0
+                            && (r.width - dw).abs() <= 1.0
+                            && (r.height - dh).abs() <= 1.0
+                    }))
+        })
+        .map(|r| r.owner_pid)
+        .collect()
 }
 
 fn window_records_from_cf_array(window_info: &CFArray) -> Vec<WindowRecord> {
@@ -99,6 +159,8 @@ fn window_records_from_cf_array(window_info: &CFArray) -> Vec<WindowRecord> {
         out.push(WindowRecord {
             owner_pid,
             layer,
+            x: rect.origin.x,
+            y: rect.origin.y,
             width: rect.size.width,
             height: rect.size.height,
             alpha,
