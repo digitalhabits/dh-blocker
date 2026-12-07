@@ -16,7 +16,7 @@
 //! Product invariant: neither the shield nor the floating indicator exposes
 //! pause, stop, unblock, or arbitrary app-launching controls.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -36,7 +36,7 @@ const AUX_PREFIX: &str = "allow-shield-aux-";
 /// Shield. Long enough for normal `[NSRunningApplication hide]` / `SW_MINIMIZE`
 /// focus handoffs to settle; short enough that full-screen Spaces get covered
 /// promptly.
-pub const SHIELD_TRIGGER_DELAY: Duration = Duration::from_millis(350);
+pub const SHIELD_TRIGGER_DELAY: Duration = Duration::from_millis(150);
 
 #[derive(Serialize, Clone, Debug, PartialEq, Eq)]
 pub struct ShieldPayload {
@@ -58,8 +58,10 @@ pub(crate) struct ShieldTracker {
 pub(crate) enum ShieldDecision {
     /// Hide is still settling; do not raise or dismiss yet.
     Wait,
-    /// The same non-allowed PID is still frontmost past the delay — show/update shield.
+    /// Newly triggered (or switched to a different disallowed PID) — show/update shield.
     Show,
+    /// Already showing for this exact PID — no redraw or disk scan needed.
+    Keep,
     /// Focus moved away from non-allowed apps or allow mode ended — dismiss shield.
     Dismiss,
 }
@@ -67,7 +69,7 @@ pub(crate) enum ShieldDecision {
 impl ShieldTracker {
     pub(crate) fn on_frontmost_non_allowed(&mut self, pid: u32, now: Instant) -> ShieldDecision {
         if self.active_pid == Some(pid) {
-            return ShieldDecision::Show;
+            return ShieldDecision::Keep;
         }
         match self.pending {
             Some((pending_pid, since)) if pending_pid == pid => {
@@ -106,6 +108,14 @@ impl ShieldTracker {
     pub(crate) fn is_active(&self) -> bool {
         self.active_pid.is_some()
     }
+
+    pub(crate) fn is_pending(&self) -> bool {
+        self.pending.is_some() && self.active_pid.is_none()
+    }
+
+    pub(crate) fn active_pid(&self) -> Option<u32> {
+        self.active_pid
+    }
 }
 
 #[derive(Default)]
@@ -113,6 +123,11 @@ struct ShieldRuntime {
     tracker: ShieldTracker,
     aux_labels: Vec<String>,
     last_payload: Option<ShieldPayload>,
+    /// Short hold set by "Return to desktop" on macOS so the shield stays over
+    /// the sliding full-screen Space until macOS finishes its ~400 ms Space
+    /// transition (otherwise `didActivateApplication(Finder)` hides the shield
+    /// mid-slide and briefly flashes the disallowed app underneath).
+    hold_until: Option<Instant>,
 }
 
 static SHIELD_STATE: OnceLock<Mutex<ShieldRuntime>> = OnceLock::new();
@@ -121,11 +136,29 @@ fn runtime() -> &'static Mutex<ShieldRuntime> {
     SHIELD_STATE.get_or_init(|| Mutex::new(ShieldRuntime::default()))
 }
 
-/// True while the Calm Shield is currently displayed.
+/// True while the Calm Shield is currently displayed (or holding through a
+/// macOS Space-slide transition).
 pub fn is_shield_active() -> bool {
     runtime()
         .lock()
         .map(|g| g.tracker.is_active())
+        .unwrap_or(false)
+}
+
+/// True while a frontmost non-allowed app is inside its settle window waiting
+/// to see whether OS hiding cleared it.
+pub fn is_shield_pending() -> bool {
+    runtime()
+        .lock()
+        .map(|g| g.tracker.is_pending())
+        .unwrap_or(false)
+}
+
+/// True when the Calm Shield is already displayed for `pid`.
+pub fn is_shield_active_for_pid(pid: u32) -> bool {
+    runtime()
+        .lock()
+        .map(|g| g.tracker.active_pid() == Some(pid))
         .unwrap_or(false)
 }
 
@@ -151,10 +184,26 @@ pub fn note_frontmost_non_allowed(app: Option<&AppHandle>, pid: u32, app_name: &
 }
 
 /// Clear pending/active shield state and hide any visible shield windows.
-/// Called whenever allow mode ends/pauses or focus moves to an allowed/protected app.
+/// Called whenever focus moves to an allowed/protected app while allow mode
+/// stays active (respects any active macOS Space-slide hold).
 pub fn clear(app: Option<&AppHandle>) {
+    clear_inner(app, false);
+}
+
+/// Immediately clear and hide the shield, ignoring any Space-slide hold
+/// (used when the allow session itself pauses, ends, or stops).
+pub fn clear_immediately(app: Option<&AppHandle>) {
+    clear_inner(app, true);
+}
+
+fn clear_inner(app: Option<&AppHandle>, ignore_hold: bool) {
+    let now = Instant::now();
     let decision = match runtime().lock() {
         Ok(mut g) => {
+            if !ignore_hold && g.hold_until.is_some_and(|until| now < until) {
+                return;
+            }
+            g.hold_until = None;
             g.last_payload = None;
             g.tracker.on_clear()
         }
@@ -216,9 +265,21 @@ fn build_shield_payload(path: &Path, app_name: &str) -> Option<ShieldPayload> {
 
 #[cfg(target_os = "macos")]
 fn display_name_for_app_label(label: &str) -> String {
-    find_macos_app_bundle(label)
+    static CACHE: OnceLock<Mutex<HashMap<String, String>>> = OnceLock::new();
+    let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    let key = label.to_ascii_lowercase();
+    if let Ok(guard) = cache.lock() {
+        if let Some(cached) = guard.get(&key) {
+            return cached.clone();
+        }
+    }
+    let resolved = find_macos_app_bundle(label)
         .and_then(|path| path.file_stem().map(|s| s.to_string_lossy().into_owned()))
-        .unwrap_or_else(|| label.to_string())
+        .unwrap_or_else(|| label.to_string());
+    if let Ok(mut guard) = cache.lock() {
+        guard.insert(key, resolved.clone());
+    }
+    resolved
 }
 
 #[cfg(not(target_os = "macos"))]
@@ -435,9 +496,14 @@ pub fn get_allow_shield_state() -> Option<ShieldPayload> {
 
 /// Leave the Calm Shield by focusing Finder / desktop (macOS) or shell
 /// desktop (Windows), moving the user cleanly off any full-screen Space.
-/// Auto-dismiss happens once macOS/Windows actually switches foreground focus.
+/// Auto-dismiss happens once macOS/Windows actually switches foreground focus
+/// (held briefly on macOS so the shield covers the Space-slide animation).
 #[tauri::command]
 pub fn return_to_desktop_from_shield(_app: AppHandle) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    if let Ok(mut g) = runtime().lock() {
+        g.hold_until = Some(Instant::now() + Duration::from_millis(450));
+    }
     focus_desktop_platform();
     Ok(())
 }
@@ -538,10 +604,10 @@ mod tests {
         );
         assert!(tracker.is_active());
 
-        // Subsequent ticks keep shield active.
+        // Subsequent ticks keep shield active without re-scanning/re-emitting.
         assert_eq!(
             tracker.on_frontmost_non_allowed(42, t0 + Duration::from_secs(2)),
-            ShieldDecision::Show
+            ShieldDecision::Keep
         );
 
         // Moving focus away dismisses immediately and idempotently.

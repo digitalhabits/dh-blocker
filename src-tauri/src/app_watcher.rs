@@ -1192,17 +1192,24 @@ fn run(
         let evented = workspace_events_active();
         let allow_on = allowlist_active.load(Ordering::SeqCst);
         let shield_active = crate::allow_shield::is_shield_active();
-        let interval = next_poll_interval(
-            !entries.is_empty(),
-            allowlist_warn_pending.load(Ordering::SeqCst),
-            allow_on,
-            if shield_active {
-                allowlist_burst_remaining.max(1)
-            } else {
-                allowlist_burst_remaining
-            },
-            evented,
-        );
+        let shield_pending = crate::allow_shield::is_shield_pending();
+        let interval = if allow_on && shield_pending {
+            // Wake just past SHIELD_TRIGGER_DELAY (150ms) so a full-screen
+            // Space gets covered on the very first follow-up tick.
+            Duration::from_millis(160)
+        } else {
+            next_poll_interval(
+                !entries.is_empty(),
+                allowlist_warn_pending.load(Ordering::SeqCst),
+                allow_on,
+                if shield_active {
+                    allowlist_burst_remaining.max(1)
+                } else {
+                    allowlist_burst_remaining
+                },
+                evented,
+            )
+        };
         if allow_on && allowlist_burst_remaining > 0 {
             allowlist_burst_remaining -= 1;
         }
@@ -1217,7 +1224,7 @@ fn run(
     // keep showing a stale modal after the watcher's gone. Mid-block PIDs
     // (warning_raised=false) never emitted a show, so they don't
     // emit a hide either — keeps the panel-mode refcount balanced.
-    crate::allow_shield::clear(app.as_ref());
+    crate::allow_shield::clear_immediately(app.as_ref());
     for (pid, entry) in entries.drain() {
         if entry.warning_raised {
             emit_warning_hide(
@@ -1279,7 +1286,7 @@ fn sweep(
         Err(_) => HashSet::new(),
     };
     if blocked.is_empty() && !allowlist_on {
-        crate::allow_shield::clear(app);
+        crate::allow_shield::clear_immediately(app);
         if !entries.is_empty() {
             for (pid, entry) in entries.drain() {
                 if entry.warning_raised {
@@ -1492,7 +1499,7 @@ fn sweep(
             allowlist_window_pids.as_ref(),
         );
     } else {
-        crate::allow_shield::clear(app);
+        crate::allow_shield::clear_immediately(app);
     }
 
     // Allowlist block-start uses a sentinel PID for its optional intention card,
@@ -1636,6 +1643,11 @@ fn sweep_allowlist(
 
         if is_frontmost {
             frontmost_non_allowed = Some((pid.as_u32(), display_name.clone()));
+            // Already covered by the Calm Shield for this exact PID — skip
+            // redundant hide/handoff AppKit churn every tick.
+            if crate::allow_shield::is_shield_active_for_pid(pid.as_u32()) {
+                continue;
+            }
         }
 
         if hide_allowlist_app(pid, &proc_name) && is_frontmost {
