@@ -168,6 +168,12 @@ export function createChallengeController(elements) {
             : correct;
         setProgress(correct);
         renderReference(firstError, correct);
+        // WebKit scrolls only far enough to show the caret, which can leave the
+        // last line cut off at the box's edge. Typing happens at the end, so
+        // keep the end fully in view (after the engine's own caret scroll).
+        if (inputEl.selectionEnd === inputEl.value.length) {
+            requestAnimationFrame(() => { inputEl.scrollTop = inputEl.scrollHeight; });
+        }
     };
 
     const onWordInput = () => {

@@ -1189,6 +1189,24 @@
                 <div class="start-confirm-header-room">
                     <h3 id="override-modal-title"></h3>
                 </div>
+                <div class="exit-difficulty-row settings-row unlock-duration-row" id="unlock-duration-row">
+                    <div class="exit-difficulty-row-copy settings-row-copy">
+                        <label for="unlock-duration-select" class="exit-difficulty-row-label settings-row-label" id="unlock-duration-label">Turn back on after</label>
+                    </div>
+                    <div class="exit-difficulty-row-control settings-row-control">
+                        <select id="unlock-duration-select" class="form-select unlock-duration-select">
+                            <option value="5" id="unlock-option-5">5 minutes</option>
+                            <option value="10" id="unlock-option-10" selected>10 minutes</option>
+                            <option value="30" id="unlock-option-30">30 minutes</option>
+                            <option value="60" id="unlock-option-60">1 hour</option>
+                            <option value="120" id="unlock-option-120">2 hours</option>
+                            <option value="240" id="unlock-option-240">4 hours</option>
+                            <option value="480" id="unlock-option-480">8 hours</option>
+                            <option value="1440" id="unlock-option-1440">24 hours</option>
+                            <option value="0" id="unlock-option-0">Never — keep turned off</option>
+                        </select>
+                    </div>
+                </div>
                 <div class="start-confirm-summary-card">
                     <div class="start-confirm-summary-row" id="override-confirm-blocking-row">
                         <div class="start-confirm-row-label">
@@ -1233,25 +1251,6 @@
                         </div>
                     </div>
                 </div>
-                <div class="exit-difficulty-row settings-row unlock-duration-row" id="unlock-duration-row">
-                    <div class="exit-difficulty-row-copy settings-row-copy">
-                        <label for="unlock-duration-select" class="exit-difficulty-row-label settings-row-label" id="unlock-duration-label">Turn back on after</label>
-                    </div>
-                    <div class="exit-difficulty-row-control settings-row-control">
-                        <select id="unlock-duration-select" class="form-select unlock-duration-select">
-                            <option value="5" id="unlock-option-5">5 minutes</option>
-                            <option value="10" id="unlock-option-10" selected>10 minutes</option>
-                            <option value="30" id="unlock-option-30">30 minutes</option>
-                            <option value="60" id="unlock-option-60">1 hour</option>
-                            <option value="120" id="unlock-option-120">2 hours</option>
-                            <option value="240" id="unlock-option-240">4 hours</option>
-                            <option value="480" id="unlock-option-480">8 hours</option>
-                            <option value="1440" id="unlock-option-1440">24 hours</option>
-                            <option value="0" id="unlock-option-0">Never — keep turned off</option>
-                        </select>
-                    </div>
-                </div>
-                <p id="pause-never-warning" class="form-hint warning hidden"></p>
                 <p id="override-modal-instruction" class="override-challenge-instruction challenge-char-instruction">To pause this focus space, type the following:</p>
                 <div class="override-challenge-instruction challenge-word-instruction">
                     <strong id="challenge-words-remaining" class="challenge-words-remaining"></strong>
@@ -1260,13 +1259,16 @@
                 <div id="challenge-text" class="challenge-text"></div>
                 <div id="challenge-word-progress" class="challenge-word-progress hidden"></div>
                 <div id="challenge-current-word" class="challenge-current-word hidden"></div>
-                <input id="challenge-word-input" class="challenge-input challenge-word-input hidden"
-                    placeholder="Type current word..." autocomplete="off" autocorrect="off" autocapitalize="off"
-                    spellcheck="false">
-                <textarea id="challenge-input" class="challenge-input" placeholder="Type here..." autocomplete="off"
-                    autocorrect="off" autocapitalize="off" spellcheck="false"></textarea>
-                <div class="challenge-progress">
-                    <div id="challenge-progress-bar" class="challenge-progress-bar"></div>
+                <!-- The progress bar is drawn inside the input's bottom edge. -->
+                <div class="challenge-input-wrap">
+                    <input id="challenge-word-input" class="challenge-input challenge-word-input hidden"
+                        placeholder="Type current word..." autocomplete="off" autocorrect="off" autocapitalize="off"
+                        spellcheck="false">
+                    <textarea id="challenge-input" class="challenge-input" placeholder="Type here..." autocomplete="off"
+                        autocorrect="off" autocapitalize="off" spellcheck="false"></textarea>
+                    <div class="challenge-progress">
+                        <div id="challenge-progress-bar" class="challenge-progress-bar"></div>
+                    </div>
                 </div>
                 <div class="modal-buttons start-confirm-actions">
                     <button id="cancel-override-btn" class="modal-btn cancel-btn">Cancel</button>

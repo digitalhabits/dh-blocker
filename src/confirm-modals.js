@@ -1456,7 +1456,25 @@ export function initializeOverrideModalChallenge(difficulty, progressColor = nul
     const modal = document.getElementById('override-modal');
     modal.classList.toggle('override-frictionless', !!skipChallenge);
     modal.classList.remove('hidden');
+    syncChallengeFieldBackground(modal);
     requestAnimationFrame(() => controller.focus());
+}
+
+/**
+ * The typing box's frame paints its background (styles.css), so it copies the
+ * engine's own textarea background: WebKit draws a textarea darker than its
+ * system Field colour, and a guessed colour would not match.
+ */
+function syncChallengeFieldBackground(modal) {
+    const wrap = modal.querySelector('.challenge-input-wrap');
+    if (!wrap) return;
+    const probe = document.createElement('textarea');
+    probe.tabIndex = -1;
+    probe.setAttribute('aria-hidden', 'true');
+    probe.style.cssText = 'position:absolute;visibility:hidden;pointer-events:none;';
+    wrap.appendChild(probe);
+    wrap.style.setProperty('--challenge-field-bg', getComputedStyle(probe).backgroundColor);
+    probe.remove();
 }
 
 // ── Pause/Resume Block ──
@@ -1771,7 +1789,6 @@ export function updatePauseDialogDuration() {
     if (!select) return;
     if (!PAUSE_MINUTE_OPTIONS.includes(Number(select.value))) select.value = String(getLastBreakMinutes(state.appData.settings));
     const never = Number(select.value) === 0;
-    document.getElementById('pause-never-warning')?.classList.toggle('hidden', !never);
     const space = state.appData.blocklists.find(bl => bl.id === state.pendingPauseSpaceId);
     getChallengeController('override').setConfirmLabel(never
         ? tSettingsFmt('switchTurnOffFmt', { name: space?.name || '' })
