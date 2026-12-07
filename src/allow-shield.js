@@ -52,25 +52,20 @@ async function init() {
         void invoke('return_to_desktop_from_shield').catch(() => {});
     };
 
-    let shown = false;
     let previous;
-    const apply = async (payload) => {
+    const apply = (payload) => {
         if (!payload) return;
         const key = JSON.stringify(payload);
         if (key === previous) return;
         renderShield(payload);
         previous = key;
-        if (!shown) {
-            shown = true;
-            await win.show();
-        }
     };
 
-    await win.listen('allow-shield', async ({ payload }) => {
-        await apply(payload);
+    await win.listen('allow-shield', ({ payload }) => {
+        apply(payload);
     });
     const initial = await invoke('get_allow_shield_state').catch(() => null);
-    await apply(initial);
+    apply(initial);
 }
 
 if (window.__TAURI_INTERNALS__) void init();

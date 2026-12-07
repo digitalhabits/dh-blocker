@@ -165,7 +165,7 @@ pub fn clear(app: Option<&AppHandle>) {
     };
     if decision == ShieldDecision::Dismiss {
         if let Some(app) = app {
-            destroy_shield_windows(app);
+            hide_shield_windows(app);
         }
     }
 }
@@ -177,7 +177,7 @@ pub fn dismiss(app: &AppHandle) {
         g.tracker.on_clear();
         g.last_payload = None;
     }
-    destroy_shield_windows(app);
+    hide_shield_windows(app);
 }
 
 /// Pure snapshot of effective allowed apps + active allow-space names for the
@@ -256,6 +256,9 @@ fn show_or_update_shield(app: &AppHandle, payload: ShieldPayload) {
     if let Some(win) = app.get_webview_window(SHIELD_LABEL) {
         let _ = win.emit_to(SHIELD_LABEL, "allow-shield", payload);
     }
+    if exists {
+        show_shield_windows(app);
+    }
 }
 
 fn create_shield_windows(app: &AppHandle) -> tauri::Result<()> {
@@ -293,6 +296,8 @@ fn create_shield_windows(app: &AppHandle) -> tauri::Result<()> {
 
     #[cfg(target_os = "macos")]
     configure_macos_shield_panel(&window);
+    #[cfg(not(target_os = "macos"))]
+    let _ = window.show();
 
     // Cover secondary monitors with matching calm dark panels.
     let mut aux_labels = Vec::new();
@@ -365,19 +370,69 @@ fn configure_macos_shield_panel(window: &tauri::WebviewWindow) {
     });
 }
 
-fn destroy_shield_windows(app: &AppHandle) {
-    let aux_labels = runtime()
-        .lock()
-        .ok()
-        .map(|mut g| std::mem::take(&mut g.aux_labels))
-        .unwrap_or_default();
-    for label in aux_labels {
-        if let Some(win) = app.get_webview_window(&label) {
-            let _ = win.destroy();
+fn shield_window_labels() -> Vec<String> {
+    let mut labels = vec![SHIELD_LABEL.to_string()];
+    if let Ok(g) = runtime().lock() {
+        labels.extend(g.aux_labels.iter().cloned());
+    }
+    labels
+}
+
+fn show_shield_windows(app: &AppHandle) {
+    let labels = shield_window_labels();
+    #[cfg(target_os = "macos")]
+    {
+        use tauri_nspanel::ManagerExt;
+
+        let handle = app.clone();
+        let _ = app.run_on_main_thread(move || {
+            for label in labels {
+                if let Ok(panel) = handle.get_webview_panel(&label) {
+                    panel.order_front_regardless();
+                } else if let Some(win) = handle.get_webview_window(&label) {
+                    let _ = win.show();
+                }
+            }
+        });
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        for label in labels {
+            if let Some(win) = app.get_webview_window(&label) {
+                let _ = win.show();
+            }
         }
     }
-    if let Some(win) = app.get_webview_window(SHIELD_LABEL) {
-        let _ = win.destroy();
+}
+
+/// Hide (never destroy) the Calm Shield windows. Destroying a window that has
+/// been swizzled into an `NSPanel` via `tauri_nspanel::to_panel` (especially
+/// from inside an IPC command invoked by that window) triggers an uncaught
+/// AppKit/ObjC exception during event-loop teardown.
+fn hide_shield_windows(app: &AppHandle) {
+    let labels = shield_window_labels();
+    #[cfg(target_os = "macos")]
+    {
+        use tauri_nspanel::ManagerExt;
+
+        let handle = app.clone();
+        let _ = app.run_on_main_thread(move || {
+            for label in labels {
+                if let Ok(panel) = handle.get_webview_panel(&label) {
+                    panel.hide();
+                } else if let Some(win) = handle.get_webview_window(&label) {
+                    let _ = win.hide();
+                }
+            }
+        });
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        for label in labels {
+            if let Some(win) = app.get_webview_window(&label) {
+                let _ = win.hide();
+            }
+        }
     }
 }
 
