@@ -42,10 +42,16 @@ const AUX_PREFIX: &str = "allow-shield-aux-";
 pub const SHIELD_TRIGGER_DELAY: Duration = Duration::from_millis(350);
 
 #[derive(Serialize, Clone, Debug, PartialEq, Eq)]
+pub struct ShieldAppItem {
+    pub label: String,
+    pub display_name: String,
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq, Eq)]
 pub struct ShieldPayload {
     pub app_name: String,
     pub space_names: Vec<String>,
-    pub allowed_apps: Vec<String>,
+    pub allowed_apps: Vec<ShieldAppItem>,
     pub language: Option<String>,
 }
 
@@ -215,12 +221,31 @@ pub(crate) fn effective_allowlist_apps(
 
 fn build_shield_payload(path: &Path, app_name: &str) -> Option<ShieldPayload> {
     let (space_names, allowed_apps, language) = effective_allowlist_apps(path)?;
+    let allowed_apps = allowed_apps
+        .into_iter()
+        .map(|label| ShieldAppItem {
+            display_name: display_name_for_app_label(&label),
+            label,
+        })
+        .collect();
     Some(ShieldPayload {
         app_name: app_name.to_string(),
         space_names,
         allowed_apps,
         language,
     })
+}
+
+#[cfg(target_os = "macos")]
+fn display_name_for_app_label(label: &str) -> String {
+    find_macos_app_bundle(label)
+        .and_then(|path| path.file_stem().map(|s| s.to_string_lossy().into_owned()))
+        .unwrap_or_else(|| label.to_string())
+}
+
+#[cfg(not(target_os = "macos"))]
+fn display_name_for_app_label(label: &str) -> String {
+    label.to_string()
 }
 
 /// Validate that `requested` is explicitly permitted by the active effective
@@ -445,25 +470,27 @@ pub fn get_allow_shield_state() -> Option<ShieldPayload> {
 
 /// Focus (or launch, on macOS) an app that is permitted by the currently active
 /// effective allowlist. Rejects any app not on the effective allowlist.
+///
+/// Deliberately does NOT unconditionally hide the Calm Shield here: on macOS
+/// (and Windows), once the OS actually switches focus to the allowed app,
+/// `sweep_allowlist` observes the new frontmost app and auto-dismisses the
+/// shield cleanly. If switching fails, the shield stays up rather than
+/// uncovering the disallowed app.
 #[tauri::command]
-pub fn activate_allowed_app(app: AppHandle, app_label: String) -> Result<bool, String> {
+pub fn activate_allowed_app(_app: AppHandle, app_label: String) -> Result<bool, String> {
     let path = crate::commands::canonical_data_path_static();
     let Some(canonical_label) = allowed_app_is_permitted(&path, &app_label) else {
         return Err("App is not permitted by an active allow-mode focus space".into());
     };
-    let activated = activate_app_by_label(&canonical_label);
-    if activated {
-        dismiss(&app);
-    }
-    Ok(activated)
+    Ok(activate_app_by_label(&canonical_label))
 }
 
 /// Leave the Calm Shield by focusing Finder / desktop (macOS) or shell
 /// desktop (Windows), moving the user cleanly off any full-screen Space.
+/// Auto-dismiss happens once macOS/Windows actually switches foreground focus.
 #[tauri::command]
-pub fn return_to_desktop_from_shield(app: AppHandle) -> Result<(), String> {
+pub fn return_to_desktop_from_shield(_app: AppHandle) -> Result<(), String> {
     focus_desktop_platform();
-    dismiss(&app);
     Ok(())
 }
 
@@ -475,15 +502,15 @@ fn activate_app_by_label(label: &str) -> bool {
     use objc::{msg_send, sel, sel_impl};
     use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
 
-    const ACTIVATE_IGNORING_OTHER_APPS: usize = 1 << 1;
-
-    // 1. If an app matching `label` is already running, unhide + activate it.
+    // 1. Check running applications first so apps installed outside standard
+    //    /Applications directories (or dev builds) still resolve their bundle.
     let mut sys = System::new();
     sys.refresh_processes_specifics(
         ProcessesToUpdate::All,
         true,
         ProcessRefreshKind::nothing().with_exe(UpdateKind::OnlyIfNotSet),
     );
+    let mut matched_bundle: Option<std::path::PathBuf> = None;
     unsafe {
         if let Some(ws_class) = Class::get("NSWorkspace") {
             let ws: id = msg_send![ws_class, sharedWorkspace];
@@ -531,17 +558,30 @@ fn activate_app_by_label(label: &str) -> bool {
                         })
                     {
                         let _: BOOL = msg_send![app, unhide];
-                        let _: BOOL =
-                            msg_send![app, activateWithOptions: ACTIVATE_IGNORING_OTHER_APPS];
-                        return true;
+                        let bundle_url: id = msg_send![app, bundleURL];
+                        if !bundle_url.is_null() {
+                            let path: id = msg_send![bundle_url, path];
+                            if !path.is_null() {
+                                let p: *const i8 = msg_send![path, UTF8String];
+                                if !p.is_null() {
+                                    matched_bundle = Some(std::path::PathBuf::from(
+                                        std::ffi::CStr::from_ptr(p).to_string_lossy().into_owned(),
+                                    ));
+                                }
+                            }
+                        }
+                        break;
                     }
                 }
             }
         }
     }
 
-    // 2. Otherwise locate the matching .app bundle in standard macOS app dirs and launch it.
-    if let Some(bundle_path) = find_macos_app_bundle(label) {
+    // 2. Launch / activate via LaunchServices (`open -a <bundle>`). On macOS
+    //    14+, `-[NSRunningApplication activateWithOptions:]` from a background
+    //    or non-activating panel is silently ignored and does not leave a
+    //    full-screen Space; `open -a` reliably switches Spaces and activates.
+    if let Some(bundle_path) = matched_bundle.or_else(|| find_macos_app_bundle(label)) {
         return std::process::Command::new("open")
             .arg("-a")
             .arg(&bundle_path)
@@ -592,48 +632,12 @@ fn find_macos_app_bundle(label: &str) -> Option<std::path::PathBuf> {
 }
 
 #[cfg(target_os = "macos")]
-#[allow(deprecated)] // cocoa crate; objc2 migration is separate work
 fn focus_desktop_platform() {
-    use cocoa::base::{id, BOOL, YES};
-    use objc::runtime::Class;
-    use objc::{msg_send, sel, sel_impl};
-
-    const ACTIVATE_IGNORING_OTHER_APPS: usize = 1 << 1;
-
-    unsafe {
-        let Some(ws_class) = Class::get("NSWorkspace") else {
-            return;
-        };
-        let ws: id = msg_send![ws_class, sharedWorkspace];
-        let apps: id = msg_send![ws, runningApplications];
-        if apps.is_null() {
-            return;
-        }
-        let count: usize = msg_send![apps, count];
-        for i in 0..count {
-            let app: id = msg_send![apps, objectAtIndex: i];
-            if app.is_null() {
-                continue;
-            }
-            let terminated: BOOL = msg_send![app, isTerminated];
-            if terminated == YES {
-                continue;
-            }
-            let bundle_id: id = msg_send![app, bundleIdentifier];
-            if bundle_id.is_null() {
-                continue;
-            }
-            let cstr: *const i8 = msg_send![bundle_id, UTF8String];
-            if !cstr.is_null()
-                && std::ffi::CStr::from_ptr(cstr)
-                    .to_string_lossy()
-                    .eq_ignore_ascii_case("com.apple.finder")
-            {
-                let _: BOOL = msg_send![app, activateWithOptions: ACTIVATE_IGNORING_OTHER_APPS];
-                return;
-            }
-        }
-    }
+    // LaunchServices `open -b com.apple.finder` reliably switches macOS off a
+    // full-screen Space onto the desktop Space even from a non-activating panel.
+    let _ = std::process::Command::new("open")
+        .args(["-b", "com.apple.finder"])
+        .status();
 }
 
 #[cfg(target_os = "windows")]
