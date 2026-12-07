@@ -52,11 +52,12 @@ const NUDGE_INTERVAL: Duration = Duration::from_secs(5);
 const IDLE_RESTORE_ATTEMPTS: u32 = 15;
 const IDLE_RESTORE_RETRY: Duration = Duration::from_secs(15);
 
-/// Maximum consecutive ticks (~4 s) a live block will defer while browser
-/// chrome (address bar / Find bar) has focus. Long enough to type a new URL,
-/// short enough that parking the cursor in the address bar cannot keep a
-/// blocked page open indefinitely. Idle restores always defer.
-const MAX_ADDRESS_BAR_DEFERRALS: u32 = 4;
+/// Maximum consecutive ticks (~2 s) a live block will defer while browser
+/// chrome (address bar / Find bar) has focus. Long enough to avoid colliding
+/// with a URL being typed right as a block fires, short enough that parking
+/// the cursor in the address bar cannot keep a blocked page open. Idle
+/// restores always defer.
+const MAX_ADDRESS_BAR_DEFERRALS: u32 = 2;
 
 #[derive(Default)]
 struct Shared {
