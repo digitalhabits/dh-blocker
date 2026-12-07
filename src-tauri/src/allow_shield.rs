@@ -198,11 +198,11 @@ pub fn clear_immediately(app: Option<&AppHandle>) {
     clear_inner(app, true);
 }
 
-fn clear_inner(app: Option<&AppHandle>, ignore_hold: bool) {
+fn clear_inner(app: Option<&AppHandle>, force_hide_all_spaces: bool) {
     let now = Instant::now();
     let decision = match runtime().lock() {
         Ok(mut g) => {
-            if !ignore_hold && g.hold_until.is_some_and(|until| now < until) {
+            if !force_hide_all_spaces && g.hold_until.is_some_and(|until| now < until) {
                 return;
             }
             g.hold_until = None;
@@ -211,9 +211,9 @@ fn clear_inner(app: Option<&AppHandle>, ignore_hold: bool) {
         }
         Err(_) => return,
     };
-    if decision == ShieldDecision::Dismiss {
+    if decision == ShieldDecision::Dismiss || force_hide_all_spaces {
         if let Some(app) = app {
-            hide_shield_windows(app);
+            hide_shield_windows(app, force_hide_all_spaces);
         }
     }
 }
@@ -347,8 +347,11 @@ fn create_shield_windows(app: &AppHandle) -> tauri::Result<()> {
     .focused(false)
     .accept_first_mouse(true)
     .always_on_top(true)
-    .visible_on_all_workspaces(true)
     .skip_taskbar(true);
+    #[cfg(not(target_os = "macos"))]
+    {
+        builder = builder.visible_on_all_workspaces(true);
+    }
 
     let primary_pos = primary.as_ref().map(|m| *m.position());
     if let Some(m) = &primary {
@@ -382,20 +385,24 @@ fn create_shield_windows(app: &AppHandle) -> tauri::Result<()> {
             let label = format!("{AUX_PREFIX}{idx}");
             let size = monitor_logical_size(monitor);
             let url = WebviewUrl::External("about:blank".parse().unwrap());
-            let aux = WebviewWindowBuilder::new(app, &label, url)
+            #[allow(unused_mut)]
+            let mut aux_builder = WebviewWindowBuilder::new(app, &label, url)
                 .title("")
                 .decorations(false)
                 .resizable(false)
                 .focused(false)
                 .always_on_top(true)
-                .visible_on_all_workspaces(true)
                 .skip_taskbar(true)
                 .inner_size(size.width, size.height)
                 .position(pos.x as f64, pos.y as f64)
                 .initialization_script(
                     "window.addEventListener('DOMContentLoaded', () => { const dark = window.matchMedia('(prefers-color-scheme: dark)').matches; const bg = dark ? '#14202c' : '#f5f1ea'; document.documentElement.style.background = bg; document.body.style.margin = '0'; document.body.style.background = bg; });",
-                )
-                .build();
+                );
+            #[cfg(not(target_os = "macos"))]
+            {
+                aux_builder = aux_builder.visible_on_all_workspaces(true);
+            }
+            let aux = aux_builder.build();
             if let Ok(aux_win) = aux {
                 let _ = aux_win.set_position(PhysicalPosition::new(pos.x, pos.y));
                 #[cfg(target_os = "macos")]
@@ -412,9 +419,11 @@ fn create_shield_windows(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
-/// Convert the shield window into a non-activating NSPanel that joins all
-/// Spaces (including native macOS full-screen Spaces) and floats above them
-/// without activating the main Digital Habits: Blocker window.
+/// Convert the shield window into a non-activating NSPanel scoped to the
+/// *single* active Space (`move_to_active_space` + `full_screen_auxiliary`,
+/// deliberately NOT `can_join_all_spaces`). That way the shield attaches to
+/// the disallowed app's full-screen Space instead of riding back onto the
+/// user's Desktop Space when they swipe away.
 #[cfg(target_os = "macos")]
 fn configure_macos_shield_panel(window: &tauri::WebviewWindow) {
     use tauri_nspanel::{
@@ -428,8 +437,7 @@ fn configure_macos_shield_panel(window: &tauri::WebviewWindow) {
             panel.set_level(PanelLevel::Floating.value());
             panel.set_collection_behavior(
                 CollectionBehavior::new()
-                    .can_join_all_spaces()
-                    .stationary()
+                    .move_to_active_space()
                     .full_screen_auxiliary()
                     .ignores_cycle()
                     .into(),
@@ -478,18 +486,39 @@ fn show_shield_windows(app: &AppHandle) {
 }
 
 /// Hide (never destroy) the Calm Shield windows. Destroying a window that has
-/// been swizzled into an `NSPanel` via `tauri_nspanel::to_panel` (especially
-/// from inside an IPC command invoked by that window) triggers an uncaught
-/// AppKit/ObjC exception during event-loop teardown.
-fn hide_shield_windows(app: &AppHandle) {
+/// been swizzled into an `NSPanel` via `tauri_nspanel::to_panel` triggers an
+/// uncaught AppKit/ObjC exception during event-loop teardown.
+///
+/// On macOS, when `force_hide_all_spaces` is `false` (allow mode is still
+/// running, user simply switched to another Space), panels whose
+/// `isOnActiveSpace` is `NO` stay parked on the inactive full-screen Space so
+/// even a half-swipe peek sees the shield already in place without ever
+/// appearing on the user's Desktop Space. When `force_hide_all_spaces` is
+/// `true` (allow session paused/ended), every panel hides unconditionally.
+#[allow(deprecated)] // cocoa crate; objc2 migration is separate work
+fn hide_shield_windows(app: &AppHandle, force_hide_all_spaces: bool) {
     let labels = shield_window_labels();
     #[cfg(target_os = "macos")]
     {
+        use cocoa::base::{id, BOOL, YES};
+        use objc::{msg_send, sel, sel_impl};
         use tauri_nspanel::ManagerExt;
 
         let handle = app.clone();
         let _ = app.run_on_main_thread(move || {
             for label in labels {
+                let on_active_space = force_hide_all_spaces
+                    || handle
+                        .get_webview_window(&label)
+                        .and_then(|win| win.ns_window().ok())
+                        .map_or(true, |raw| unsafe {
+                            let ns_window = raw as id;
+                            let on_active: BOOL = msg_send![ns_window, isOnActiveSpace];
+                            on_active == YES
+                        });
+                if !on_active_space {
+                    continue;
+                }
                 if let Ok(panel) = handle.get_webview_panel(&label) {
                     panel.hide();
                 } else if let Some(win) = handle.get_webview_window(&label) {
@@ -500,6 +529,7 @@ fn hide_shield_windows(app: &AppHandle) {
     }
     #[cfg(not(target_os = "macos"))]
     {
+        let _ = force_hide_all_spaces;
         for label in labels {
             if let Some(win) = app.get_webview_window(&label) {
                 let _ = win.hide();
