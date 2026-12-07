@@ -85,8 +85,44 @@ fn open_window(app: &AppHandle) -> tauri::Result<()> {
         let size = area.size.to_logical::<f64>(monitor.scale_factor());
         window = window.position(pos.x + (size.width - WIDTH - 16.0).max(0.0), pos.y + 16.0);
     }
-    window.build()?;
+    let window = window.build()?;
+    // This runs on the polling thread; AppKit must only be touched on main.
+    #[cfg(target_os = "macos")]
+    {
+        let target = window.clone();
+        window.run_on_main_thread(move || round_macos_corners(&target))?;
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = window;
     Ok(())
+}
+
+/// Undecorated macOS windows are square. Clip the content view to a rounded
+/// rect and clear the window background so the corners are see-through, using
+/// public AppKit only (no `macOSPrivateApi`). Windows 11 already rounds
+/// undecorated windows that keep their DWM shadow, Tauri's default.
+#[cfg(target_os = "macos")]
+#[allow(deprecated)] // Cocoa FFI pending migration to objc2.
+fn round_macos_corners(window: &tauri::WebviewWindow) {
+    use cocoa::appkit::{NSColor, NSView, NSWindow};
+    use cocoa::base::{id, nil, NO, YES};
+    use objc::{msg_send, sel, sel_impl};
+
+    let Ok(ns_window) = window.ns_window() else {
+        return;
+    };
+    let ns_window = ns_window as id;
+    unsafe {
+        ns_window.setOpaque_(NO);
+        ns_window.setBackgroundColor_(NSColor::clearColor(nil));
+        let view = ns_window.contentView();
+        view.setWantsLayer(YES);
+        let layer: id = msg_send![view, layer];
+        let _: () = msg_send![layer, setCornerRadius: 10.0_f64];
+        let _: () = msg_send![layer, setMasksToBounds: YES];
+        ns_window.setHasShadow_(YES);
+        let _: () = msg_send![ns_window, invalidateShadow];
+    }
 }
 
 pub fn register(app: &tauri::App) {
@@ -144,6 +180,12 @@ mod tests {
         let state = read(&data).unwrap();
         assert_eq!(state.websites.unwrap(), BTreeSet::from(["work.org".into()]));
         assert!(state.apps.unwrap().is_empty());
+        // The "except…" footnote appears only while a blocklist actually blocks sites.
+        assert!(state.blocked_sites && state.blocked_apps);
+        data["activeBlocks"][1]["endTime"] = json!(1);
+        let state = read(&data).unwrap();
+        assert!(!state.blocked_sites && !state.blocked_apps);
+        data["activeBlocks"][1]["endTime"] = json!(9999999999999u64);
         data["blocklists"][0]["apps"] = json!([]);
         assert!(read(&data).unwrap().apps.is_none());
         data["settings"]["showAllowIndicator"] = json!(false);

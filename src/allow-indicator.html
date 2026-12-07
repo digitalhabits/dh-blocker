@@ -11,17 +11,33 @@
         header { height: 40px; display: flex; align-items: center; gap: 4px; padding: 4px 8px; }
         button { font: inherit; color: inherit; background: transparent; border: 0; border-radius: 4px; cursor: pointer; }
         button:hover { background: color-mix(in srgb, CanvasText 10%, transparent); }
-        #toggle { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: left; }
+        #toggle { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; padding: 4px 6px; text-align: left; }
+        #toggle-label { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+        #chevron { flex: none; opacity: 0.6; transform: rotate(-90deg); transition: transform 150ms ease; }
+        #toggle[aria-expanded="true"] #chevron { transform: none; }
+        #dismiss { width: 28px; height: 28px; flex: none; }
         #grip { cursor: grab; user-select: none; padding: 5px; }
-        main { height: calc(100vh - 40px); overflow: auto; padding: 0 14px 12px; overflow-wrap: anywhere; }
-        h2 { margin: 8px 0 4px; font-size: 1em; }
-        p { margin: 0; white-space: pre-line; }
+        main { max-height: calc(100vh - 40px); overflow: auto; padding: 0 14px 12px; overflow-wrap: anywhere; }
+        :root { --chip-bg: #e1f5ee; --chip-text: #085041; }
+        @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --chip-bg: #08504166; --chip-text: #9fe1cb; } }
+        :root[data-theme="dark"] { --chip-bg: #08504166; --chip-text: #9fe1cb; }
+        p { margin: 0; }
+        .row { display: flex; align-items: flex-start; gap: 8px; margin-top: 8px; }
+        .icon { flex: none; width: 16px; height: 16px; margin-top: 3px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; opacity: 0.6; }
+        .chips { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
+        .chip { padding: 2px 9px; border-radius: 999px; font-size: 13px; background: var(--chip-bg); color: var(--chip-text); }
+        .empty, .note { font-size: 12px; opacity: 0.65; }
+        .empty { padding-top: 2px; }
+        .note { margin-top: 10px; }
     </style>
 </head>
 <body>
     <header>
         <span id="grip" data-tauri-drag-region aria-hidden="true">⠿</span>
-        <button id="toggle" aria-expanded="false" aria-controls="list"></button>
+        <button id="toggle" aria-expanded="false" aria-controls="list">
+            <span id="toggle-label"></span>
+            <svg id="chevron" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
         <button id="dismiss" type="button">×</button>
     </header>
     <main id="list" hidden></main>

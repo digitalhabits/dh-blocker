@@ -1,14 +1,27 @@
 import { LogicalSize, getCurrentWindow } from '@tauri-apps/api/window';
 import { SETTINGS_TRANSLATIONS } from './i18n.js';
 
+const WIDTH = 300;
+const HEADER_HEIGHT = 40;
+const MAX_HEIGHT = 360;
+
+// Size the expanded window to its list instead of a fixed height, so a short
+// list leaves no blank space and a long one scrolls inside MAX_HEIGHT.
+function expandedHeight() {
+    const list = document.getElementById('list');
+    return Math.min(MAX_HEIGHT, HEADER_HEIGHT + list.scrollHeight);
+}
+
 function renderIndicator(payload) {
     const preferred = payload.language || navigator.language;
     const lang = SETTINGS_TRANSLATIONS[preferred] ? preferred
         : preferred.startsWith('zh') ? 'zh-CN' : preferred.startsWith('da') ? 'da' : 'en';
     const t = SETTINGS_TRANSLATIONS[lang];
     document.documentElement.lang = lang;
-    document.documentElement.style.colorScheme = ['dark', 'light'].includes(payload.theme)
-        ? payload.theme : 'light dark';
+    const theme = ['dark', 'light'].includes(payload.theme) ? payload.theme : null;
+    document.documentElement.style.colorScheme = theme ?? 'light dark';
+    if (theme) document.documentElement.dataset.theme = theme;
+    else delete document.documentElement.dataset.theme;
     const title = payload.names.join(' · ') || t.allowIndicatorUnnamed;
     const toggle = document.getElementById('toggle');
     const sites = payload.websites === null ? t.allowIndicatorCountAllWebsites
@@ -17,22 +30,56 @@ function renderIndicator(payload) {
     const apps = payload.apps === null ? t.allowIndicatorCountAllApps
         : payload.apps.length === 1 ? t.allowIndicatorCountAppOne
             : t.allowIndicatorCountApps.replace('{n}', payload.apps.length);
-    toggle.textContent = title + ' · ' + t.allowIndicatorSummary.replace('{websites}', sites).replace('{apps}', apps);
-    toggle.title = toggle.textContent;
+    const label = document.getElementById('toggle-label');
+    label.textContent = title + ' · ' + t.allowIndicatorSummary.replace('{websites}', sites).replace('{apps}', apps);
+    toggle.title = label.textContent;
     document.getElementById('dismiss').setAttribute('aria-label', t.allowIndicatorDismiss);
     const list = document.getElementById('list');
     list.replaceChildren();
-    for (const [items, heading, unrestricted, empty] of [
-        [payload.websites, t.allowIndicatorWebsitesHeading, payload.blocked_sites ? t.allowIndicatorAllWebsitesExcept : t.allowIndicatorAllWebsites, t.allowIndicatorNoWebsitesLeft],
-        [payload.apps, t.allowIndicatorAppsHeading, payload.blocked_apps ? t.allowIndicatorAllAppsExcept : t.allowIndicatorAllApps, t.allowIndicatorNoAppsLeft],
+    let excepted = false;
+    for (const [items, icon, heading, all, blocked, empty] of [
+        [payload.websites, ICON_WEBSITES, t.allowIndicatorWebsitesHeading, t.allowIndicatorAllWebsites, payload.blocked_sites, t.allowIndicatorNoWebsitesLeft],
+        [payload.apps, ICON_APPS, t.allowIndicatorAppsHeading, t.allowIndicatorAllApps, payload.blocked_apps, t.allowIndicatorNoAppsLeft],
     ]) {
-        const label = document.createElement('h2');
-        label.textContent = heading;
-        const contents = document.createElement('p');
-        contents.textContent = items === null ? unrestricted : items.join('\n') || empty;
-        list.append(label, contents);
+        const row = document.createElement('section');
+        row.className = 'row';
+        row.setAttribute('aria-label', heading);
+        row.title = heading;
+        row.insertAdjacentHTML('beforeend', icon);
+        const chips = document.createElement('div');
+        chips.className = 'chips';
+        if (items === null) {
+            chips.append(chip(all + (blocked ? '*' : ''), 'chip'));
+            excepted ||= blocked;
+        } else if (items.length === 0) {
+            const none = document.createElement('p');
+            none.className = 'empty';
+            none.textContent = empty;
+            chips.append(none);
+        } else {
+            chips.append(...items.map((item) => chip(item, 'chip')));
+        }
+        row.append(chips);
+        list.append(row);
+    }
+    if (excepted) {
+        const note = document.createElement('p');
+        note.className = 'note';
+        note.textContent = t.allowIndicatorExceptNote;
+        list.append(note);
     }
 }
+
+function chip(text, className) {
+    const el = document.createElement('span');
+    el.className = className;
+    el.textContent = text;
+    return el;
+}
+
+// Tabler "world" and "apps" outline icons, inlined so the window needs no font.
+const ICON_WEBSITES = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 18 0a9 9 0 0 0-18 0M3.6 9h16.8M3.6 15h16.8M11.5 3a17 17 0 0 0 0 18M12.5 3a17 17 0 0 1 0 18"/></svg>';
+const ICON_APPS = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1zM4 15a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1zM14 15a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1zM14 7h6M17 4v6"/></svg>';
 
 async function init() {
     const win = getCurrentWindow();
@@ -42,8 +89,8 @@ async function init() {
         toggle.disabled = true;
         try {
             const expand = list.hidden;
-            await win.setSize(new LogicalSize(300, expand ? 230 : 40));
             list.hidden = !expand;
+            await win.setSize(new LogicalSize(WIDTH, expand ? expandedHeight() : HEADER_HEIGHT));
             toggle.setAttribute('aria-expanded', String(expand));
         } finally {
             toggle.disabled = false;
@@ -55,6 +102,7 @@ async function init() {
         const key = JSON.stringify(payload);
         if (key === previous) return;
         renderIndicator(payload);
+        if (!list.hidden) await win.setSize(new LogicalSize(WIDTH, expandedHeight()));
         if (previous === undefined) await win.show();
         previous = key;
     });
