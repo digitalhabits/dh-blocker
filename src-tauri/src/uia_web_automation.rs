@@ -17,8 +17,9 @@
 //   it, then redirected within a tick.
 //
 // Which way failures fall: towards allowing, and each case is logged. No
-// address bar found, the user typing in it, or text that is not a URL means
-// we do nothing that tick. The alternative, guessing which text box is the
+// address bar found or text that is not a URL means we do nothing that tick.
+// While the user is typing in the bar a live block waits two ticks, then
+// redirects from the last URL the bar showed; restores wait as long as it takes. The alternative, guessing which text box is the
 // address bar or acting on half-typed text, risks typing a URL into a web
 // page's own form and submitting it, which is worse than a missed block on
 // a browser the extension cannot reach anyway.
@@ -252,6 +253,8 @@ pub fn start(app: AppHandle, block_page_url: String) {
             omnibox: None,
             last_action: HashMap::new(),
             missing_omnibox_logged: HashSet::new(),
+            last_shown: HashMap::new(),
+            deferrals: HashMap::new(),
         };
         let mut wanted = automation_wanted(&path);
         let mut checked = Instant::now();
@@ -290,6 +293,10 @@ struct Watcher {
     /// Windows already logged as having no address bar we recognise, so a
     /// browser that renamed its class logs once rather than every second.
     missing_omnibox_logged: HashSet<isize>,
+    /// Last URL each window's address bar showed, and how many ticks a block
+    /// has waited on it while the bar had focus.
+    last_shown: HashMap<isize, String>,
+    deferrals: HashMap<isize, u32>,
 }
 
 impl Watcher {
@@ -335,9 +342,37 @@ impl Watcher {
         let Some(omnibox) = self.omnibox_for(hwnd, browser) else {
             return;
         };
-        let text = match read_address_bar(&omnibox) {
-            Ok(AddressBar::Editing) => return,
-            Ok(AddressBar::Showing(text)) => text,
+        let target = match read_address_bar(&omnibox) {
+            // The bar holds the user's typing, so judge the URL it last showed.
+            Ok(AddressBar::Editing) => {
+                let Some(target) = self.last_shown.get(&key).and_then(|shown| {
+                    block_page::plan_address_bar_action(shown, &blocks, &self.block_page_url)
+                }) else {
+                    return;
+                };
+                let waited = self.deferrals.entry(key).or_default();
+                let to_block = block_page::is_block_page_url(&target, &self.block_page_url);
+                if polling::defer_while_editing(to_block, *waited) {
+                    *waited = waited.saturating_add(1);
+                    return;
+                }
+                log::info!(
+                    "uia_web_automation: {} address bar kept focus for {waited} ticks; blocking anyway",
+                    browser.label()
+                );
+                target
+            }
+            Ok(AddressBar::Showing(text)) => {
+                self.deferrals.remove(&key);
+                self.last_shown.insert(key, text.clone());
+                let Some(target) =
+                    self.pending
+                        .plan(&restore_key, &text, &blocks, &self.block_page_url)
+                else {
+                    return;
+                };
+                target
+            }
             Err(e) => {
                 log::debug!(
                     "uia_web_automation: reading {} address bar failed: {e}",
@@ -347,12 +382,6 @@ impl Watcher {
                 return;
             }
         };
-        let Some(target) = self
-            .pending
-            .plan(&restore_key, &text, &blocks, &self.block_page_url)
-        else {
-            return;
-        };
         self.last_action
             .retain(|_, t| now.duration_since(*t) < ACTION_COOLDOWN);
         self.last_action.insert(key, now);
@@ -361,6 +390,7 @@ impl Watcher {
         }
         match navigate(&omnibox, hwnd, &target, &self.activity) {
             Ok(()) => {
+                self.deferrals.remove(&key);
                 self.pending
                     .navigated(&restore_key, &target, &self.block_page_url);
                 let blocked = block_page::is_block_page_url(&target, &self.block_page_url);
