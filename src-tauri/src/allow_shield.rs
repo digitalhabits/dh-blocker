@@ -488,6 +488,9 @@ fn configure_macos_shield_panel(window: &tauri::WebviewWindow, show_immediately:
             );
             if show_immediately {
                 panel.order_front_regardless();
+                if target.label() == SHIELD_LABEL {
+                    panel.make_key_window();
+                }
             } else {
                 panel.hide();
             }
@@ -517,6 +520,9 @@ fn show_shield_windows(app: &AppHandle) {
             for label in labels {
                 if let Ok(panel) = handle.get_webview_panel(&label) {
                     panel.order_front_regardless();
+                    if label == SHIELD_LABEL {
+                        panel.make_key_window();
+                    }
                 } else if let Some(win) = handle.get_webview_window(&label) {
                     let _ = win.show();
                 }
