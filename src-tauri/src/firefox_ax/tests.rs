@@ -34,6 +34,7 @@ struct FakeIo {
     /// What `redirect` should return, in order; the default is accepted.
     redirect_results: Vec<Result<bool, String>>,
     redirects: Vec<String>,
+    redirect_defers: Vec<bool>,
     nudges: usize,
     /// `None` is "frontmost app unknown", as before workspace events install.
     frontmost: Option<bool>,
@@ -78,8 +79,17 @@ impl FirefoxIo for FakeIo {
         self.url_reads += 1;
         self.url.clone()
     }
-    fn redirect(&mut self, _pid: i32, url: &str) -> Result<bool, String> {
+    fn redirect(
+        &mut self,
+        _pid: i32,
+        url: &str,
+        defer_if_address_bar: bool,
+    ) -> Result<bool, String> {
         self.redirects.push(url.to_string());
+        self.redirect_defers.push(defer_if_address_bar);
+        if !defer_if_address_bar {
+            return Ok(true);
+        }
         if self.redirect_results.is_empty() {
             Ok(true)
         } else {
@@ -408,4 +418,59 @@ fn an_unanswered_tab_during_a_block_is_never_given_up_on() {
         tick_with_io(&mut io, BLOCK_PAGE, &mut state, start + TICK * i);
     }
     assert_eq!(io.url_reads, (IDLE_RESTORE_ATTEMPTS + 5) as usize);
+}
+
+#[test]
+fn address_bar_deferral_on_a_blocked_page_forces_redirect_after_cap() {
+    // Parking focus in Firefox's address bar or Find bar must only defer for
+    // a brief typing window, never keep a blocked site open indefinitely.
+    let mut io = FakeIo {
+        frontmost: Some(true),
+        redirect_results: vec![Ok(false); MAX_ADDRESS_BAR_DEFERRALS as usize + 2],
+        ..FakeIo::watching("https://x.com/", &["x.com"])
+    };
+    let mut state = TickState::default();
+    for _ in 0..MAX_ADDRESS_BAR_DEFERRALS {
+        tick(&mut io, &mut state);
+    }
+    assert_eq!(
+        io.redirect_defers,
+        vec![true; MAX_ADDRESS_BAR_DEFERRALS as usize]
+    );
+    // Next tick exceeds the cap and forces the redirect through.
+    tick(&mut io, &mut state);
+    assert_eq!(io.redirect_defers.last(), Some(&false));
+    assert_eq!(state.blocked_deferrals, 0);
+}
+
+#[test]
+fn background_firefox_does_not_defer_for_address_bar_focus() {
+    let mut io = FakeIo {
+        frontmost: Some(false),
+        redirect_results: vec![Ok(false)],
+        ..FakeIo::watching("https://x.com/", &["x.com"])
+    };
+    let mut state = TickState::default();
+    tick(&mut io, &mut state);
+    assert_eq!(io.redirect_defers, vec![false]);
+}
+
+#[test]
+fn idle_restore_always_defers_for_address_bar_focus() {
+    let parked = build_blocked_url(BLOCK_PAGE, "https://x.com/", &[block(&["x.com"])]);
+    let mut io = FakeIo {
+        blocks: vec![],
+        frontmost: Some(true),
+        redirect_results: vec![Ok(false); MAX_ADDRESS_BAR_DEFERRALS as usize + 2],
+        ..FakeIo::watching(&parked, &[])
+    };
+    let mut state = TickState::default();
+    for _ in 0..(MAX_ADDRESS_BAR_DEFERRALS + 2) {
+        tick(&mut io, &mut state);
+    }
+    assert!(
+        io.redirect_defers.iter().all(|&d| d),
+        "idle restores must never clobber a URL the user is typing"
+    );
+    assert!(state.needs_restore);
 }
