@@ -1660,11 +1660,14 @@ fn sweep_allowlist(
             }
         }
 
-        if hide_allowlist_app(pid, &proc_name) && is_frontmost {
-            hid_frontmost = true;
+        let hid = hide_allowlist_app(pid, &proc_name);
+        if is_frontmost {
+            // AppKit reports NO when hiding the active app even though the hide
+            // goes through, so the notice cannot wait on `hid`.
             if let Some(a) = app {
                 crate::allow_indicator::notify_app_hidden(a, &display_name);
             }
+            hid_frontmost |= hid;
         }
     }
 
