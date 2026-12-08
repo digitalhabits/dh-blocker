@@ -295,6 +295,8 @@ pub(crate) fn hostname_of(url: &str) -> Option<String> {
     } else {
         host_port.split(':').next().unwrap_or(host_port)
     };
+    // `reddit.com.` is the fully-qualified form of `reddit.com`: same site.
+    let host = host.strip_suffix('.').unwrap_or(host);
     if host.is_empty() {
         None
     } else {
@@ -546,6 +548,8 @@ pub(crate) fn address_bar_text_to_url(text: &str) -> Option<String> {
     }
     let host_end = text.find(['/', '?', '#']).unwrap_or(text.len());
     let host = text[..host_end].split(':').next().unwrap_or("");
+    // A trailing dot is the fully-qualified form of the host; `reddit.` stays a search.
+    let host = host.strip_suffix('.').unwrap_or(host);
     let looks_like_host = (host.contains('.') && !host.starts_with('.') && !host.ends_with('.'))
         || host.eq_ignore_ascii_case("localhost")
         || text.starts_with('[');
@@ -649,6 +653,24 @@ mod tests {
         assert_eq!(address_bar_text_to_url("how to quit reddit"), None);
         assert_eq!(address_bar_text_to_url("reddit"), None);
         assert_eq!(address_bar_text_to_url("reddit."), None);
+    }
+
+    #[test]
+    fn trailing_dot_host_is_the_same_site() {
+        let blocks = blocklist(&["reddit.com"]);
+        assert_eq!(
+            hostname_of("https://Reddit.COM./x").as_deref(),
+            Some("reddit.com")
+        );
+        assert!(url_is_blocked("https://reddit.com./", &blocks));
+        assert!(url_is_blocked("https://www.reddit.com./r/x", &blocks));
+        assert!(plan_address_bar_action("reddit.com.", &blocks, BLOCK_PAGE).is_some());
+        assert!(plan_address_bar_action("www.reddit.com./r/x", &blocks, BLOCK_PAGE).is_some());
+
+        let mut allow = blocklist(&["allowed.com"]);
+        allow[0].mode = "allowlist".into();
+        assert!(!url_is_blocked("https://allowed.com./", &allow));
+        assert!(plan_address_bar_action("other.com.", &allow, BLOCK_PAGE).is_some());
     }
 
     #[test]
