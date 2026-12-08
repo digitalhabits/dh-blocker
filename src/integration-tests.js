@@ -930,7 +930,7 @@
             await waitForIntegrationCondition(
                 () => !isVisible('override-all-modal') && isVisible('settings-modal')
                     && (getAppData().activeBlocks || []).length === 0
-                    && (getAppData().schedules || []).length === 0,
+                    && (getAppData().schedules || []).every((s) => s.isPaused && !s.pauseEndTime),
                 'I2 settings restore after stop-all success',
             );
             hideAllIntegrationModals();
