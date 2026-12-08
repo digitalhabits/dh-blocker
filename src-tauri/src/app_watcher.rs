@@ -463,11 +463,23 @@ pub fn is_protected_app_name(name: &str) -> bool {
         .any(|p| stem.eq_ignore_ascii_case(strip_exe_suffix(p)))
 }
 
+fn exe_file_name_matches_label(label: &str, proc_exe: Option<&std::path::Path>) -> bool {
+    proc_exe
+        .and_then(std::path::Path::file_name)
+        .and_then(std::ffi::OsStr::to_str)
+        .is_some_and(|file_name| {
+            let file_name = strip_invisible_marks(file_name);
+            label.eq_ignore_ascii_case(&file_name)
+                || label.eq_ignore_ascii_case(strip_exe_suffix(&file_name))
+        })
+}
+
 /// Match a running process against a user-facing app label.
-/// On macOS the label is usually the `.app` bundle name (e.g.
-/// "Android Studio") while `sysinfo` reports the bundle executable
-/// (e.g. "studio") — also accept processes whose path lives inside
-/// `/Applications/<label>.app/`.
+/// On macOS the label may be either the `.app` bundle name (e.g.
+/// "Android Studio") or its `CFBundleExecutable` (e.g. "studio",
+/// "sublime_text") while allow-mode checks pass `NSRunningApplication`'s
+/// localized display name — match against the executable basename and the
+/// `/<label>.app/` bundle segment as well as `proc_name`.
 fn process_matches_app_label(
     label: &str,
     proc_name: &str,
@@ -480,6 +492,7 @@ fn process_matches_app_label(
     // followed by `false` trips clippy::needless_bool on Windows.
     label.eq_ignore_ascii_case(&proc_name)
         || label.eq_ignore_ascii_case(stem)
+        || exe_file_name_matches_label(&label, proc_exe)
         || (cfg!(target_os = "macos")
             && proc_exe.is_some_and(|exe| {
                 let exe_lower = exe.to_string_lossy().to_ascii_lowercase();
@@ -1614,7 +1627,7 @@ fn sweep_allowlist(
 
     let mut block_start_warning_raised = false;
 
-    for (pid, proc_name, display_name) in targets {
+    for (pid, proc_name, display_name, app_exe) in targets {
         if is_protected_process(&proc_name, pid) {
             continue;
         }
@@ -1625,10 +1638,18 @@ fn sweep_allowlist(
         let proc_exe = sys
             .process(pid)
             .and_then(|p| p.exe().map(|p| p.to_path_buf()));
-        if process_is_allowed(allowed, &proc_name, proc_exe.as_deref()) {
+        if process_is_allowed(allowed, &proc_name, proc_exe.as_deref())
+            || app_exe
+                .as_deref()
+                .is_some_and(|exe| process_is_allowed(allowed, &proc_name, Some(exe)))
+        {
             continue;
         }
-        if is_allow_mode_exempt(&proc_name, proc_exe.as_deref()) {
+        if is_allow_mode_exempt(&proc_name, proc_exe.as_deref())
+            || app_exe
+                .as_deref()
+                .is_some_and(|exe| is_allow_mode_exempt(&proc_name, Some(exe)))
+        {
             log::debug!(
                 "app_watcher: allowlist skip pid={pid} name='{proc_name}' — never closed by allow mode"
             );
@@ -1733,33 +1754,76 @@ fn raise_allowlist_intention_warning(
 }
 
 #[cfg(any(target_os = "macos", target_os = "windows"))]
-fn frontmost_non_allowed_app(_allowed: &[String]) -> Vec<(sysinfo::Pid, String, String)> {
-    let Some((pid, proc_name, display_name)) = frontmost_app_pid_and_name() else {
+fn frontmost_non_allowed_app(
+    _allowed: &[String],
+) -> Vec<(sysinfo::Pid, String, String, Option<std::path::PathBuf>)> {
+    let Some((pid, proc_name, display_name, app_exe)) = frontmost_app_pid_and_name() else {
         return Vec::new();
     };
     if proc_name.is_empty() || is_protected_process(&proc_name, pid) {
         return Vec::new();
     }
-    vec![(pid, proc_name, display_name)]
+    vec![(pid, proc_name, display_name, app_exe)]
 }
 
 #[cfg(any(target_os = "macos", target_os = "windows"))]
-fn visible_non_allowed_regular_apps(allowed: &[String]) -> Vec<(sysinfo::Pid, String, String)> {
+fn visible_non_allowed_regular_apps(
+    allowed: &[String],
+) -> Vec<(sysinfo::Pid, String, String, Option<std::path::PathBuf>)> {
     let mut out = Vec::new();
-    for (pid, proc_name, display_name, bundle_path) in visible_regular_running_apps() {
+    for (pid, proc_name, display_name, app_exe) in visible_regular_running_apps() {
         if is_protected_process(&proc_name, pid) {
             continue;
         }
-        let bundle_ref = bundle_path.as_deref();
+        let exe_ref = app_exe.as_deref();
         if allowed
             .iter()
-            .any(|label| process_matches_app_label(label, &proc_name, bundle_ref))
+            .any(|label| process_matches_app_label(label, &proc_name, exe_ref))
         {
             continue;
         }
-        out.push((pid, proc_name, display_name));
+        out.push((pid, proc_name, display_name, app_exe));
     }
     out
+}
+
+#[cfg(target_os = "macos")]
+#[allow(deprecated)] // cocoa crate; objc2 migration is separate work
+unsafe fn ns_url_path(url: cocoa::base::id) -> Option<std::path::PathBuf> {
+    use cocoa::base::id;
+    use objc::{msg_send, sel, sel_impl};
+
+    if url.is_null() {
+        return None;
+    }
+    let path: id = msg_send![url, path];
+    if path.is_null() {
+        return None;
+    }
+    let p: *const i8 = msg_send![path, UTF8String];
+    if p.is_null() {
+        return None;
+    }
+    Some(std::path::PathBuf::from(
+        std::ffi::CStr::from_ptr(p).to_string_lossy().into_owned(),
+    ))
+}
+
+/// Executable path reported by LaunchServices, falling back to the `.app`
+/// bundle path so both `/App Name.app/` and the `CFBundleExecutable` basename
+/// remain available even when `sysinfo` cannot read `proc_pidpath`.
+#[cfg(target_os = "macos")]
+#[allow(deprecated)] // cocoa crate; objc2 migration is separate work
+unsafe fn ns_running_app_path(app: cocoa::base::id) -> Option<std::path::PathBuf> {
+    use cocoa::base::id;
+    use objc::{msg_send, sel, sel_impl};
+
+    let exec_url: id = msg_send![app, executableURL];
+    if let Some(path) = ns_url_path(exec_url) {
+        return Some(path);
+    }
+    let bundle_url: id = msg_send![app, bundleURL];
+    ns_url_path(bundle_url)
 }
 
 /// User-facing apps/windows that count as closable allowlist targets.
@@ -1812,29 +1876,12 @@ fn visible_regular_running_apps() -> Vec<(sysinfo::Pid, String, String, Option<s
             let name_str = std::ffi::CStr::from_ptr(cstr)
                 .to_string_lossy()
                 .into_owned();
-            let bundle: id = msg_send![app, bundleURL];
-            let bundle_path = if bundle.is_null() {
-                None
-            } else {
-                let path: id = msg_send![bundle, path];
-                if path.is_null() {
-                    None
-                } else {
-                    let p: *const i8 = msg_send![path, UTF8String];
-                    if p.is_null() {
-                        None
-                    } else {
-                        Some(std::path::PathBuf::from(
-                            std::ffi::CStr::from_ptr(p).to_string_lossy().into_owned(),
-                        ))
-                    }
-                }
-            };
+            let app_path = ns_running_app_path(app);
             out.push((
                 sysinfo::Pid::from_u32(raw_pid as u32),
                 name_str.clone(),
                 name_str,
-                bundle_path,
+                app_path,
             ));
         }
         out
@@ -2083,7 +2130,8 @@ fn visible_regular_running_apps() -> Vec<(sysinfo::Pid, String, String, Option<s
 
 #[cfg(target_os = "macos")]
 #[allow(deprecated)] // cocoa crate; objc2 migration is separate work
-fn frontmost_app_pid_and_name() -> Option<(sysinfo::Pid, String, String)> {
+fn frontmost_app_pid_and_name() -> Option<(sysinfo::Pid, String, String, Option<std::path::PathBuf>)>
+{
     use cocoa::base::id;
     use objc::runtime::Class;
     use objc::{msg_send, sel, sel_impl};
@@ -2110,17 +2158,20 @@ fn frontmost_app_pid_and_name() -> Option<(sysinfo::Pid, String, String)> {
         let name_str = std::ffi::CStr::from_ptr(cstr)
             .to_string_lossy()
             .into_owned();
+        let app_path = ns_running_app_path(front);
         Some((
             sysinfo::Pid::from_u32(raw_pid as u32),
             name_str.clone(),
             name_str,
+            app_path,
         ))
     }
 }
 
 #[cfg(target_os = "windows")]
 #[allow(deprecated)] // cocoa crate; objc2 migration is separate work
-fn frontmost_app_pid_and_name() -> Option<(sysinfo::Pid, String, String)> {
+fn frontmost_app_pid_and_name() -> Option<(sysinfo::Pid, String, String, Option<std::path::PathBuf>)>
+{
     use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
     use windows::Win32::Foundation::HWND;
     use windows::Win32::UI::WindowsAndMessaging::{
@@ -2181,7 +2232,7 @@ fn frontmost_app_pid_and_name() -> Option<(sysinfo::Pid, String, String)> {
         return None;
     }
     let display_name = display_name_from_window_title(&title, &proc_name);
-    Some((pid, proc_name, display_name))
+    Some((pid, proc_name, display_name, proc_path))
 }
 
 #[cfg(target_os = "macos")]
