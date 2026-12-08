@@ -16,7 +16,7 @@
 //! Product invariant: neither the shield nor the floating indicator exposes
 //! pause, stop, unblock, or arbitrary app-launching controls.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -323,6 +323,7 @@ fn build_shield_payload(path: &Path, app_name: &str) -> Option<ShieldPayload> {
 
 #[cfg(target_os = "macos")]
 fn display_name_for_app_label(label: &str) -> String {
+    use std::collections::HashMap;
     static CACHE: OnceLock<Mutex<HashMap<String, String>>> = OnceLock::new();
     let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
     let key = label.to_ascii_lowercase();
