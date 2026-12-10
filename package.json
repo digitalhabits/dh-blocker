@@ -6,6 +6,7 @@
   "scripts": {
     "preinstall": "node ./scripts/only-pnpm.js",
     "dev": "node ./scripts/ensure-dev-icons.js && pnpm run tauri dev",
+    "dev:classroom": "node ./scripts/dev-classroom.js",
     "icons:generate": "node ./scripts/generate-icons-from-svg.js",
     "dev:ios": "bash ./scripts/ios-dev.sh",
     "build": "pnpm run tauri build",
