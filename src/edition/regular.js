@@ -1,5 +1,6 @@
 export const UPDATE_MANIFEST_URL = 'https://digitalhabits.github.io/dh-blocker/latest-versions.json';
 export const SHOWS_REBRAND_NOTICE = true;
+export const AUTOMATION_ONLY = false;
 
 export function setupEdition() {}
 export function renderEdition() {}

@@ -35,6 +35,10 @@ pub fn windows_method(
     if !WINDOWS_BLOCKING_METHOD_KEYS.contains(&key) {
         return Method::Extension;
     }
+    // Classroom enforces through Automation only, whatever was saved.
+    if cfg!(feature = "classroom") {
+        return Method::Automation;
+    }
     methods
         .get(key)
         .and_then(|s| Method::parse(s))
@@ -140,6 +144,8 @@ pub fn method_for_key_at_path(path: &Path, key: &str) -> Method {
             // must keep working exactly as before: the extension stays the
             // default, and Accessibility is only ever chosen explicitly.
             "firefox" => stored(Method::Extension),
+            // Classroom enforces through Automation only, whatever was saved.
+            _ if cfg!(feature = "classroom") => Method::Automation,
             k if MAC_BLOCKING_METHOD_KEYS.contains(&k) => stored(Method::Automation),
             _ => Method::Automation,
         }
@@ -376,6 +382,19 @@ mod windows_tests {
     use super::*;
 
     #[test]
+    #[cfg(feature = "classroom")]
+    fn classroom_uses_automation_whatever_was_saved() {
+        let mut methods = HashMap::new();
+        for key in WINDOWS_BLOCKING_METHOD_KEYS {
+            methods.insert(key.to_string(), METHOD_EXTENSION.to_string());
+            assert_eq!(windows_method(&methods, key, false), Method::Automation);
+        }
+        assert_eq!(windows_method(&methods, "safari", false), Method::Extension);
+    }
+
+    // The regular edition's rule; the classroom edition overrides it above.
+    #[test]
+    #[cfg(not(feature = "classroom"))]
     fn windows_extension_default_policy_fallback_and_explicit_overrides() {
         let mut methods = HashMap::new();
         for key in WINDOWS_BLOCKING_METHOD_KEYS {
