@@ -2231,10 +2231,12 @@ export async function updateBehaviourChangeBanner(state) {
     const allCompliant = detectedKeys.length > 0
         && detectedKeys.every(k => effectiveBrowserComplianceStatus(k, browsers) === 'compliant');
     const hasBrowserIssues = detectedKeys.length > 0 && !allCompliant;
+    // Browser protection only force-closes extension browsers, so with none it has nothing to turn on.
+    const needsProtection = !enforcementEnabled && detectedKeys.some(k => browserBlockingMethod(k, browsers[k]) === 'extension');
 
     const shouldShow = !behaviourBannerDismissedThisSession
         && detectedKeys.length > 0
-        && (hasBrowserIssues || !enforcementEnabled);
+        && (hasBrowserIssues || needsProtection);
     if (!shouldShow) {
         banner.classList.add('hidden');
         return;
@@ -2250,7 +2252,7 @@ export async function updateBehaviourChangeBanner(state) {
     const parts = [];
     const actionSummary = buildBannerActionSummary(browsers, detectedKeys);
     if (actionSummary) parts.push(actionSummary);
-    if (!enforcementEnabled && detectedKeys.length > 0) {
+    if (needsProtection) {
         parts.push(tSettings('bannerTurnOnBrowserProtection'));
     }
 
