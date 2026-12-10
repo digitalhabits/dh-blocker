@@ -56,7 +56,7 @@ const COPY = {
         typeThis: 'To leave, type the following:', typeHere: 'Type it here',
         enterCode: 'Enter the leave code from your teacher.', codeFromTeacher: 'Teacher’s code',
         stay: 'Stay in the classroom', leaveClassroom: 'Leave classroom',
-        errCode: 'Enter a code like KLM 482.', errNotFound: 'No classroom found. Check the code with your teacher.',
+        errCode: 'Enter a code like KLM-482.', errNotFound: 'No classroom found. Check the code with your teacher.',
         errEnded: 'This classroom has ended.', errFull: 'This classroom can’t take more students.',
         errOffline: 'Couldn’t reach the classroom service. Check your connection and try again.',
         errService: 'The classroom service couldn’t finish that. Try again.',
@@ -91,7 +91,7 @@ const COPY = {
         typeThis: 'Skriv følgende for at gå:', typeHere: 'Skriv det her',
         enterCode: 'Skriv koden fra din lærer.', codeFromTeacher: 'Lærerens kode',
         stay: 'Bliv i klasserummet', leaveClassroom: 'Forlad klasserummet',
-        errCode: 'Skriv en kode som KLM 482.', errNotFound: 'Intet klasserum fundet. Tjek koden med din lærer.',
+        errCode: 'Skriv en kode som KLM-482.', errNotFound: 'Intet klasserum fundet. Tjek koden med din lærer.',
         errEnded: 'Dette klasserum er slut.', errFull: 'Dette klasserum kan ikke tage flere elever.',
         errOffline: 'Kunne ikke nå klasserumstjenesten. Tjek din forbindelse, og prøv igen.',
         errService: 'Klasserumstjenesten kunne ikke gøre det færdigt. Prøv igen.',
@@ -214,7 +214,7 @@ function showJoin() {
         </div>`}
         <label for="classroom-room-code" class="classroom-label">${t(notice ? 'nextCode' : 'codeLabel')}</label>
         <div class="classroom-code-row">
-            <input id="classroom-room-code" class="classroom-code" name="code" placeholder="KLM 482" maxlength="7" autocomplete="off" autocapitalize="characters" spellcheck="false">
+            <input id="classroom-room-code" class="classroom-code" name="code" placeholder="KLM-482" maxlength="7" autocomplete="off" autocapitalize="characters" spellcheck="false">
             <button type="submit" class="classroom-primary">${t(notice ? 'join' : 'find')}</button>
         </div>
         <p class="form-hint warning hidden" data-room-error role="alert"></p>
