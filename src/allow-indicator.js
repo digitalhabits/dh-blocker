@@ -37,12 +37,14 @@ function renderIndicator(payload) {
             : t.allowIndicatorCountApps.replace('{n}', payload.apps.length);
     const label = document.getElementById('toggle-label');
     latestTranslations = t;
-    latestSummary = title + ' · ' + t.allowIndicatorSummary.replace('{websites}', sites).replace('{apps}', apps);
+    const summary = title + ' · ' + t.allowIndicatorSummary.replace('{websites}', sites).replace('{apps}', apps);
+    // A classroom shows the teacher's line in the strip; the counts stay in the tooltip and the list.
+    latestSummary = payload.line || summary;
     if (!noticeTimer) {
         label.textContent = latestSummary;
         label.classList.remove('is-notice');
     }
-    toggle.title = latestSummary;
+    toggle.title = payload.line ? `${payload.line}\n${summary}` : summary;
     document.getElementById('dismiss').setAttribute('aria-label', t.allowIndicatorDismiss);
     const list = document.getElementById('list');
     list.replaceChildren();
