@@ -18,8 +18,21 @@ use tokio::io::AsyncReadExt;
 use tokio::io::AsyncWriteExt;
 
 const GITHUB_RELEASES: &str = "https://github.com/digitalhabits/dh-blocker/releases/download";
+#[cfg(not(feature = "classroom"))]
+const RELEASE_TAG_PREFIX: &str = "v";
+#[cfg(feature = "classroom")]
+const RELEASE_TAG_PREFIX: &str = "classroom-v";
+#[cfg(not(feature = "classroom"))]
+const RELEASE_SLUG: &str = "Digital-Habits-Blocker";
+#[cfg(feature = "classroom")]
+const RELEASE_SLUG: &str = "Blocker-Classroom";
+#[cfg(not(feature = "classroom"))]
 #[allow(dead_code)] // used on macOS; dead on Windows
 const LATEST_VERSIONS_URL: &str = "https://digitalhabits.github.io/dh-blocker/latest-versions.json";
+#[cfg(feature = "classroom")]
+#[allow(dead_code)] // used on macOS; dead on Windows
+const LATEST_VERSIONS_URL: &str =
+    "https://digitalhabits.github.io/dh-blocker/latest-classroom-versions.json";
 
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -105,11 +118,11 @@ fn release_asset(version: &str) -> Result<(String, String), String> {
     if version.is_empty() {
         return Err("missing version".into());
     }
-    let tag = format!("v{version}");
+    let tag = format!("{RELEASE_TAG_PREFIX}{version}");
 
     #[cfg(target_os = "macos")]
     {
-        let filename = format!("Digital-Habits-Blocker-{version}.pkg");
+        let filename = format!("{RELEASE_SLUG}-{version}.pkg");
         let url = format!("{GITHUB_RELEASES}/{tag}/{filename}");
         Ok((url, filename))
     }
@@ -120,7 +133,7 @@ fn release_asset(version: &str) -> Result<(String, String), String> {
             "aarch64" => "arm64",
             _ => "x64",
         };
-        let filename = format!("Digital-Habits-Blocker_{version}_{arch}-setup.exe");
+        let filename = format!("{RELEASE_SLUG}_{version}_{arch}-setup.exe");
         let url = format!("{GITHUB_RELEASES}/{tag}/{filename}");
         return Ok((url, filename));
     }

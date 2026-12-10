@@ -162,6 +162,10 @@ pub mod block_page;
 pub mod blocking_method;
 #[cfg(not(target_os = "ios"))]
 pub mod browser_policy;
+#[cfg(all(feature = "classroom", not(target_os = "ios")))]
+mod classroom_policy;
+#[cfg(all(feature = "classroom", any(target_os = "macos", target_os = "windows")))]
+mod classroom_transport;
 #[cfg(not(target_os = "ios"))]
 pub mod data_cache;
 #[cfg(not(target_os = "ios"))]
@@ -262,7 +266,10 @@ pub fn run() {
     unsafe {
         use windows::core::PCWSTR;
         use windows::Win32::UI::Shell::SetCurrentProcessExplicitAppUserModelID;
-        let aumid: Vec<u16> = "com.reddblock\0".encode_utf16().collect();
+        let aumid: Vec<u16> = product_identity::BUNDLE_ID
+            .encode_utf16()
+            .chain(std::iter::once(0))
+            .collect();
         if let Err(e) = SetCurrentProcessExplicitAppUserModelID(PCWSTR(aumid.as_ptr())) {
             log::warn!("SetCurrentProcessExplicitAppUserModelID failed: {e}");
         }
@@ -646,7 +653,7 @@ pub fn run() {
             #[cfg(target_os = "windows")]
             {
                 let win_builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
-                    .title("Digital Habits: Blocker")
+                    .title(product_identity::PRODUCT_DISPLAY_NAME)
                     .inner_size(840.0, 750.0)
                     .min_inner_size(400.0, 360.0)
                     .resizable(true)
@@ -937,10 +944,20 @@ pub fn run() {
 fn all_commands() -> impl Fn(tauri::ipc::Invoke) -> bool {
     tauri::generate_handler![
         commands::get_app_version,
+        #[cfg(feature = "classroom")]
+        classroom_transport::classroom_request,
+        #[cfg(feature = "classroom")]
+        classroom_transport::classroom_suggested_name,
         commands::is_microsoft_store_package,
         commands::load_data,
         commands::recover_invalid_data,
         commands::save_data,
+        #[cfg(feature = "classroom")]
+        classroom_policy::classroom_load_room,
+        #[cfg(feature = "classroom")]
+        classroom_policy::classroom_save_room,
+        #[cfg(feature = "classroom")]
+        classroom_policy::classroom_leave_room,
         commands::set_window_size,
         commands::open_app_picker,
         commands::list_installed_apps,
@@ -1017,10 +1034,20 @@ fn all_commands() -> impl Fn(tauri::ipc::Invoke) -> bool {
 fn all_commands() -> impl Fn(tauri::ipc::Invoke) -> bool {
     tauri::generate_handler![
         commands::get_app_version,
+        #[cfg(all(feature = "classroom", target_os = "windows"))]
+        classroom_transport::classroom_request,
+        #[cfg(all(feature = "classroom", target_os = "windows"))]
+        classroom_transport::classroom_suggested_name,
         commands::is_microsoft_store_package,
         commands::load_data,
         commands::recover_invalid_data,
         commands::save_data,
+        #[cfg(feature = "classroom")]
+        classroom_policy::classroom_load_room,
+        #[cfg(feature = "classroom")]
+        classroom_policy::classroom_save_room,
+        #[cfg(feature = "classroom")]
+        classroom_policy::classroom_leave_room,
         commands::set_window_size,
         commands::open_app_picker,
         commands::list_installed_apps,

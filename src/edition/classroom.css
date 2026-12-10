@@ -1,0 +1,77 @@
+.classroom-room-bar {
+    border: 1px solid var(--border-color, #d4d4d4);
+    border-radius: 0.75rem;
+    margin-block: 0.5rem;
+    padding: 0.5rem 0.75rem;
+}
+
+.classroom-room-summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+}
+
+.classroom-room-summary > div {
+    flex: 1 1 12rem;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.classroom-room-summary > button {
+    flex: none;
+    white-space: nowrap;
+}
+
+.classroom-meta {
+    font-size: 0.8rem;
+    margin-block: 0.25rem 0;
+}
+
+.modal-content.classroom-dialog {
+    max-width: none;
+    width: min(34rem, calc(100% - 2rem));
+    max-height: calc(100% - 2rem);
+    overflow: auto;
+    text-align: start;
+}
+
+.classroom-dialog p {
+    margin-block: 0.6rem;
+}
+
+.classroom-rules {
+    border: 1px solid var(--border-color, #d4d4d4);
+    border-radius: 0.5rem;
+    padding: 0.5rem 0.75rem;
+}
+
+.classroom-rules-row {
+    display: grid;
+    grid-template-columns: minmax(5.5rem, auto) minmax(0, 1fr);
+    gap: 0.8rem;
+    padding-block: 0.25rem;
+    overflow-wrap: anywhere;
+}
+
+.classroom-dialog label {
+    display: block;
+    font-weight: 600;
+    margin-block: 0.75rem 0.3rem;
+}
+
+.classroom-input {
+    display: block;
+    width: 100%;
+    border: 1px solid var(--border-color, #d4d4d4);
+    border-radius: 0.5rem;
+    padding: 0.55rem 0.75rem;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+}
+
+.classroom-dialog .modal-buttons {
+    margin-top: 1rem;
+}
