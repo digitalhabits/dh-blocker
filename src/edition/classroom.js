@@ -238,6 +238,14 @@ function finishRoom(room, message) {
     if (session?.view === 'leave') closeSession();
 }
 
+// The teacher changed the rules; the stored room is already rewritten.
+async function reloadRoom(room) {
+    const stored = await invoke('classroom_load_room').catch(() => null);
+    if (joined?.joinEpoch !== room.joinEpoch || stored?.joinEpoch !== room.joinEpoch) return;
+    joined = stored;
+    render();
+}
+
 function scheduleExpiry() {
     clearTimeout(expiryTimer);
     const room = joined;
@@ -343,6 +351,7 @@ export async function setupEdition() {
         if (!room || payload?.roomId !== room.roomId || payload.joinEpoch !== room.joinEpoch) return;
         if (payload.status === 'released') finishRoom(room, `Your teacher released you from ${room.name}.`);
         else if (payload.status === 'ended') finishRoom(room, `${room.name} has ended.`);
+        else if (payload.status === 'updated') void reloadRoom(room);
     }).catch(() => {});
     joined = await invoke('classroom_load_room').catch(() => null);
     scheduleExpiry();

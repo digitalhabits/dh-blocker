@@ -54,6 +54,8 @@ impl Fixture {
             websites: websites.iter().map(|site| site.to_string()).collect(),
             apps: apps.iter().map(|app| app.to_string()).collect(),
             leave: Leave::Challenge { words: 15 },
+            line: String::new(),
+            version: 1,
         }
     }
 
@@ -175,4 +177,35 @@ fn block_room_adds_to_personal_rules_and_survives_clearing_personal_state() {
     assert_eq!(derive_payload(&fixture.path).0, vec!["room.example"]);
     assert_eq!(derive_blocked_apps(&fixture.path), vec!["Room Tool"]);
     assert!(derive_allowed_apps(&fixture.path).is_empty());
+}
+
+#[test]
+fn teacher_changes_replace_the_rules_but_not_the_length_or_leave_rule() {
+    let fixture = Fixture::new();
+    let room = fixture.room(Mode::Blocklist, &["room.example"], &[]);
+    fixture.join(&room);
+    let rules = |version: u64, websites: &[&str]| RoomRules {
+        name: " Maths ".into(),
+        mode: Mode::Allowlist,
+        websites: websites.iter().map(|site| site.to_string()).collect(),
+        apps: vec!["Google Chrome".into()],
+        line: "Chapter 4".into(),
+        version,
+    };
+    let now = clock_ms();
+    assert!(!replace_rules(&fixture.path, "other-epoch", rules(2, &["a.example"]), now).unwrap());
+    assert!(!replace_rules(&fixture.path, "epoch-1", rules(1, &["a.example"]), now).unwrap());
+    assert!(replace_rules(&fixture.path, "epoch-1", rules(2, &["a.example"]), now).unwrap());
+    let updated = active_room(&fixture.path, now).unwrap();
+    assert_eq!(updated.version, 2);
+    assert_eq!(updated.name, "Maths");
+    assert_eq!(updated.line, "Chapter 4");
+    assert_eq!(updated.websites, ["a.example"]);
+    assert_eq!(updated.apps, ["Google Chrome", "chrome"]);
+    assert_eq!(updated.ends_at, room.ends_at);
+    // A change that would leave nothing to enforce is refused and the room stays as it was.
+    let mut empty = rules(3, &[]);
+    empty.apps.clear();
+    assert!(replace_rules(&fixture.path, "epoch-1", empty, now).is_err());
+    assert_eq!(active_room(&fixture.path, now).unwrap().version, 2);
 }

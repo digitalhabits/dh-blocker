@@ -59,6 +59,61 @@ pub(crate) struct Room {
     pub(crate) websites: Vec<String>,
     pub(crate) apps: Vec<String>,
     leave: Leave,
+    // The teacher's line and the rules version; rooms saved before these existed load as empty and 0.
+    #[serde(default)]
+    pub(crate) line: String,
+    #[serde(default)]
+    pub(crate) version: u64,
+}
+
+/// What a teacher can change while a room runs, as the check-in reply carries it.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct RoomRules {
+    pub(crate) name: String,
+    pub(crate) mode: Mode,
+    pub(crate) websites: Vec<String>,
+    pub(crate) apps: Vec<String>,
+    #[serde(default)]
+    pub(crate) line: String,
+    pub(crate) version: u64,
+}
+
+// macOS matches bundle names, Windows matches executable names. Keep in step
+// with APP_ALIASES in src/edition/classroom-room.js, which expands at join.
+const APP_ALIASES: &[&[&str]] = &[
+    &["Google Chrome", "chrome"],
+    &["Microsoft Edge", "msedge"],
+    &["Brave Browser", "brave"],
+    &["Microsoft Word", "WINWORD"],
+    &["Microsoft Excel", "EXCEL"],
+    &["Microsoft PowerPoint", "POWERPNT"],
+    &["Microsoft Outlook", "OUTLOOK", "olk"],
+    &["Microsoft OneNote", "ONENOTE"],
+    &["Microsoft Teams", "ms-teams"],
+    &["Visual Studio Code", "Code"],
+    &["zoom.us", "Zoom"],
+    &["Adobe Acrobat Reader", "AcroRd32"],
+];
+
+fn expand_app_aliases(apps: &[String]) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for app in apps {
+        let original = app.trim();
+        let lower = original.to_lowercase();
+        let key = lower.strip_suffix(".exe").unwrap_or(&lower);
+        let aliases = APP_ALIASES
+            .iter()
+            .find(|names| names.iter().any(|name| name.to_lowercase() == key));
+        for name in std::iter::once(original)
+            .chain(aliases.into_iter().flat_map(|names| names.iter().copied()))
+        {
+            if !out.iter().any(|seen| seen.eq_ignore_ascii_case(name)) {
+                out.push(name.to_owned());
+            }
+        }
+    }
+    out
 }
 
 fn is_lower_hex(text: &str) -> bool {
@@ -152,6 +207,38 @@ fn save_room(data_path: &Path, room: &Room, now_ms: u64) -> Result<(), String> {
     let bytes = serde_json::to_vec(room).map_err(|error| error.to_string())?;
     crate::commands::write_data_file_atomic(&room_path(data_path), &bytes)
         .map_err(|error| error.to_string())
+}
+
+/// Apply the teacher's live changes to the room this device is in. Length and
+/// the leave rule stay as joined. Returns whether anything was written.
+pub(crate) fn replace_rules(
+    data_path: &Path,
+    join_epoch: &str,
+    rules: RoomRules,
+    now_ms: u64,
+) -> Result<bool, String> {
+    let _guard = ROOM_WRITE.lock().map_err(|error| error.to_string())?;
+    let Some(mut room) =
+        active_room(data_path, now_ms).filter(|room| room.join_epoch == join_epoch)
+    else {
+        return Ok(false);
+    };
+    if rules.version <= room.version {
+        return Ok(false);
+    }
+    room.name = rules.name.trim().to_owned();
+    room.mode = rules.mode;
+    room.websites = rules.websites;
+    room.apps = expand_app_aliases(&rules.apps);
+    room.line = rules.line.trim().chars().take(120).collect();
+    room.version = rules.version;
+    if !room.is_valid_at(now_ms) {
+        return Err("room update invalid".into());
+    }
+    let bytes = serde_json::to_vec(&room).map_err(|error| error.to_string())?;
+    crate::commands::write_data_file_atomic(&room_path(data_path), &bytes)
+        .map_err(|error| error.to_string())
+        .map(|()| true)
 }
 
 pub(crate) fn leave_room_if(data_path: &Path, join_epoch: &str) -> Result<bool, String> {

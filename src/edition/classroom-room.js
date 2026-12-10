@@ -32,7 +32,9 @@ export function validatePreview(room, now = Date.now()) {
     if (!validList(room.websites) || !validList(room.apps) || (!room.websites.length && !room.apps.length)) return null;
     if (!validLeave(room.leave)) return null;
     const { roomId, mode, websites, apps, endsAt, leave } = room;
-    return { roomId, name: normaliseName(room.name), mode, websites, apps, endsAt, leave };
+    const line = typeof room.line === 'string' ? room.line.trim().slice(0, 120) : '';
+    const version = Number.isSafeInteger(room.version) && room.version > 0 ? room.version : 0;
+    return { roomId, name: normaliseName(room.name), mode, websites, apps, endsAt, leave, line, version };
 }
 
 // macOS matches bundle names, Windows matches executable names. Expand only

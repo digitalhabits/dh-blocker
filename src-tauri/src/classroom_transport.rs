@@ -145,6 +145,26 @@ pub(crate) async fn classroom_request(
     read_response(build_request(client()?, &base_url(), request)?).await
 }
 
+/// The periodic check-in. Not reachable from the frontend: only the loop in
+/// classroom_checkin.rs sends it, with the credentials of the stored room.
+pub(crate) async fn checkin(
+    room_id: &str,
+    install_id: &str,
+    token: &str,
+    state: &str,
+    version: u64,
+) -> Result<ClassroomResponse, String> {
+    if !is_room_id(room_id) {
+        return Err("invalid classroom request".to_owned());
+    }
+    read_response(
+        client()?
+            .post(format!("{}/rooms/{room_id}/checkin", base_url()))
+            .json(&json!({ "installId": install_id, "token": token, "state": state, "version": version })),
+    )
+    .await
+}
+
 fn tidy_name(raw: &str) -> String {
     let name = raw.split_whitespace().collect::<Vec<_>>().join(" ");
     name.chars().take(60).collect()

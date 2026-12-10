@@ -162,6 +162,8 @@ pub mod block_page;
 pub mod blocking_method;
 #[cfg(not(target_os = "ios"))]
 pub mod browser_policy;
+#[cfg(all(feature = "classroom", any(target_os = "macos", target_os = "windows")))]
+mod classroom_checkin;
 #[cfg(all(feature = "classroom", not(target_os = "ios")))]
 mod classroom_policy;
 #[cfg(all(feature = "classroom", any(target_os = "macos", target_os = "windows")))]
@@ -728,6 +730,8 @@ pub fn run() {
             }
             #[cfg(not(target_os = "ios"))]
             allow_indicator::register(app);
+            #[cfg(all(feature = "classroom", any(target_os = "macos", target_os = "windows")))]
+            classroom_checkin::register(app);
 
             // Windows UI Automation is opt-in (or a policy fallback). The watcher
             // sleeps while no browser uses it and checks each browser's method
