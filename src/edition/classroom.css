@@ -1,77 +1,362 @@
-.classroom-room-bar {
-    border: 1px solid var(--border-color, #d4d4d4);
-    border-radius: 0.75rem;
-    margin-block: 0.5rem;
-    padding: 0.5rem 0.75rem;
+/* Classroom drops the visual week calendar; schedules themselves still work. */
+.week-calendar-section {
+    display: none !important;
 }
 
-.classroom-room-summary {
+/* Header: pill tabs, Classroom or the normal Blocker ("For myself"), with the product name. */
+.classroom-header {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 0.5rem;
+    gap: 16px;
+    margin: 16px 0 16px;
 }
 
-.classroom-room-summary > div {
-    flex: 1 1 12rem;
-    min-width: 0;
+.classroom-tabs {
+    display: inline-flex;
+    gap: 2px;
+    padding: 4px;
+    border-radius: 999px;
+    background: var(--redd-warm-grey);
+}
+
+.classroom-tab {
+    padding: 9px 20px;
+    border: none;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--text-muted);
+    font: inherit;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease;
+}
+
+.classroom-tab:hover:not(.active) {
+    color: var(--text-primary);
+}
+
+.classroom-tab.active {
+    background: var(--card-bg, var(--surface-primary, #fff));
+    color: var(--text-primary);
+    box-shadow: 0 1px 3px rgba(var(--ink-rgb, 27, 61, 74), 0.15);
+}
+
+.main-content.classroom-tab-open > :not(.classroom-header, .classroom-panel),
+.main-content:not(.classroom-tab-open) > .classroom-panel {
+    display: none !important;
+}
+
+.classroom-panel {
+    padding-bottom: 32px;
+    color: var(--text-primary);
+    font-size: 16px;
+}
+
+/* Cards: the running lesson and the end notice. */
+.classroom-card {
+    background: var(--card-bg, var(--surface-primary, #fff));
+    border-radius: 14px;
+    padding: 24px 28px;
+    box-shadow: 0 1px 3px rgba(var(--ink-rgb, 27, 61, 74), 0.08);
+    margin-bottom: 16px;
     overflow-wrap: anywhere;
 }
 
-.classroom-room-summary > button {
+.classroom-card-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+}
+
+.classroom-leave-btn {
     flex: none;
-    white-space: nowrap;
+    padding: 10px 20px;
 }
 
-.classroom-meta {
-    font-size: 0.8rem;
-    margin-block: 0.25rem 0;
+.classroom-eyebrow {
+    margin: 0 0 4px;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--primary-btn-bg);
 }
 
+.classroom-title {
+    margin: 0;
+    font-family: var(--font-heading);
+    font-weight: 400;
+    font-size: 2rem;
+    line-height: 1.2;
+}
+
+.classroom-muted {
+    margin: 6px 0 0;
+    color: var(--text-muted);
+    font-size: 16px;
+}
+
+.classroom-line {
+    margin: 12px 0 0;
+    font-size: 17px;
+}
+
+.classroom-rules {
+    border-top: 1px solid var(--border-color, #e3ded4);
+    margin-top: 20px;
+    padding-top: 18px;
+}
+
+.classroom-rules-title {
+    margin: 0 0 10px;
+    font-weight: 600;
+    font-size: 17px;
+}
+
+.classroom-rules-cols {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+}
+
+.classroom-rules-kind {
+    margin: 0 0 4px;
+    font-size: 12px;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+}
+
+.classroom-rules ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-size: 17px;
+    line-height: 1.7;
+}
+
+.classroom-strip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 16px 22px;
+    border-radius: 12px;
+    background: var(--redd-warm-grey);
+    font-size: 16px;
+}
+
+.classroom-link {
+    border: none;
+    background: none;
+    padding: 0;
+    font: inherit;
+    font-weight: 600;
+    color: var(--text-primary);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+}
+
+/* Join: a centred heading, a big code box and a full-width button. */
+.classroom-join {
+    display: flex;
+    flex-direction: column;
+}
+
+.classroom-join:not(.classroom-preview) {
+    width: min(26rem, 100%);
+    margin-inline: auto;
+}
+
+.classroom-join-intro {
+    text-align: center;
+    margin: 40px 0 28px;
+}
+
+.classroom-join-title {
+    margin: 0;
+    font-family: var(--font-heading);
+    font-weight: 400;
+    font-size: 2.6rem;
+    line-height: 1.15;
+}
+
+.classroom-join-intro .classroom-muted {
+    margin-top: 10px;
+    font-size: 18px;
+}
+
+.classroom-label {
+    display: block;
+    margin: 18px 0 8px;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--primary-btn-bg);
+}
+
+.classroom-code-row {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.classroom-code {
+    width: 100%;
+    height: 64px;
+    padding: 0 16px;
+    border: 1px solid var(--input-border);
+    border-radius: 10px;
+    background: var(--card-bg, var(--surface-primary, #fff));
+    color: var(--text-primary);
+    font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+    font-size: 28px;
+    letter-spacing: 0.2em;
+    text-align: center;
+    text-transform: uppercase;
+}
+
+.classroom-code:focus {
+    outline: 2px solid var(--primary-btn-bg);
+    outline-offset: 1px;
+}
+
+.classroom-code::placeholder {
+    color: var(--text-muted);
+    opacity: 0.5;
+}
+
+.classroom-primary {
+    height: 48px;
+    border: none;
+    border-radius: 10px;
+    background: var(--primary-btn-bg);
+    color: var(--primary-btn-text, #fff);
+    font: inherit;
+    font-size: 16px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.classroom-primary:disabled {
+    opacity: 0.6;
+    cursor: default;
+}
+
+.classroom-join-note {
+    text-align: center;
+    margin-top: 40px;
+}
+
+/* Before joining. */
+.classroom-preview .classroom-title {
+    font-size: 2.2rem;
+}
+
+.classroom-preview .classroom-chips-card {
+    margin-top: 18px;
+    padding: 18px 22px;
+}
+
+.classroom-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.classroom-chip {
+    padding: 6px 14px;
+    border: 1px solid var(--border-color, #e3ded4);
+    border-radius: 999px;
+    font-size: 15px;
+}
+
+.classroom-notes {
+    margin: 4px 0 0;
+    padding-left: 22px;
+    font-size: 16px;
+    line-height: 1.7;
+}
+
+.classroom-preview .form-input {
+    height: 48px;
+    font-size: 17px;
+}
+
+.classroom-hint {
+    margin-top: 6px;
+    font-size: 14px;
+}
+
+.classroom-preview .modal-buttons {
+    margin-top: 28px;
+    gap: 12px;
+}
+
+.classroom-preview .modal-btn {
+    height: 48px;
+    font-size: 16px;
+    font-weight: 600;
+}
+
+.classroom-join .form-hint:not(.hidden) {
+    margin-top: 10px;
+}
+
+/* Leave: the override challenge's dialog, with room for the passage. */
 .modal-content.classroom-dialog {
-    max-width: none;
-    width: min(34rem, calc(100% - 2rem));
     max-height: calc(100% - 2rem);
     overflow: auto;
     text-align: start;
 }
 
-.classroom-dialog p {
-    margin-block: 0.6rem;
+.classroom-join[hidden] {
+    display: none;
 }
 
-.classroom-rules {
-    border: 1px solid var(--border-color, #d4d4d4);
-    border-radius: 0.5rem;
-    padding: 0.5rem 0.75rem;
+/* For myself: sit just above "My focus spaces". */
+.main-content:not(.classroom-tab-open) > .classroom-header {
+    margin-bottom: -4px;
+    position: relative;
+    z-index: 1;
 }
 
-.classroom-rules-row {
+/* The preview title takes focus for screen readers only; no visible ring. */
+.classroom-title:focus {
+    outline: none;
+}
+
+/* Settings live in the tab row instead of beside "My focus spaces". */
+#settings-toolbar-stack,
+#settings-toolbar-scheduler,
+#settings-btn-stack,
+#settings-btn {
+    display: none !important;
+}
+
+.classroom-notice {
+    position: relative;
+    padding-right: 56px;
+}
+
+.classroom-dismiss {
+    position: absolute;
+    top: 14px;
+    right: 16px;
+    width: 32px;
+    height: 32px;
     display: grid;
-    grid-template-columns: minmax(5.5rem, auto) minmax(0, 1fr);
-    gap: 0.8rem;
-    padding-block: 0.25rem;
-    overflow-wrap: anywhere;
-}
-
-.classroom-dialog label {
-    display: block;
-    font-weight: 600;
-    margin-block: 0.75rem 0.3rem;
-}
-
-.classroom-input {
-    display: block;
-    width: 100%;
-    border: 1px solid var(--border-color, #d4d4d4);
-    border-radius: 0.5rem;
-    padding: 0.55rem 0.75rem;
+    place-items: center;
+    padding: 0;
+    border: none;
+    border-radius: 8px;
     background: transparent;
-    color: inherit;
-    font: inherit;
+    color: var(--text-muted);
+    cursor: pointer;
 }
 
-.classroom-dialog .modal-buttons {
-    margin-top: 1rem;
+.classroom-dismiss:hover {
+    background: var(--redd-warm-grey);
+    color: var(--text-primary);
 }

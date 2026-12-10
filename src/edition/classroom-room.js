@@ -3,8 +3,16 @@ export const ROOM_NAME_LIMIT = 60;
 const ROOM_MAX_MS = 4 * 60 * 60_000;
 const MAX_CHALLENGE_WORDS = 150;
 
+// Same format the room service makes (classroom/rooms.mjs): three letters, three digits, shown as KLM 482.
+export const ROOM_CODE_PATTERN = /^[A-HJ-NP-Z]{3}[2-9]{3}$/;
+
 export function normaliseRoomCode(input) {
     return input.toUpperCase().replace(/[\s-]/g, '');
+}
+
+export function formatRoomCode(input) {
+    const code = normaliseRoomCode(input).replace(/[^A-Z0-9]/g, '').slice(0, ROOM_CODE_LENGTH);
+    return code.length > 3 ? `${code.slice(0, 3)} ${code.slice(3)}` : code;
 }
 
 export function normaliseName(input) {

@@ -6,6 +6,7 @@ import { validatePreview } from '../../src/edition/classroom-room.js';
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn().mockResolvedValue(null) }));
 vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn().mockResolvedValue(() => {}) }));
 vi.mock('../../src/render.js', () => ({ render: () => renderEdition() }));
+vi.mock('../../src/schedule-editor.js', () => ({ isScheduleSegmentActiveNow: () => false }));
 vi.mock('../../src/tauri-api.js', () => ({ tauriAPI: { listInstalledApps: async () => [] } }));
 
 const ROOM_ID = 'c860af9b-ddae-4023-92bb-11a167364641';
@@ -19,7 +20,7 @@ function preview(overrides = {}) {
 }
 
 const select = (query) => document.querySelector(query);
-const submit = () => select('.classroom-dialog').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+const submit = (form) => select(form).dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
 
 async function findRoom(room) {
     invoke.mockImplementation(async (command, args) => {
@@ -32,15 +33,14 @@ async function findRoom(room) {
         if (command === 'classroom_leave_room') return 'left';
         return null;
     });
-    select('[data-room-action="join"]').click();
     select('#classroom-room-code').value = 'abc 234';
-    submit();
+    submit('.classroom-join');
     await vi.waitFor(() => expect(select('#classroom-student-name')?.value).toBe('Amira "Student"'));
 }
 
 describe('Classroom student preview', () => {
     beforeAll(async () => {
-        document.body.innerHTML = '<main class="container"><div id="blocklists-container"></div></main>';
+        document.body.innerHTML = '<button id="settings-btn"></button><div id="main-content"><div class="grid-top-row"></div></div>';
         await setupEdition();
     });
 
@@ -48,46 +48,43 @@ describe('Classroom student preview', () => {
         invoke.mockClear();
     });
 
-    it('shows a sites-only policy and leaves apps to personal rules until confirmation', async () => {
+    it('shows a sites-only policy without an app warning until confirmation', async () => {
         await findRoom(preview());
-        const dialog = select('.classroom-dialog');
-        expect(dialog.textContent).toContain('Allowed sites');
-        expect(document.activeElement).toBe(dialog.querySelector('#classroom-dialog-title'));
-        expect(dialog.textContent).toContain('Your personal app rules still apply.');
-        expect(dialog.textContent).not.toContain('Allowed apps');
-        expect(dialog.textContent).not.toContain('may close');
+        const form = select('.classroom-preview');
+        expect(form.textContent).toContain('Only these will work');
+        expect(form.textContent).toContain('lesson.example');
+        expect(document.activeElement).toBe(form.querySelector('[data-room-focus]'));
+        expect(form.textContent).not.toContain('will close');
         expect(invoke).toHaveBeenCalledWith('classroom_request', {
             request: { action: 'lookup', code: 'ABC234' },
         });
         expect(invoke).not.toHaveBeenCalledWith('classroom_save_room', expect.anything());
-        dialog.querySelector('[data-room-action="close"]').click();
+        form.querySelector('[data-room-action="close"]').click();
     });
 
     it('shows an apps-only policy, including the closure warning and early leave requirement', async () => {
         await findRoom(preview({ apps: ['Microsoft Word'], websites: [] }));
-        const dialog = select('.classroom-dialog');
-        expect(dialog.textContent).toContain('Allowed apps');
-        expect(dialog.textContent).toContain('Your personal website rules still apply.');
-        expect(dialog.textContent).toContain('Open apps that the room blocks may close.');
-        expect(dialog.textContent).toContain('15-word typing challenge');
-        expect(dialog.textContent).not.toContain('Allowed sites');
-        dialog.querySelector('[data-room-action="close"]').click();
+        const form = select('.classroom-preview');
+        expect(form.textContent).toContain('Microsoft Word');
+        expect(form.textContent).toContain('Other apps you have open will close.');
+        expect(form.textContent).toContain('type 15 words');
+        form.querySelector('[data-room-action="close"]').click();
     });
 
     it('sends the confirmed name when joining and only student credentials when departing', async () => {
         await findRoom(preview({ leave: { type: 'code', salt: 'a'.repeat(16), codeHash: 'f'.repeat(64) } }));
         select('#classroom-student-name').value = 'Amira';
-        submit();
-        await vi.waitFor(() => expect(select('.classroom-room-bar').textContent).toContain('Checked in as Amira'));
+        submit('.classroom-join');
+        await vi.waitFor(() => expect(select('.classroom-panel').textContent).toContain('Checked in as Amira'));
         const { room } = invoke.mock.calls.find(([command]) => command === 'classroom_save_room')[1];
         expect(invoke).toHaveBeenCalledWith('classroom_request', {
             request: { action: 'join', roomId: ROOM_ID, installId: room.installId, name: 'Amira', nameEdited: true },
         });
 
-        select('.classroom-room-bar [data-room-action="leave"]').click();
+        select('.classroom-panel [data-room-action="leave"]').click();
         select('#classroom-leave-code').value = '1234';
-        submit();
-        await vi.waitFor(() => expect(select('.classroom-room-bar').textContent).toContain('You left Lesson.'));
+        submit('.classroom-dialog');
+        await vi.waitFor(() => expect(select('.classroom-panel').textContent).toContain('You left Lesson'));
         expect(invoke).toHaveBeenCalledWith('classroom_request', {
             request: { action: 'depart', roomId: ROOM_ID, installId: room.installId, token: 'student-token' },
         });

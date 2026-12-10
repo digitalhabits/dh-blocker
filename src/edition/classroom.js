@@ -1,30 +1,116 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { createChallengeController } from '../challenge-controller.js';
+import { getSettingsLanguage } from '../i18n.js';
 import { render } from '../render.js';
+import { isScheduleSegmentActiveNow } from '../schedule-editor.js';
 import { state } from '../state.js';
 import { tauriAPI } from '../tauri-api.js';
 import { escapeHtml } from '../utils.js';
 import {
     expandAppAliases, getInstallId, missingAllowedApps, newJoinEpoch, normaliseName,
-    normaliseRoomCode, ROOM_CODE_LENGTH, ROOM_NAME_LIMIT, validatePreview,
+    formatRoomCode, normaliseRoomCode, ROOM_CODE_PATTERN, ROOM_NAME_LIMIT, validatePreview,
 } from './classroom-room.js';
 import './classroom.css';
 
-let bar;
+// The Classroom tab: join with a code, check the rules, see the running lesson, leave early.
+// "For myself" is the normal Blocker, shown by hiding this panel.
+let tabs;
+let panel;
+let status;
+let joinForm;
 let modal;
 let joined;
 let session;
+let leaveSession = null;
 let expiryTimer;
-let notice = '';
-let lastBarHtml;
-let returnFocus;
+let notice = null;
+let lastStatusHtml;
+let tab = 'classroom';
+
+const COPY = {
+    en: {
+        tabClassroom: 'Classroom', tabSelf: 'For myself',
+        joinTitle: 'Join your class', joinLead: 'Type the code your teacher shows you.',
+        codeLabel: 'Classroom code', find: 'Find classroom', joinNote: 'You’ll see the classroom’s rules before anything changes.',
+        nextCode: 'Next lesson? Enter a classroom code', join: 'Join',
+        previewCode: (code) => `Classroom ${code}`, until: (time) => `Until ${time}`,
+        onlyThese: 'Only these will work', theseBlocked: 'These will be blocked', none: 'None',
+        appsClose: (allow) => allow ? 'Other apps you have open will close. Save your work first.' : 'Blocked apps you have open will close. Save your work first.',
+        browserTip: 'To visit an allowed website, use a browser the classroom also allows.',
+        missing: (apps) => `Not found on this computer: ${apps}.`,
+        leaveRule: (code, words) => code ? 'To leave early, you’ll need a code from your teacher.' : `To leave early, you’ll type ${words} words.`,
+        privacy: 'Your teacher sees whether blocking is on. Nothing else.',
+        nameLabel: 'Your name', nameHint: 'Your teacher sees this name.',
+        cancel: 'Cancel', joinClassroom: 'Join classroom',
+        inClassroom: (time) => `In a classroom until ${time}`,
+        checkedIn: (name, left) => `Checked in as ${name} · ${left}`,
+        minutesLeft: (n) => n === 1 ? '1 minute left' : `${n} minutes left`,
+        leave: 'Leave', worksNow: 'What works right now', blockedNow: 'What’s blocked right now',
+        websites: 'Websites', apps: 'Apps', allWebsites: 'All websites', allApps: 'All apps',
+        restOff: 'Everything else is off until the classroom ends.',
+        ownKeepRunning: 'Your own focus spaces keep running during the lesson.', seeThem: 'See them',
+        ended: (name) => `${name} has ended`, excused: (name) => `Your teacher excused you from ${name}`,
+        left: (name) => `You left ${name}`, afterNote: 'Your own focus spaces still work as normal.', dismiss: 'Close',
+        leaveTitle: (name) => `Leave ${name}?`, leaveLead: 'Your teacher will see that you left. If you need something that’s off, you could ask them instead.',
+        typeThis: 'To leave, type the following:', typeHere: 'Type it here',
+        enterCode: 'Enter the leave code from your teacher.', codeFromTeacher: 'Teacher’s code',
+        stay: 'Stay in the classroom', leaveClassroom: 'Leave classroom',
+        errCode: 'Enter a code like KLM 482.', errNotFound: 'No classroom found. Check the code with your teacher.',
+        errEnded: 'This classroom has ended.', errFull: 'This classroom can’t take more students.',
+        errOffline: 'Couldn’t reach the classroom service. Check your connection and try again.',
+        errService: 'The classroom service couldn’t finish that. Try again.',
+        errRules: 'This classroom’s rules couldn’t be checked. Ask your teacher for a new code.',
+        errName: 'Enter the name your teacher should see.', errSave: 'The classroom couldn’t be saved on this computer. Try joining again.',
+        errWrongCode: 'That code didn’t match.', errDevice: 'This computer couldn’t finish that. Try again.',
+    },
+    da: {
+        tabClassroom: 'Klasserum', tabSelf: 'For mig selv',
+        joinTitle: 'Deltag i din klasse', joinLead: 'Skriv den kode, din lærer viser dig.',
+        codeLabel: 'Klasserummets kode', find: 'Find klasserum', joinNote: 'Du ser klasserummets regler, før noget ændres.',
+        nextCode: 'Næste lektion? Skriv en kode', join: 'Deltag',
+        previewCode: (code) => `Klasserum ${code}`, until: (time) => `Indtil ${time}`,
+        onlyThese: 'Kun disse virker', theseBlocked: 'Disse blokeres', none: 'Ingen',
+        appsClose: (allow) => allow ? 'Andre åbne apps bliver lukket. Gem dit arbejde først.' : 'Åbne blokerede apps bliver lukket. Gem dit arbejde først.',
+        browserTip: 'Brug en browser, som klasserummet også tillader, for at besøge en tilladt hjemmeside.',
+        missing: (apps) => `Findes ikke på denne computer: ${apps}.`,
+        leaveRule: (code, words) => code ? 'For at gå før tid skal du have en kode fra din lærer.' : `For at gå før tid skal du skrive ${words} ord.`,
+        privacy: 'Din lærer kan se, om blokeringen er slået til. Intet andet.',
+        nameLabel: 'Dit navn', nameHint: 'Din lærer ser dette navn.',
+        cancel: 'Annullér', joinClassroom: 'Deltag i klasserummet',
+        inClassroom: (time) => `I et klasserum til ${time}`,
+        checkedIn: (name, left) => `Deltager som ${name} · ${left}`,
+        minutesLeft: (n) => n === 1 ? '1 minut tilbage' : `${n} minutter tilbage`,
+        leave: 'Forlad', worksNow: 'Det virker lige nu', blockedNow: 'Det er blokeret lige nu',
+        websites: 'Hjemmesider', apps: 'Apps', allWebsites: 'Alle hjemmesider', allApps: 'Alle apps',
+        restOff: 'Alt andet er slået fra, til klasserummet slutter.',
+        ownKeepRunning: 'Dine egne fokusrum kører videre under lektionen.', seeThem: 'Se dem',
+        ended: (name) => `${name} er slut`, excused: (name) => `Din lærer har fritaget dig fra ${name}`,
+        left: (name) => `Du forlod ${name}`, afterNote: 'Dine egne fokusrum virker som normalt.', dismiss: 'Luk',
+        leaveTitle: (name) => `Forlad ${name}?`, leaveLead: 'Din lærer kan se, at du er gået. Hvis du har brug for noget, der er slået fra, kan du spørge din lærer i stedet.',
+        typeThis: 'Skriv følgende for at gå:', typeHere: 'Skriv det her',
+        enterCode: 'Skriv koden fra din lærer.', codeFromTeacher: 'Lærerens kode',
+        stay: 'Bliv i klasserummet', leaveClassroom: 'Forlad klasserummet',
+        errCode: 'Skriv en kode som KLM 482.', errNotFound: 'Intet klasserum fundet. Tjek koden med din lærer.',
+        errEnded: 'Dette klasserum er slut.', errFull: 'Dette klasserum kan ikke tage flere elever.',
+        errOffline: 'Kunne ikke nå klasserumstjenesten. Tjek din forbindelse, og prøv igen.',
+        errService: 'Klasserumstjenesten kunne ikke gøre det færdigt. Prøv igen.',
+        errRules: 'Klasserummets regler kunne ikke tjekkes. Bed din lærer om en ny kode.',
+        errName: 'Skriv det navn, din lærer skal se.', errSave: 'Klasserummet kunne ikke gemmes på denne computer. Prøv at deltage igen.',
+        errWrongCode: 'Koden passede ikke.', errDevice: 'Denne computer kunne ikke gøre det færdigt. Prøv igen.',
+    },
+};
 
 const PRIVACY_LEAD = {
-    en: 'When you join a classroom room, the service shares the name you confirm and your check-in status with your teacher. Your teacher cannot see which websites or apps you use.',
-    da: 'Når du deltager i et klasserum, deler tjenesten det navn, du bekræfter, og din status i rummet med din lærer. Din lærer kan ikke se, hvilke hjemmesider eller apps du bruger.',
-    'zh-CN': '加入课堂房间时，服务会向老师提供你确认的姓名和签到状态。老师无法看到你使用了哪些网站或应用。',
+    en: 'When you join a classroom, your teacher sees the name you confirm and whether blocking is on. Your teacher never sees which websites or apps you use.',
+    da: 'Når du deltager i et klasserum, ser din lærer det navn, du bekræfter, og om blokeringen er slået til. Din lærer ser aldrig, hvilke hjemmesider eller apps du bruger.',
+    'zh-CN': '加入课堂时，老师会看到你确认的姓名以及拦截是否开启。老师永远看不到你使用了哪些网站或应用。',
 };
+
+function t(key, ...args) {
+    const value = (COPY[getSettingsLanguage()] ?? COPY.en)[key] ?? COPY.en[key];
+    return typeof value === 'function' ? value(...args) : value;
+}
 
 export function editionPrivacyLead(language) {
     return PRIVACY_LEAD[language] ?? PRIVACY_LEAD.en;
@@ -45,71 +131,157 @@ export function editionWarningSpace(now) {
     return { blocklist: { id: `classroom:${roomId}`, name, mode, apps }, source: 'classroom' };
 }
 
-export function renderEdition() {
-    if (!bar) return;
-    const room = activeRoom();
-    const controls = room
-        ? `<div><strong>${escapeHtml(room.name)}</strong><div class="classroom-meta">Checked in as ${escapeHtml(room.studentName)} · Ends at ${escapeHtml(endTime(room.endsAt))}</div></div>
-           <button type="button" class="modal-btn cancel-btn" data-room-action="leave">Leave room</button>`
-        : '<button type="button" class="modal-btn cancel-btn" data-room-action="join">Join classroom room</button>';
-    const html = `<div class="classroom-room-summary">${controls}</div>${notice ? `<p role="status" class="classroom-meta">${escapeHtml(notice)}</p>` : ''}`;
-    if (html === lastBarHtml) return;
-    bar.innerHTML = html;
-    lastBarHtml = html;
+// --- Tabs and the status card ---------------------------------------------
+
+function showTab(next) {
+    tab = next;
+    renderEdition();
+    // The normal layout measures itself while visible, so redraw it on return.
+    if (tab === 'self') render();
 }
 
-function ruleRows(label, items) {
-    return `<div class="classroom-rules-row"><strong>${label}</strong><span>${items.length ? items.map(escapeHtml).join(', ') : 'None'}</span></div>`;
+function list(items, empty) {
+    return items.length ? items.map((item) => `<li>${escapeHtml(item)}</li>`).join('') : `<li class="classroom-muted">${empty}</li>`;
 }
 
-function previewHtml({ room, missingApps }) {
+// The student's own spaces that are on now, or whose schedule starts before the lesson ends.
+function ownSpacesDuring(room) {
+    const now = Date.now();
+    const { activeBlocks = [], schedules = [] } = state.appData ?? {};
+    if (activeBlocks.some((block) => !block.endTime || block.endTime > now)) return true;
+    for (let at = now; at < room.endsAt; at += 5 * 60_000) {
+        if (schedules.some((schedule) => isScheduleSegmentActiveNow(schedule, new Date(at)))) return true;
+    }
+    return false;
+}
+
+function roomCard(room) {
     const allow = room.mode === 'allowlist';
-    const leave = room.leave.type === 'code'
-        ? 'To leave early, enter the code from your teacher.'
-        : `To leave early, complete a ${room.leave.words}-word typing challenge.`;
-    const closing = room.apps.length ? '<p>Open apps that the room blocks may close. Save your work before joining.</p>' : '';
-    const dim = [room.websites.length ? 'sites' : '', room.apps.length ? 'apps' : ''].filter(Boolean).join(' and ');
-    const unchanged = room.websites.length && room.apps.length ? '' : room.websites.length ? ' Your personal app rules still apply.' : ' Your personal website rules still apply.';
-    const browser = allow && room.apps.length && room.websites.length ? '<p>To visit an allowed site, use a browser that the room also allows.</p>' : '';
-    const matching = room.apps.length ? '<p>Common apps are matched by name on macOS and Windows. Other apps may use a different name on this device.</p>' : '';
-    return `<h3 id="classroom-dialog-title" tabindex="-1" data-room-focus>${escapeHtml(room.name)}</h3>
-        <p><strong>Ends at ${escapeHtml(endTime(room.endsAt))}</strong></p>
-        <p>${allow ? `Only the listed ${dim} will be allowed while the room is active.${unchanged}` : `The room adds the listed ${dim} to your personal blocks.`}</p>
-        <div class="classroom-rules">${room.websites.length ? ruleRows(allow ? 'Allowed sites' : 'Blocked sites', room.websites) : ''}${room.apps.length ? ruleRows(allow ? 'Allowed apps' : 'Blocked apps', room.apps) : ''}</div>${browser}${matching}
-        ${missingApps.length ? `<p class="form-hint warning">Some allowed apps could not be found on this device: ${escapeHtml(missingApps.join(', '))}.</p>` : ''}
-        ${closing}<p>${leave}</p>
-        <p>Your teacher sees the name you confirm, whether you edited it and whether your blocking is on. They never see which websites or apps you use.</p>
-        <label for="classroom-student-name">Your name</label>
-        <input id="classroom-student-name" class="classroom-input" name="name" maxlength="${ROOM_NAME_LIMIT}" autocomplete="off">`;
+    const left = Math.max(1, Math.ceil((room.endsAt - Date.now()) / 60_000));
+    return `<div class="classroom-card">
+        <div class="classroom-card-head">
+            <div>
+                <p class="classroom-eyebrow">${escapeHtml(t('inClassroom', endTime(room.endsAt)))}</p>
+                <h2 class="classroom-title">${escapeHtml(room.name)}</h2>
+                <p class="classroom-muted">${escapeHtml(t('checkedIn', room.studentName, t('minutesLeft', left)))}</p>
+                ${room.line ? `<p class="classroom-line">${escapeHtml(room.line)}</p>` : ''}
+            </div>
+            <button type="button" class="modal-btn cancel-btn classroom-leave-btn" data-room-action="leave">${t('leave')}</button>
+        </div>
+        <div class="classroom-rules">
+            <p class="classroom-rules-title">${t(allow ? 'worksNow' : 'blockedNow')}</p>
+            <div class="classroom-rules-cols">
+                <div><p class="classroom-rules-kind">${t('websites')}</p><ul>${list(room.websites, allow ? t('allWebsites') : t('none'))}</ul></div>
+                <div><p class="classroom-rules-kind">${t('apps')}</p><ul>${list(room.apps, allow ? t('allApps') : t('none'))}</ul></div>
+            </div>
+            ${allow ? `<p class="classroom-muted">${t('restOff')}</p>` : ''}
+        </div>
+    </div>
+    ${ownSpacesDuring(room) ? `<div class="classroom-strip"><span>${t('ownKeepRunning')}</span><button type="button" class="classroom-link" data-room-action="self">${t('seeThem')}</button></div>` : ''}`;
 }
+
+export function renderEdition() {
+    if (!panel) return;
+    tabs.querySelectorAll('[data-tab]').forEach((button) => {
+        const active = button.dataset.tab === tab;
+        button.classList.toggle('active', active);
+        button.setAttribute('aria-selected', String(active));
+        button.textContent = t(button.dataset.tab === 'classroom' ? 'tabClassroom' : 'tabSelf');
+    });
+    document.getElementById('main-content')?.classList.toggle('classroom-tab-open', tab === 'classroom');
+    const room = activeRoom();
+    const html = room ? roomCard(room) : notice
+        ? `<div class="classroom-card classroom-notice"><button type="button" class="classroom-dismiss" data-room-action="dismiss" aria-label="${t('dismiss')}"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/></svg></button><h2 class="classroom-title">${escapeHtml(t(notice.kind, notice.name))}</h2><p class="classroom-muted">${t('afterNote')}</p></div>`
+        : '';
+    if (html !== lastStatusHtml) {
+        status.innerHTML = html;
+        lastStatusHtml = html;
+    }
+    joinForm.hidden = Boolean(room);
+    if (!room && !session) showJoin();
+}
+
+// --- Join: find, then preview ------------------------------------------------
+
+function showJoin() {
+    session = { view: 'find' };
+    joinForm.className = 'classroom-join';
+    joinForm.innerHTML = `${notice ? '' : `<div class="classroom-join-intro">
+            <h2 class="classroom-join-title">${t('joinTitle')}</h2>
+            <p class="classroom-muted">${t('joinLead')}</p>
+        </div>`}
+        <label for="classroom-room-code" class="classroom-label">${t(notice ? 'nextCode' : 'codeLabel')}</label>
+        <div class="classroom-code-row">
+            <input id="classroom-room-code" class="classroom-code" name="code" placeholder="KLM 482" maxlength="7" autocomplete="off" autocapitalize="characters" spellcheck="false">
+            <button type="submit" class="classroom-primary">${t(notice ? 'join' : 'find')}</button>
+        </div>
+        <p class="form-hint warning hidden" data-room-error role="alert"></p>
+        ${notice ? '' : `<p class="classroom-muted classroom-join-note">${t('joinNote')}</p>`}`;
+}
+
+function previewHtml({ room, code, missingApps }) {
+    const allow = room.mode === 'allowlist';
+    const items = [...room.websites, ...room.apps];
+    const notes = [
+        room.apps.length && t('appsClose', allow),
+        allow && room.apps.length && room.websites.length && t('browserTip'),
+        t('leaveRule', room.leave.type === 'code', room.leave.words),
+        t('privacy'),
+    ].filter(Boolean);
+    return `<p class="classroom-eyebrow">${escapeHtml(t('previewCode', formatRoomCode(code)))}</p>
+        <h2 class="classroom-title" tabindex="-1" data-room-focus>${escapeHtml(room.name)}</h2>
+        <p class="classroom-muted">${escapeHtml(t('until', endTime(room.endsAt)))}</p>
+        ${room.line ? `<p class="classroom-line">${escapeHtml(room.line)}</p>` : ''}
+        <div class="classroom-card classroom-chips-card">
+            <p class="classroom-rules-title">${t(allow ? 'onlyThese' : 'theseBlocked')}</p>
+            <div class="classroom-chips">${items.map((item) => `<span class="classroom-chip">${escapeHtml(item)}</span>`).join('')}</div>
+        </div>
+        <ul class="classroom-notes">${notes.map((note) => `<li>${note}</li>`).join('')}</ul>
+        ${missingApps.length ? `<p class="form-hint warning">${escapeHtml(t('missing', missingApps.join(', ')))}</p>` : ''}
+        <label for="classroom-student-name" class="classroom-label">${t('nameLabel')}</label>
+        <input id="classroom-student-name" class="form-input" name="name" maxlength="${ROOM_NAME_LIMIT}" autocomplete="off">
+        <p class="classroom-muted classroom-hint">${t('nameHint')}</p>
+        <p class="form-hint warning hidden" data-room-error role="alert"></p>
+        <div class="modal-buttons start-confirm-actions">
+            <button type="button" class="modal-btn cancel-btn" data-room-action="close">${t('cancel')}</button>
+            <button type="submit" class="modal-btn black-btn start-confirm-primary-btn">${t('joinClassroom')}</button>
+        </div>`;
+}
+
+function showPreview(current) {
+    session = current;
+    joinForm.className = 'classroom-join classroom-preview';
+    joinForm.innerHTML = previewHtml(current);
+    joinForm.querySelector('#classroom-student-name').value = current.suggestedName;
+    joinForm.querySelector('[data-room-focus]')?.focus({ preventScroll: true });
+}
+
+// --- Leave: a dialog styled like the normal override challenge --------------
 
 function leaveHtml(room) {
     const code = room.leave.type === 'code';
-    return `<h3 id="classroom-dialog-title">Leave ${escapeHtml(room.name)}?</h3>
-        <p>${code ? 'Enter the leave code from your teacher.' : 'Type the passage below to leave early.'}</p>
-        ${code ? `<label for="classroom-leave-code">Teacher’s code</label>
-            <input id="classroom-leave-code" class="classroom-input" name="code" inputmode="numeric" maxlength="4" autocomplete="off" data-room-focus>` : `
+    return `<div class="start-confirm-header-room"><h3 id="classroom-dialog-title">${escapeHtml(t('leaveTitle', room.name))}</h3></div>
+        <p class="classroom-muted">${t('leaveLead')}</p>
+        ${code ? `<p class="override-challenge-instruction challenge-char-instruction">${t('enterCode')}</p>
+            <label for="classroom-leave-code" class="classroom-label">${t('codeFromTeacher')}</label>
+            <input id="classroom-leave-code" class="form-input" name="code" inputmode="numeric" maxlength="4" autocomplete="off" data-room-focus>` : `
+            <p class="override-challenge-instruction challenge-char-instruction">${t('typeThis')}</p>
             <div id="classroom-challenge-text" class="challenge-text"></div>
-            <textarea id="classroom-challenge-input" class="challenge-input" aria-label="Type the passage" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-room-focus></textarea>
-            <div class="challenge-progress"><div id="classroom-progress-bar" class="challenge-progress-bar"></div></div>`}`;
+            <textarea id="classroom-challenge-input" class="challenge-input" aria-label="${t('typeHere')}" placeholder="${t('typeHere')}" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-room-focus></textarea>
+            <div class="challenge-progress"><div id="classroom-progress-bar" class="challenge-progress-bar"></div></div>`}
+        <p class="form-hint warning hidden" data-room-error role="alert"></p>
+        <div class="modal-buttons start-confirm-actions">
+            <button type="button" class="modal-btn black-btn start-confirm-primary-btn" data-room-action="close">${t('stay')}</button>
+            <button type="submit" class="modal-btn cancel-btn">${t('leaveClassroom')}</button>
+        </div>`;
 }
 
-function showSession(current) {
-    session = current;
+function showLeave(room) {
+    const current = { view: 'leave', room };
+    leaveSession = current;
     modal.classList.remove('hidden');
-    const content = current.view === 'find'
-        ? `<h3 id="classroom-dialog-title">Join a classroom room</h3>
-           <label for="classroom-room-code">Room code</label>
-           <input id="classroom-room-code" class="classroom-input" name="code" placeholder="ABC 234" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false" data-room-focus>`
-        : current.view === 'preview' ? previewHtml(current) : leaveHtml(current.room);
-    const submit = current.view === 'find' ? 'Find room' : current.view === 'preview' ? 'Join room' : 'Leave room';
-    modal.firstElementChild.innerHTML = `${content}
-        <p class="form-hint warning hidden" data-room-error role="alert"></p>
-        <div class="modal-buttons">
-            <button type="button" class="modal-btn cancel-btn" data-room-action="close">${current.view === 'leave' ? 'Stay in room' : 'Cancel'}</button>
-            <button type="submit" class="modal-btn black-btn">${submit}</button>
-        </div>`;
-    if (current.view === 'leave' && current.room.leave.type === 'challenge') {
+    modal.firstElementChild.innerHTML = leaveHtml(room);
+    if (room.leave.type === 'challenge') {
         current.challenge = createChallengeController({
             textEl: document.getElementById('classroom-challenge-text'),
             inputEl: document.getElementById('classroom-challenge-input'),
@@ -117,26 +289,27 @@ function showSession(current) {
             confirmBtnEl: modal.querySelector('[type="submit"]'),
             modalContentEl: modal.firstElementChild,
         });
-        current.challenge.open({ difficulty: { type: 'random-words', count: current.room.leave.words } });
+        current.challenge.open({ difficulty: { type: 'random-words', count: room.leave.words } });
     }
-    if (current.view === 'preview') modal.querySelector('#classroom-student-name').value = current.suggestedName;
     modal.firstElementChild.scrollTop = 0;
     modal.querySelector('[data-room-focus]')?.focus({ preventScroll: true });
 }
 
-function closeSession() {
-    if (!session) return;
-    session.challenge?.reset();
-    session = null;
+function closeLeave() {
+    if (!leaveSession) return;
+    leaveSession.challenge?.reset();
+    leaveSession = null;
     modal.classList.add('hidden');
     modal.firstElementChild.replaceChildren();
-    if (returnFocus?.isConnected) returnFocus.focus();
-    else bar.querySelector('button')?.focus();
-    returnFocus = null;
+    status.querySelector('[data-room-action="leave"]')?.focus();
 }
 
-function showError(message) {
-    const error = modal.querySelector('[data-room-error]');
+// --- Shared --------------------------------------------------------------------
+
+function showError(current, message) {
+    const form = current?.view === 'leave' ? modal.firstElementChild : joinForm;
+    const error = form.querySelector('[data-room-error]');
+    if (!error) return;
     error.textContent = message;
     error.classList.toggle('hidden', !message);
 }
@@ -149,40 +322,33 @@ async function requestRoom(request) {
     }
 }
 
-function requestError(status) {
-    if (status === 404) return 'No room found. Check the code with your teacher.';
-    if (status === 410) return 'This room has ended.';
-    if (status === 409) return 'This room cannot accept more students.';
-    if (!status) return 'Could not reach the classroom service. Check your connection and try again.';
-    return 'The classroom service could not complete the request. Try again.';
+function requestError(code) {
+    if (code === 404) return t('errNotFound');
+    if (code === 410) return t('errEnded');
+    if (code === 409) return t('errFull');
+    if (!code) return t('errOffline');
+    return t('errService');
 }
 
 async function inspectRoom(current, codeInput) {
     const code = normaliseRoomCode(codeInput);
-    if (code.length !== ROOM_CODE_LENGTH || !/^[A-Z0-9]+$/.test(code)) {
-        showError('Enter the six-character room code.');
-        return;
-    }
+    if (!ROOM_CODE_PATTERN.test(code)) return showError(current, t('errCode'));
     const result = await requestRoom({ action: 'lookup', code });
     if (session !== current) return;
-    if (result?.status !== 200) {
-        showError(requestError(result?.status));
-        return;
-    }
+    if (result?.status !== 200) return showError(current, requestError(result?.status));
     const room = validatePreview(result.body);
-    if (!room) {
-        showError('This room’s rules or end time could not be verified. Ask your teacher for a new room code.');
-        return;
-    }
+    if (!room) return showError(current, t('errRules'));
     const allowed = room.mode === 'allowlist' && room.apps.length > 0;
     const [suggestion, apps] = await Promise.all([
         invoke('classroom_suggested_name').catch(() => ''),
         allowed ? tauriAPI.listInstalledApps().catch(() => []) : [],
     ]);
     if (session !== current) return;
-    const suggestedName = normaliseName(suggestion || '');
     const installed = (apps || []).flatMap((app) => [app.display_name, app.process_name]).filter(Boolean);
-    showSession({ view: 'preview', room, suggestedName, missingApps: missingAllowedApps(room.apps, installed) });
+    showPreview({
+        view: 'preview', room, code, suggestedName: normaliseName(suggestion || ''),
+        missingApps: missingAllowedApps(room.apps, installed),
+    });
 }
 
 function reportLeft({ roomId, installId, token }) {
@@ -191,22 +357,15 @@ function reportLeft({ roomId, installId, token }) {
 
 async function joinRoom(current, nameInput) {
     const name = normaliseName(nameInput);
-    if (!name) {
-        showError('Enter the name your teacher should see.');
-        return;
-    }
-    if (!validatePreview(current.room)) {
-        showError('This room has ended.');
-        return;
-    }
+    if (!name) return showError(current, t('errName'));
+    if (!validatePreview(current.room)) return showError(current, t('errEnded'));
     const installId = getInstallId();
     const result = await requestRoom({
         action: 'join', roomId: current.room.roomId,
         installId, name, nameEdited: name !== current.suggestedName,
     });
     if (result?.status !== 200 || typeof result.body?.token !== 'string' || !result.body.token) {
-        showError(requestError(result?.status));
-        return;
+        return showError(current, requestError(result?.status));
     }
     const room = {
         ...current.room, apps: expandAppAliases(current.room.apps), installId, token: result.body.token,
@@ -220,22 +379,22 @@ async function joinRoom(current, nameInput) {
     } catch {
         joined = null;
         reportLeft(room);
-        showError('The room could not be saved on this device. Try joining again.');
-        return;
+        return showError(current, t('errSave'));
     }
-    notice = '';
+    notice = null;
+    session = null;
     scheduleExpiry();
     render();
-    closeSession();
 }
 
-function finishRoom(room, message) {
+function finishRoom(room, kind) {
     if (joined?.joinEpoch !== room.joinEpoch) return;
     joined = null;
-    notice = message;
+    notice = { kind, name: room.name };
+    session = null;
     clearTimeout(expiryTimer);
+    closeLeave();
     render();
-    if (session?.view === 'leave') closeSession();
 }
 
 // The teacher changed the rules; the stored room is already rewritten.
@@ -252,11 +411,8 @@ function scheduleExpiry() {
     if (!room) return;
     expiryTimer = setTimeout(() => {
         if (joined?.joinEpoch !== room.joinEpoch) return;
-        if (Date.now() < room.endsAt) {
-            scheduleExpiry();
-            return;
-        }
-        finishRoom(room, `${room.name} has ended.`);
+        if (Date.now() < room.endsAt) return scheduleExpiry();
+        finishRoom(room, 'ended');
         void invoke('classroom_leave_room', { joinEpoch: room.joinEpoch }).catch(() => {});
     }, Math.max(0, room.endsAt - Date.now()));
 }
@@ -264,53 +420,50 @@ function scheduleExpiry() {
 async function leaveRoom(current, codeInput) {
     const room = current.room;
     if (room.joinEpoch !== activeRoom()?.joinEpoch) return;
-    if (current.challenge) {
-        if (current.challenge.handleConfirm().status !== 'ok') return;
-    }
+    if (current.challenge && current.challenge.handleConfirm().status !== 'ok') return;
     const result = await invoke('classroom_leave_room', { joinEpoch: room.joinEpoch, code: codeInput });
-    if (session !== current) return;
+    if (leaveSession !== current) return;
     if (result === 'wrongCode') {
-        showError('That code did not match.');
+        showError(current, t('errWrongCode'));
         modal.querySelector('[name="code"]').select();
         return;
     }
     if (result === 'left') reportLeft(room);
-    finishRoom(room, result === 'left' ? `You left ${room.name}.` : `${room.name} has ended.`);
+    finishRoom(room, result === 'left' ? 'left' : 'ended');
 }
 
-async function submit(event) {
+async function submit(event, current) {
     event.preventDefault();
-    const current = session;
     if (!current || current.busy) return;
-    const fields = new FormData(event.currentTarget);
+    const form = event.currentTarget;
+    const fields = new FormData(form);
+    const button = form.querySelector('[type="submit"]');
     current.busy = true;
-    modal.querySelector('[type="submit"]').disabled = true;
-    showError('');
+    button.disabled = true;
+    showError(current, '');
     try {
         if (current.view === 'find') await inspectRoom(current, String(fields.get('code') || ''));
         else if (current.view === 'preview') await joinRoom(current, String(fields.get('name') || ''));
         else await leaveRoom(current, String(fields.get('code') || ''));
     } catch {
-        if (session === current) showError('This device could not complete the room change. Try again.');
+        showError(current, t('errDevice'));
     } finally {
-        if (session === current) {
-            current.busy = false;
-            modal.querySelector('[type="submit"]').disabled = false;
-        }
+        current.busy = false;
+        if (button.isConnected) button.disabled = false;
     }
 }
 
 function handleModalKey(event) {
-    if (event.key === 'Escape' && !session?.busy) {
+    if (event.key === 'Escape' && !leaveSession?.busy) {
         event.preventDefault();
         event.stopPropagation();
-        closeSession();
+        closeLeave();
     }
     if (event.key !== 'Tab') return;
     const targets = [...modal.querySelectorAll('button:not([disabled]), input, textarea')];
     const first = targets[0];
     const last = targets[targets.length - 1];
-    if (event.shiftKey && (document.activeElement === first || document.activeElement?.id === 'classroom-dialog-title')) {
+    if (event.shiftKey && document.activeElement === first) {
         event.preventDefault();
         last?.focus();
     } else if (!event.shiftKey && document.activeElement === last) {
@@ -320,37 +473,67 @@ function handleModalKey(event) {
 }
 
 export async function setupEdition() {
-    if (state.isIOS || bar) return;
-    const list = document.getElementById('blocklists-container');
-    bar = document.createElement('section');
-    bar.className = 'classroom-room-bar';
-    list.before(bar);
+    if (state.isIOS || panel) return;
+    const main = document.getElementById('main-content');
+    const header = document.createElement('div');
+    header.className = 'classroom-header';
+    tabs = document.createElement('div');
+    tabs.className = 'classroom-tabs';
+    tabs.setAttribute('role', 'tablist');
+    tabs.innerHTML = ['classroom', 'self'].map((key) => `<button type="button" role="tab" class="classroom-tab" data-tab="${key}"></button>`).join('');
+    panel = document.createElement('section');
+    panel.className = 'classroom-panel';
+    status = document.createElement('div');
+    joinForm = document.createElement('form');
+    joinForm.className = 'classroom-join';
+    panel.append(status, joinForm);
+    // The normal Settings, reachable from both tabs.
+    const settings = document.getElementById('settings-btn').cloneNode(true);
+    settings.id = 'classroom-settings-btn';
+    settings.addEventListener('click', () => document.getElementById('settings-btn').click());
+    header.append(tabs, settings);
+    main.prepend(header, panel);
 
     modal = document.createElement('div');
     modal.className = 'modal-overlay classroom-room-modal hidden';
     modal.setAttribute('role', 'dialog');
     modal.setAttribute('aria-modal', 'true');
     modal.setAttribute('aria-labelledby', 'classroom-dialog-title');
-    modal.innerHTML = '<form class="modal-content classroom-dialog"></form>';
-    list.closest('.container')?.append(modal);
-    if (!modal.isConnected) document.body.append(modal);
-    bar.addEventListener('click', (event) => {
-        const button = event.target.closest('[data-room-action]');
-        if (!button) return;
-        returnFocus = button;
-        if (button.dataset.roomAction === 'join') showSession({ view: 'find' });
-        else if (activeRoom()) showSession({ view: 'leave', room: activeRoom() });
+    modal.innerHTML = '<form class="modal-content start-confirm-modal override-challenge classroom-dialog"></form>';
+    document.body.append(modal);
+
+    tabs.addEventListener('click', (event) => {
+        const button = event.target.closest('[data-tab]');
+        if (button) showTab(button.dataset.tab);
     });
+    panel.addEventListener('click', (event) => {
+        const action = event.target.closest('[data-room-action]')?.dataset.roomAction;
+        if (action === 'self') showTab('self');
+        else if (action === 'dismiss') {
+            notice = null;
+            session = null;
+            renderEdition();
+        }
+        else if (action === 'leave' && activeRoom()) showLeave(activeRoom());
+        else if (action === 'close' && !session?.busy) {
+            session = null;
+            renderEdition();
+        }
+    });
+    panel.addEventListener('input', ({ target }) => {
+        if (target.id === 'classroom-room-code') target.value = formatRoomCode(target.value);
+    });
+    joinForm.addEventListener('submit', (event) => void submit(event, session));
     modal.addEventListener('click', (event) => {
-        if (!session?.busy && (event.target === modal || event.target.closest('[data-room-action="close"]'))) closeSession();
+        if (!leaveSession?.busy && (event.target === modal || event.target.closest('[data-room-action="close"]'))) closeLeave();
     });
     modal.addEventListener('keydown', handleModalKey);
-    modal.firstElementChild.addEventListener('submit', (event) => void submit(event));
+    modal.firstElementChild.addEventListener('submit', (event) => void submit(event, leaveSession));
     await listen('classroom://room-status', ({ payload }) => {
         const room = joined;
         if (!room || payload?.roomId !== room.roomId || payload.joinEpoch !== room.joinEpoch) return;
-        if (payload.status === 'released') finishRoom(room, `Your teacher released you from ${room.name}.`);
-        else if (payload.status === 'ended') finishRoom(room, `${room.name} has ended.`);
+        if (payload.status === 'released') finishRoom(room, 'excused');
+        else if (payload.status === 'ended') finishRoom(room, 'ended');
         else if (payload.status === 'updated') void reloadRoom(room);
     }).catch(() => {});
     joined = await invoke('classroom_load_room').catch(() => null);
@@ -362,3 +545,5 @@ export const UPDATE_MANIFEST_URL = 'https://digitalhabits.github.io/dh-blocker/l
 export const SHOWS_REBRAND_NOTICE = false;
 // Every browser starts on Automation; mirrors src-tauri/src/blocking_method.rs.
 export const AUTOMATION_DEFAULT = true;
+// No visual week calendar; schedules still work.
+export const WEEK_CALENDAR = false;
