@@ -744,8 +744,8 @@ fn per_user_data_candidates(app: &AppHandle) -> Vec<PathBuf> {
         candidates.push(app_data_dir.join("redd-block-data.json"));
     }
 
-    // Legacy bundle identifiers
-    if let Some(app_support) = dirs::data_dir() {
+    // Legacy bundle identifiers. Classroom starts empty, as it does for the machine-wide import.
+    if let Some(app_support) = dirs::data_dir().filter(|_| !cfg!(feature = "classroom")) {
         for id in &["com.redd.block", "redd-block"] {
             candidates.push(app_support.join(id).join("redd-block-data.json"));
         }
