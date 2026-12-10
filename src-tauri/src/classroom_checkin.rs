@@ -19,15 +19,10 @@ pub(crate) fn register(app: &tauri::App) {
     });
 }
 
-/// "partial" when some browser cannot be enforced right now.
-fn presence() -> &'static str {
-    #[cfg(target_os = "windows")]
-    let enforced = crate::uia_web_automation::watcher_running();
-    // Firefox has no Automation on macOS, so a running Firefox is not covered.
-    // Per-browser Automation permission is not checked yet.
-    #[cfg(target_os = "macos")]
-    let enforced = !crate::running_apps::any_running(&["org.mozilla.firefox"]);
-    if enforced {
+/// "partial" when a running browser's chosen method is not blocking: the
+/// extension missing or off, a permission not granted, or Automation stalled.
+fn presence(app: &AppHandle) -> &'static str {
+    if crate::enforcer::unenforced_running_browsers(app).is_empty() {
         "on"
     } else {
         "partial"
@@ -43,7 +38,7 @@ fn tick(app: &AppHandle) {
         &room.room_id,
         &room.install_id,
         &room.token,
-        presence(),
+        presence(app),
         room.version,
     );
     // Offline: keep the room. Its own end time still releases the device.

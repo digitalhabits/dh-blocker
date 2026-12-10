@@ -35,10 +35,6 @@ pub fn windows_method(
     if !WINDOWS_BLOCKING_METHOD_KEYS.contains(&key) {
         return Method::Extension;
     }
-    // Classroom enforces through Automation only, whatever was saved.
-    if cfg!(feature = "classroom") {
-        return Method::Automation;
-    }
     methods
         .get(key)
         .and_then(|s| Method::parse(s))
@@ -48,11 +44,14 @@ pub fn windows_method(
         // on the macOS CI runner). Honouring a stored "accessibility" on
         // Windows would leave that browser with no working enforcement.
         .filter(|m| *m != Method::Accessibility)
-        .unwrap_or(if policy_blocked && key != "firefox" {
-            Method::Automation
-        } else {
-            Method::Extension
-        })
+        // Classroom starts every browser on Automation; a saved choice still wins.
+        .unwrap_or(
+            if cfg!(feature = "classroom") || (policy_blocked && key != "firefox") {
+                Method::Automation
+            } else {
+                Method::Extension
+            },
+        )
 }
 
 /// Chromium browsers on macOS (native-messaging extension path).
@@ -144,8 +143,6 @@ pub fn method_for_key_at_path(path: &Path, key: &str) -> Method {
             // must keep working exactly as before: the extension stays the
             // default, and Accessibility is only ever chosen explicitly.
             "firefox" => stored(Method::Extension),
-            // Classroom enforces through Automation only, whatever was saved.
-            _ if cfg!(feature = "classroom") => Method::Automation,
             k if MAC_BLOCKING_METHOD_KEYS.contains(&k) => stored(Method::Automation),
             _ => Method::Automation,
         }
@@ -383,11 +380,12 @@ mod windows_tests {
 
     #[test]
     #[cfg(feature = "classroom")]
-    fn classroom_uses_automation_whatever_was_saved() {
+    fn classroom_defaults_to_automation_but_a_saved_choice_wins() {
         let mut methods = HashMap::new();
         for key in WINDOWS_BLOCKING_METHOD_KEYS {
-            methods.insert(key.to_string(), METHOD_EXTENSION.to_string());
             assert_eq!(windows_method(&methods, key, false), Method::Automation);
+            methods.insert(key.to_string(), METHOD_EXTENSION.to_string());
+            assert_eq!(windows_method(&methods, key, false), Method::Extension);
         }
         assert_eq!(windows_method(&methods, "safari", false), Method::Extension);
     }

@@ -9,14 +9,13 @@ export const MAC_BLOCKING_METHOD_KEYS = ['safari', 'chrome', 'edge', 'brave', 'f
 export const WINDOWS_BLOCKING_METHOD_KEYS = ['chrome', 'edge', 'brave', 'firefox'];
 export const ALL_BLOCKING_METHOD_KEYS = ['safari', ...WINDOWS_BLOCKING_METHOD_KEYS];
 
-export function windowsBrowserMethod(key, methods, browser, automationOnly = false) {
+export function windowsBrowserMethod(key, methods, browser, automationDefault = false) {
     if (!WINDOWS_BLOCKING_METHOD_KEYS.includes(key)) return 'extension';
-    if (automationOnly) return 'automation';
     // Only the two methods Windows can enforce with are honoured. A stored
     // 'accessibility' — which exists for Firefox on macOS alone — therefore
     // falls through to the default below rather than leaving the browser on a
     // method this platform has no implementation for.
     if (methods[key] === 'automation' || methods[key] === 'extension') return methods[key];
-    return key !== 'firefox' && browser?.nativeHostBlockedByPolicy ? 'automation' : 'extension';
+    return automationDefault || (key !== 'firefox' && browser?.nativeHostBlockedByPolicy) ? 'automation' : 'extension';
 }
 

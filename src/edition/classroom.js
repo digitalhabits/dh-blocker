@@ -360,5 +360,5 @@ export async function setupEdition() {
 export const UPDATE_MANIFEST_URL = 'https://digitalhabits.github.io/dh-blocker/latest-classroom-versions.json';
 // Classroom was never released as ReDD Blocker, so the rename notice does not apply.
 export const SHOWS_REBRAND_NOTICE = false;
-// Mirrors the classroom rule in src-tauri/src/blocking_method.rs.
-export const AUTOMATION_ONLY = true;
+// Every browser starts on Automation; mirrors src-tauri/src/blocking_method.rs.
+export const AUTOMATION_DEFAULT = true;

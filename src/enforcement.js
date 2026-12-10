@@ -3,7 +3,7 @@
 // Extracted verbatim from app.js.
 import { state, appState } from './state.js';
 import { MAC_BLOCKING_METHOD_KEYS, WINDOWS_BLOCKING_METHOD_KEYS, ALL_BLOCKING_METHOD_KEYS, windowsBrowserMethod } from './browser-blocking-method.js';
-import { AUTOMATION_ONLY } from '@app-edition';
+import { AUTOMATION_DEFAULT } from '@app-edition';
 // Preserve the existing imports used by app, onboarding, and in-app tests.
 export { MAC_BLOCKING_METHOD_KEYS, WINDOWS_BLOCKING_METHOD_KEYS, ALL_BLOCKING_METHOD_KEYS, windowsBrowserMethod };
 import { invoke } from '@tauri-apps/api/core';
@@ -214,7 +214,7 @@ export function syncBlockingMethodSelects(methods = getBlockingMethodsMap()) {
         const select = document.getElementById(`blocking-method-${key}`);
         if (!select) continue;
         const value = state.isWindowsDesktop
-            ? windowsBrowserMethod(key, methods, lastSettingsBlockingMethodBrowsers?.[key], AUTOMATION_ONLY)
+            ? windowsBrowserMethod(key, methods, lastSettingsBlockingMethodBrowsers?.[key], AUTOMATION_DEFAULT)
             : (methods[key] || methodDefaultForKey(key));
         select.value = value;
         select.disabled = false;
@@ -799,10 +799,8 @@ export function browserBlockingMethod(key, browser) {
     if (!blockingMethodKeys().includes(key)) return 'extension';
     if (state.isWindowsDesktop) {
         return windowsBrowserMethod(key, getBlockingMethodsMap(), browser
-            || lastOnboardingState?.browsers?.[key] || state.lastMigrationBrowserState?.browsers?.[key], AUTOMATION_ONLY);
+            || lastOnboardingState?.browsers?.[key] || state.lastMigrationBrowserState?.browsers?.[key], AUTOMATION_DEFAULT);
     }
-    // Firefox has no Automation on macOS, so it keeps its own method there.
-    if (AUTOMATION_ONLY && key !== 'firefox') return 'automation';
     const stored = getBlockingMethodsMap()[key];
     // A method the browser cannot use falls back to its default rather than
     // reporting something enforcement would ignore.
