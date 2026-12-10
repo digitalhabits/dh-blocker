@@ -142,6 +142,8 @@ pub fn method_for_key_at_path(path: &Path, key: &str) -> Method {
             // Existing installs carry no `firefox` entry at all, and they
             // must keep working exactly as before: the extension stays the
             // default, and Accessibility is only ever chosen explicitly.
+            // Classroom needs no extension, so Firefox starts on Accessibility.
+            "firefox" if cfg!(feature = "classroom") => stored(Method::Accessibility),
             "firefox" => stored(Method::Extension),
             k if MAC_BLOCKING_METHOD_KEYS.contains(&k) => stored(Method::Automation),
             _ => Method::Automation,
@@ -324,8 +326,21 @@ mod tests {
     }
 
     #[test]
+    #[cfg(not(feature = "classroom"))]
     fn firefox_defaults_to_extension_so_existing_installs_are_untouched() {
         let path = data_file("ff-default", "{}");
+        assert_eq!(method_for_key_at_path(&path, "firefox"), Method::Extension);
+    }
+
+    #[test]
+    #[cfg(feature = "classroom")]
+    fn classroom_firefox_defaults_to_accessibility_but_a_saved_choice_wins() {
+        let path = data_file("ff-classroom-default", "{}");
+        assert_eq!(
+            method_for_key_at_path(&path, "firefox"),
+            Method::Accessibility
+        );
+        let path = data_file("ff-classroom-ext", r#"{"firefox":"extension"}"#);
         assert_eq!(method_for_key_at_path(&path, "firefox"), Method::Extension);
     }
 
@@ -347,7 +362,12 @@ mod tests {
         // watcher on a browser that cannot answer, and Firefox would stop
         // being blocked at all.
         let path = data_file("ff-auto", r#"{"firefox":"automation"}"#);
-        assert_eq!(method_for_key_at_path(&path, "firefox"), Method::Extension);
+        let default = if cfg!(feature = "classroom") {
+            Method::Accessibility
+        } else {
+            Method::Extension
+        };
+        assert_eq!(method_for_key_at_path(&path, "firefox"), default);
         assert!(!uses_automation_at_path(&path, "firefox"));
     }
 

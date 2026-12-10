@@ -778,9 +778,10 @@ export function getBlockingMethodsMap() {
 // wrappers are the part that reads `state`.
 export function methodDefaultForKey(key) {
     // Firefox keeps defaulting to the extension on macOS, so installs that
-    // predate the accessibility method are untouched. Windows defaults are
-    // policy-aware and live in `windowsBrowserMethod`.
-    return state.isMacOSDesktop && key === 'firefox' ? 'extension' : 'automation';
+    // predate the accessibility method are untouched; Classroom needs no extension,
+    // so it starts on Accessibility. Windows defaults live in `windowsBrowserMethod`.
+    if (state.isMacOSDesktop && key === 'firefox') return AUTOMATION_DEFAULT ? 'accessibility' : 'extension';
+    return 'automation';
 }
 
 export function methodIsValidForKey(key, method) {

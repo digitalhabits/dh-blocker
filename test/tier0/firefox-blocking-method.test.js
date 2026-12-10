@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { AUTOMATION_DEFAULT } from '@app-edition';
 
 // Firefox on macOS can block through its extension (the default) or through
 // the Accessibility API. This resolver is the UI's copy of
@@ -10,6 +11,9 @@ vi.mock('@tauri-apps/api/window', () => ({
     getCurrentWindow: () => ({ onFocusChanged: async () => () => {} }),
 }));
 vi.mock('@tauri-apps/plugin-dialog', () => ({ ask: vi.fn() }));
+
+// Classroom needs no extension, so there Firefox starts on Accessibility.
+const FIREFOX_DEFAULT = AUTOMATION_DEFAULT ? 'accessibility' : 'extension';
 
 const load = async ({ mac = true, methods = {} } = {}) => {
     const { state } = await import('../../src/state.js');
@@ -37,10 +41,10 @@ describe('Firefox blocking method', () => {
         expect(e.methodIsValidForKey('firefox', 'accessibility')).toBe(false);
     });
 
-    test('defaults to the extension, so existing installs are untouched', async () => {
+    test('defaults to the extension, so existing installs are untouched (Accessibility in Classroom)', async () => {
         const e = await load();
-        expect(e.browserBlockingMethod('firefox')).toBe('extension');
-        expect(e.browserUsesAccessibility('firefox')).toBe(false);
+        expect(e.browserBlockingMethod('firefox')).toBe(FIREFOX_DEFAULT);
+        expect(e.browserUsesAccessibility('firefox')).toBe(AUTOMATION_DEFAULT);
     });
 
     test('can be switched to accessibility', async () => {
@@ -53,7 +57,7 @@ describe('Firefox blocking method', () => {
 
     test('never resolves to automation, even if the data file says so', async () => {
         const e = await load({ methods: { firefox: 'automation' } });
-        expect(e.browserBlockingMethod('firefox')).toBe('extension');
+        expect(e.browserBlockingMethod('firefox')).toBe(FIREFOX_DEFAULT);
         expect(e.browserUsesAutomation('firefox')).toBe(false);
     });
 
@@ -125,7 +129,7 @@ describe('Firefox setup status on the Accessibility method', () => {
     });
 
     test('the extension method still reports extension problems', async () => {
-        const e = await loadWithGrant(true, {});
+        const e = await loadWithGrant(true, { firefox: 'extension' });
         expect(e.effectiveBrowserComplianceStatus('firefox', browsers)).toBe('needs-enable');
     });
 
@@ -136,7 +140,7 @@ describe('Firefox setup status on the Accessibility method', () => {
         expect(axCopy.subtitleHtml).toContain('Accessibility');
 
         vi.resetModules();
-        const ext = await loadWithGrant(true, {});
+        const ext = await loadWithGrant(true, { firefox: 'extension' });
         expect(ext.migrationExtHeaderCopy({ browsers }).subtitleHtml).toContain('Focus extension');
     });
 });
