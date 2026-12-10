@@ -1005,7 +1005,7 @@ export function applyMigrationOverlayStaticCopy() {
 
 /** First-run EULA screen — localized from current UI language / saved preference / browser locale (da). */
 export function applyEulaOnboardingLanguage() {
-    const title = tSettings('welcomeOnboardingTitle');
+    const title = welcomeTitleHtml();
 
     const shieldLogo = document.getElementById('eula-onboarding-shield-logo');
     if (shieldLogo) {
@@ -1105,6 +1105,12 @@ export function applyRebrandOnboardingLanguage() {
     if (continueBtn) continueBtn.textContent = tSettings('rebrandNoticeContinueBtn');
 }
 
+// Classroom breaks its long name after "Digital Habits:".
+function welcomeTitleHtml() {
+    const title = tSettings('welcomeOnboardingTitle');
+    return __CLASSROOM_EDITION__ ? title.replace('Digital Habits: ', 'Digital Habits:<br>') : title;
+}
+
 export function applyWelcomeOnboardingLanguage() {
     const shieldLogo = document.getElementById('welcome-onboarding-shield-logo');
     if (shieldLogo) {
@@ -1113,7 +1119,7 @@ export function applyWelcomeOnboardingLanguage() {
     }
 
     const heading = document.getElementById('welcome-onboarding-title');
-    if (heading) heading.innerHTML = tSettings('welcomeOnboardingTitle');
+    if (heading) heading.innerHTML = welcomeTitleHtml();
 
     const subtitle = document.getElementById('welcome-onboarding-subtitle');
     if (subtitle) subtitle.textContent = tSettings('welcomeOnboardingSubtitle');

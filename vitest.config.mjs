@@ -22,6 +22,7 @@ export default defineConfig(({ mode }) => ({
     },
     define: {
         __SYSTEM_TEST_BUILD__: false,
+        __CLASSROOM_EDITION__: mode === 'classroom',
     },
     test: {
         include: ['test/tier0/**/*.test.js'],
