@@ -180,7 +180,7 @@ fn block_room_adds_to_personal_rules_and_survives_clearing_personal_state() {
 }
 
 #[test]
-fn teacher_changes_replace_the_rules_but_not_the_length_or_leave_rule() {
+fn teacher_changes_replace_the_rules_and_can_move_the_end_or_change_the_leave_rule() {
     let fixture = Fixture::new();
     let room = fixture.room(Mode::Blocklist, &["room.example"], &[]);
     fixture.join(&room);
@@ -191,6 +191,8 @@ fn teacher_changes_replace_the_rules_but_not_the_length_or_leave_rule() {
         apps: vec!["Google Chrome".into()],
         line: "Chapter 4".into(),
         version,
+        ends_at: None,
+        leave: None,
     };
     let now = clock_ms();
     assert!(!replace_rules(&fixture.path, "other-epoch", rules(2, &["a.example"]), now).unwrap());
@@ -208,4 +210,15 @@ fn teacher_changes_replace_the_rules_but_not_the_length_or_leave_rule() {
     empty.apps.clear();
     assert!(replace_rules(&fixture.path, "epoch-1", empty, now).is_err());
     assert_eq!(active_room(&fixture.path, now).unwrap().version, 2);
+    // A new end time and leave rule replace the joined ones; an end already past is refused.
+    let mut longer = rules(3, &["a.example"]);
+    longer.ends_at = Some(room.ends_at + 30 * 60_000);
+    longer.leave = Some(Leave::Challenge { words: 50 });
+    assert!(replace_rules(&fixture.path, "epoch-1", longer, now).unwrap());
+    let updated = active_room(&fixture.path, now).unwrap();
+    assert_eq!(updated.ends_at, room.ends_at + 30 * 60_000);
+    assert!(matches!(updated.leave, Leave::Challenge { words: 50 }));
+    let mut past = rules(4, &["a.example"]);
+    past.ends_at = Some(now - 1);
+    assert!(replace_rules(&fixture.path, "epoch-1", past, now).is_err());
 }

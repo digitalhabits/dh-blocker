@@ -404,6 +404,7 @@ async function reloadRoom(room) {
     const stored = await invoke('classroom_load_room').catch(() => null);
     if (joined?.joinEpoch !== room.joinEpoch || stored?.joinEpoch !== room.joinEpoch) return;
     joined = stored;
+    scheduleExpiry();
     render();
     redrawWarning();
 }

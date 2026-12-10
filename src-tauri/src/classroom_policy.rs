@@ -77,6 +77,11 @@ pub(crate) struct RoomRules {
     #[serde(default)]
     pub(crate) line: String,
     pub(crate) version: u64,
+    // Older servers left out the end time and leave rule; the joined ones then stay.
+    #[serde(default)]
+    pub(crate) ends_at: Option<u64>,
+    #[serde(default)]
+    leave: Option<Leave>,
 }
 
 // macOS matches bundle names, Windows matches executable names. Keep in step
@@ -209,8 +214,8 @@ fn save_room(data_path: &Path, room: &Room, now_ms: u64) -> Result<(), String> {
         .map_err(|error| error.to_string())
 }
 
-/// Apply the teacher's live changes to the room this device is in. Length and
-/// the leave rule stay as joined. Returns whether anything was written.
+/// Apply the teacher's live changes to the room this device is in, end time and
+/// leave rule included. Returns whether anything was written.
 pub(crate) fn replace_rules(
     data_path: &Path,
     join_epoch: &str,
@@ -232,6 +237,8 @@ pub(crate) fn replace_rules(
     room.apps = expand_app_aliases(&rules.apps);
     room.line = rules.line.trim().chars().take(120).collect();
     room.version = rules.version;
+    room.ends_at = rules.ends_at.unwrap_or(room.ends_at);
+    room.leave = rules.leave.unwrap_or(room.leave);
     if !room.is_valid_at(now_ms) {
         return Err("room update invalid".into());
     }
