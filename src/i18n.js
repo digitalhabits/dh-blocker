@@ -553,6 +553,13 @@ export const SETTINGS_TRANSLATIONS = {
             '<strong>{blocklist}</strong> are starting — time to wrap up.<br>When you click <strong>{letsGo}</strong>, we’ll give you 30 seconds to save your work in {apps}, then we’ll close it for you.',
         appBlockingWarningSummaryMultiPluralHtml:
             '<strong>{blocklist}</strong> are starting — time to wrap up.<br>When you click <strong>{letsGo}</strong>, we’ll give you 30 seconds to save your work in {apps}, then we’ll close them for you.',
+        // Classroom: the room's rules changed, or the app restarted mid-lesson.
+        appBlockingWarningUpdatedHeadingHtml: '<strong>{name}</strong> has been updated',
+        appBlockingWarningUpdatedSummarySingleHtml:
+            '<strong>{blocklist}</strong> now blocks {apps}.<br>When you click <strong>{letsGo}</strong>, we’ll give you 30 seconds to save your work, then we’ll close it for you.',
+        appBlockingWarningUpdatedSummaryMultiHtml:
+            '<strong>{blocklist}</strong> now blocks {apps}.<br>When you click <strong>{letsGo}</strong>, we’ll give you 30 seconds to save your work, then we’ll close them for you.',
+        appBlockingAllowlistUpdatedIntroHtml: '<strong>{name}</strong> now only allows these apps:',
         appBlockingAllowlistIntro:
             'Your device will be a toolkit with just the apps you\'ve allowed yourself to use:',
         appBlockingAllowlistActionNoWarnedHtml:
@@ -1540,6 +1547,12 @@ export const SETTINGS_TRANSLATIONS = {
             '<strong>{blocklist}</strong> starter — tid til at runde af.<br>Når du klikker på <strong>{letsGo}</strong>, får du 30 sekunder til at gemme dit arbejde i {apps}, derefter lukkes den ned.',
         appBlockingWarningSummaryMultiPluralHtml:
             '<strong>{blocklist}</strong> starter — tid til at runde af.<br>Når du klikker på <strong>{letsGo}</strong>, får du 30 sekunder til at gemme dit arbejde i {apps}, derefter lukkes de ned.',
+        appBlockingWarningUpdatedHeadingHtml: '<strong>{name}</strong> er blevet opdateret',
+        appBlockingWarningUpdatedSummarySingleHtml:
+            '<strong>{blocklist}</strong> blokerer nu {apps}.<br>Når du klikker på <strong>{letsGo}</strong>, får du 30 sekunder til at gemme dit arbejde, derefter lukkes den ned.',
+        appBlockingWarningUpdatedSummaryMultiHtml:
+            '<strong>{blocklist}</strong> blokerer nu {apps}.<br>Når du klikker på <strong>{letsGo}</strong>, får du 30 sekunder til at gemme dit arbejde, derefter lukkes de ned.',
+        appBlockingAllowlistUpdatedIntroHtml: '<strong>{name}</strong> tillader nu kun disse apps:',
         appBlockingAllowlistIntro:
             'Din enhed vil være et værktøjssæt med kun de apps, du har givet dig selv lov til at bruge:',
         appBlockingAllowlistActionNoWarnedHtml:

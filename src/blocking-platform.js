@@ -542,6 +542,7 @@ export function renderAppBlockingWarningOverlay() {
         blocklistEmoji,
         appNames: names,
         plural: responsible.length > 1,
+        updated: responsible.length === 1 && !!responsible[0].classroomUpdated,
         allowedAppNames,
         isAllowlistWarning,
         headingEl,

@@ -128,7 +128,9 @@ export function editionWarningSpace(now) {
     const room = activeRoom(now);
     if (!room?.apps.length) return null;
     const { roomId, name, mode, apps } = room;
-    return { blocklist: { id: `classroom:${roomId}`, name, mode, apps }, source: 'classroom' };
+    // Past the first minute the card follows a rule change or restart, not the join.
+    const updated = now - room.startedAt > 60_000;
+    return { blocklist: { id: `classroom:${roomId}`, name, mode, apps, classroomUpdated: updated }, source: 'classroom' };
 }
 
 // --- Tabs and the status card ---------------------------------------------
@@ -403,6 +405,16 @@ async function reloadRoom(room) {
     if (joined?.joinEpoch !== room.joinEpoch || stored?.joinEpoch !== room.joinEpoch) return;
     joined = stored;
     render();
+    redrawWarning();
+}
+
+// A warning shown before the room loaded fell back to "this block".
+function redrawWarning() {
+    import('../blocking-platform.js')
+        .then(({ appBlockingWarningRows, renderAppBlockingWarningOverlay }) => {
+            if (appBlockingWarningRows.size) renderAppBlockingWarningOverlay();
+        })
+        .catch(() => {});
 }
 
 function scheduleExpiry() {
@@ -539,6 +551,7 @@ export async function setupEdition() {
     joined = await invoke('classroom_load_room').catch(() => null);
     scheduleExpiry();
     renderEdition();
+    redrawWarning();
 }
 export const UPDATE_MANIFEST_URL = 'https://digitalhabits.github.io/dh-blocker/latest-classroom-versions.json';
 // Classroom was never released as ReDD Blocker, so the rename notice does not apply.
