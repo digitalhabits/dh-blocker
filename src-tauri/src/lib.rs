@@ -128,9 +128,10 @@ tauri_nspanel::tauri_panel! {
 
     panel!(AllowShieldPanel {
         config: {
-            can_become_key_window: false,
+            // Key (never main, never activating) so WebKit delivers hover.
+            can_become_key_window: true,
             can_become_main_window: false,
-            becomes_key_only_if_needed: true,
+            becomes_key_only_if_needed: false,
             hides_on_deactivate: false,
             works_when_modal: true,
             is_floating_panel: true
