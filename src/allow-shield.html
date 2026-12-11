@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>Digital Habits: Blocker</title>
+    <style>
+        @font-face {
+            font-family: 'Schibsted Grotesk';
+            font-style: normal;
+            font-weight: 400 800;
+            font-display: swap;
+            src: url('./fonts/SchibstedGrotesk-Variable-latin.woff2') format('woff2');
+            unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+        }
+        @font-face {
+            font-family: 'Schibsted Grotesk';
+            font-style: normal;
+            font-weight: 400 800;
+            font-display: swap;
+            src: url('./fonts/SchibstedGrotesk-Variable-latin-ext.woff2') format('woff2');
+            unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+        }
+
+        :root {
+            color-scheme: light dark;
+            --font-body: 'Schibsted Grotesk', -apple-system, BlinkMacSystemFont, sans-serif;
+            --app-bg: #f5f1ea;
+            --card-bg: #ffffff;
+            --card-shadow: 0 24px 64px rgba(0, 0, 0, 0.18);
+            --text-primary: #1b3d4a;
+            --text-secondary: #1b3d4a;
+            --text-muted: #586f77;
+            --pill-bg: #ffffff;
+            --pill-border: #d2d4d0;
+            --pill-icon-bg: #efeae2;
+            --accent: #005d53;
+            --accent-hover: #004d45;
+        }
+
+        @media (prefers-color-scheme: dark) {
+            :root:not([data-theme="light"]) {
+                --app-bg: #14202c;
+                --card-bg: rgba(255, 255, 255, 0.04);
+                --card-shadow: 0 24px 64px rgba(0, 0, 0, 0.45);
+                --text-primary: #f5f0e8;
+                --text-secondary: #e6e2d8;
+                --text-muted: #9aa3b0;
+                --pill-bg: #1e2d3e;
+                --pill-border: rgba(255, 255, 255, 0.10);
+                --pill-icon-bg: #1a2735;
+                --accent: #399e90;
+                --accent-hover: #4ec0b0;
+            }
+        }
+
+        :root[data-theme="dark"] {
+            --app-bg: #14202c;
+            --card-bg: rgba(255, 255, 255, 0.04);
+            --card-shadow: 0 24px 64px rgba(0, 0, 0, 0.45);
+            --text-primary: #f5f0e8;
+            --text-secondary: #e6e2d8;
+            --text-muted: #9aa3b0;
+            --pill-bg: #1e2d3e;
+            --pill-border: rgba(255, 255, 255, 0.10);
+            --pill-icon-bg: #1a2735;
+            --accent: #399e90;
+            --accent-hover: #4ec0b0;
+        }
+
+        * { box-sizing: border-box; }
+        html, body {
+            height: 100%;
+            margin: 0;
+            background: var(--app-bg);
+            color: var(--text-primary);
+            font-family: var(--font-body);
+            -webkit-font-smoothing: antialiased;
+            user-select: none;
+        }
+        body {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 32px;
+        }
+        main {
+            width: 100%;
+            max-width: 640px;
+            background: var(--card-bg);
+            border-radius: 12px;
+            box-shadow: var(--card-shadow);
+            padding: 56px 48px 44px;
+            text-align: center;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 20px;
+        }
+        #emoji {
+            font-size: 64px;
+            line-height: 1;
+        }
+        #emoji[hidden] { display: none; }
+        h1 {
+            margin: 0;
+            font-family: var(--font-body);
+            font-size: 2.25rem;
+            font-weight: 700;
+            line-height: 1.15;
+            color: var(--text-primary);
+        }
+        #body {
+            margin: 0;
+            max-width: 520px;
+            font-size: 1.05rem;
+            line-height: 1.55;
+            color: var(--text-primary);
+        }
+        #apps {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 8px;
+            width: 100%;
+            max-width: 520px;
+        }
+        #apps[hidden] { display: none; }
+        .pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 5px 10px;
+            border-radius: 999px;
+            border: 1px solid var(--pill-border);
+            background: var(--pill-bg);
+            color: var(--text-primary);
+            font-size: 0.98rem;
+            font-weight: 600;
+            line-height: 1;
+        }
+        .pill-icon {
+            width: 20px;
+            height: 20px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 999px;
+            background: var(--pill-icon-bg);
+            color: var(--text-secondary);
+            font-size: 0.82rem;
+            font-weight: 700;
+            line-height: 1;
+            flex-shrink: 0;
+        }
+        #desktop-btn {
+            margin-top: 8px;
+            min-width: 260px;
+            max-width: 380px;
+            padding: 14px 20px;
+            border: 0;
+            border-radius: 8px;
+            background: var(--accent);
+            color: #ffffff;
+            font-family: var(--font-body);
+            font-size: 1.05rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background 140ms ease;
+        }
+        #desktop-btn:hover { background: var(--accent-hover); }
+    </style>
+</head>
+<body>
+    <main>
+        <div id="emoji" aria-hidden="true" hidden></div>
+        <h1 id="heading"></h1>
+        <p id="body"></p>
+        <div id="apps" hidden></div>
+        <button id="desktop-btn" type="button"></button>
+    </main>
+    <script type="module" src="./allow-shield.js"></script>
+</body>
+</html>

@@ -149,6 +149,10 @@ extern "C" fn screens_woke(_this: &Object, _sel: Sel, _notif: id) {
     wake_all();
 }
 
+extern "C" fn space_changed(_this: &Object, _sel: Sel, _notif: id) {
+    wake_all();
+}
+
 /// Register the NSWorkspace observers. Idempotent; main thread only.
 pub fn install() {
     if INSTALLED.swap(true, Ordering::SeqCst) {
@@ -174,6 +178,10 @@ pub fn install() {
         decl.add_method(
             sel!(reddScreensWoke:),
             screens_woke as extern "C" fn(&Object, Sel, id),
+        );
+        decl.add_method(
+            sel!(reddSpaceChanged:),
+            space_changed as extern "C" fn(&Object, Sel, id),
         );
         let cls = decl.register();
         // Leaked deliberately: observers must outlive the run loop.
@@ -215,6 +223,12 @@ pub fn install() {
             observer,
             sel!(reddScreensWoke:),
             "NSWorkspaceScreensDidWakeNotification",
+        );
+        observe(
+            nc,
+            observer,
+            sel!(reddSpaceChanged:),
+            "NSWorkspaceActiveSpaceDidChangeNotification",
         );
 
         // Seed the frontmost app so the Automation watcher has a correct

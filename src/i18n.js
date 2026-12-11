@@ -505,6 +505,11 @@ export const SETTINGS_TRANSLATIONS = {
         allowIndicatorNoWebsitesLeft: 'None. Another focus space blocks the listed websites.',
         allowIndicatorNoAppsLeft: 'None. Another focus space blocks the listed apps.',
         allowIndicatorDismiss: 'Hide until this focus session ends',
+        allowIndicatorHiddenNotice: '{app} tucked away',
+        allowShieldHeading: '{app} is tucked away',
+        allowShieldBody: 'During {space}, only your allowed apps are available.',
+        allowShieldAppsLabel: 'Allowed apps',
+        allowShieldReturnToDesktop: 'Return to desktop',
         storeReviewPromptBody: 'Enjoying Blocker? A review helps others find it.',
         storeReviewLeaveReview: 'Leave a review',
         storeReviewAlreadyDid: 'I already did',
@@ -549,9 +554,9 @@ export const SETTINGS_TRANSLATIONS = {
         appBlockingWarningSummaryMultiPluralHtml:
             '<strong>{blocklist}</strong> are starting — time to wrap up.<br>When you click <strong>{letsGo}</strong>, we’ll give you 30 seconds to save your work in {apps}, then we’ll close them for you.',
         appBlockingAllowlistIntro:
-            'Your device will become a toolkit with just the apps you\'ve allowed yourself to use.',
+            'Your device will be a toolkit with just the apps you\'ve allowed yourself to use.',
         appBlockingAllowlistActionNoWarnedHtml:
-            'When you click <strong>{letsGo}</strong>, all other apps will be closed when you try to open them.',
+            'When you click <strong>{letsGo}</strong>, all other apps will be hidden when you try to open them.',
         appBlockingAllowlistActionSingleWarnedHtml:
             'When you click <strong>{letsGo}</strong>, we’ll give you 30 seconds to save your work in {warnedApps}, then we’ll close it for you.',
         appBlockingAllowlistActionMultiWarnedHtml:
@@ -1487,6 +1492,11 @@ export const SETTINGS_TRANSLATIONS = {
         allowIndicatorNoWebsitesLeft: 'Ingen. Et andet fokusrum blokerer de valgte hjemmesider.',
         allowIndicatorNoAppsLeft: 'Ingen. Et andet fokusrum blokerer de valgte apps.',
         allowIndicatorDismiss: 'Skjul indtil denne fokussession slutter',
+        allowIndicatorHiddenNotice: '{app} er sat på pause',
+        allowShieldHeading: '{app} er sat på pause',
+        allowShieldBody: 'Under {space} kan du kun bruge dine tilladte apps.',
+        allowShieldAppsLabel: 'Tilladte apps',
+        allowShieldReturnToDesktop: 'Tilbage til skrivebordet',
         storeReviewPromptBody: 'Kan du lide Blocker? En anmeldelse hjælper andre med at finde appen.',
         storeReviewLeaveReview: 'Skriv en anmeldelse',
         storeReviewAlreadyDid: 'Det har jeg allerede',
@@ -1531,9 +1541,9 @@ export const SETTINGS_TRANSLATIONS = {
         appBlockingWarningSummaryMultiPluralHtml:
             '<strong>{blocklist}</strong> starter — tid til at runde af.<br>Når du klikker på <strong>{letsGo}</strong>, får du 30 sekunder til at gemme dit arbejde i {apps}, derefter lukkes de ned.',
         appBlockingAllowlistIntro:
-            'Din enhed bliver et værktøjssæt med kun de apps, du har givet dig selv lov til at bruge.',
+            'Din enhed vil være et værktøjssæt med kun de apps, du har givet dig selv lov til at bruge.',
         appBlockingAllowlistActionNoWarnedHtml:
-            'Når du klikker på <strong>{letsGo}</strong>, lukkes alle andre apps, når du forsøger at åbne dem.',
+            'Når du klikker på <strong>{letsGo}</strong>, skjules alle andre apps, når du forsøger at åbne dem.',
         appBlockingAllowlistActionSingleWarnedHtml:
             'Når du klikker på <strong>{letsGo}</strong>, får du 30 sekunder til at gemme dit arbejde i {warnedApps}, derefter lukkes den ned.',
         appBlockingAllowlistActionMultiWarnedHtml:
@@ -2455,6 +2465,11 @@ export const SETTINGS_TRANSLATIONS = {
         allowIndicatorNoWebsitesLeft: '无。列出的网站已被其他专注空间屏蔽。',
         allowIndicatorNoAppsLeft: '无。列出的应用已被其他专注空间屏蔽。',
         allowIndicatorDismiss: '隐藏，直到本次专注结束',
+        allowIndicatorHiddenNotice: '已暂时隐藏 {app}',
+        allowShieldHeading: '已暂时隐藏 {app}',
+        allowShieldBody: '在“{space}”期间，仅可使用允许的应用。',
+        allowShieldAppsLabel: '允许的应用',
+        allowShieldReturnToDesktop: '返回桌面',
         storeReviewPromptBody: '喜欢 Blocker 吗？写条评价可以帮助其他人发现它。',
         storeReviewLeaveReview: '去评价',
         storeReviewAlreadyDid: '我已经评价过了',
@@ -2493,9 +2508,9 @@ export const SETTINGS_TRANSLATIONS = {
         appBlockingWarningSummaryMultiPluralHtml:
             '<strong>{blocklist}</strong> 即将开始 — 是时候收尾了。<br>点击 <strong>{letsGo}</strong> 后，你有 30 秒保存 {apps} 中的工作，然后我们会为你关闭它们。',
         appBlockingAllowlistIntro:
-            '你的设备将变成一个工具箱，只保留你允许自己使用的应用。',
+            '你的设备将是一个工具箱，只保留你允许自己使用的应用。',
         appBlockingAllowlistActionNoWarnedHtml:
-            '点击 <strong>{letsGo}</strong> 后，当你尝试打开其他应用时，它们会被关闭。',
+            '点击 <strong>{letsGo}</strong> 后，当你尝试打开其他应用时，它们会被隐藏。',
         appBlockingAllowlistActionSingleWarnedHtml:
             '点击 <strong>{letsGo}</strong> 后，你有 30 秒保存 {warnedApps} 中的工作，然后我们会为你关闭它。',
         appBlockingAllowlistActionMultiWarnedHtml:

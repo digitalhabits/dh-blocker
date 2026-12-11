@@ -1,0 +1,784 @@
+//! Calm Shield fallback for desktop allow mode.
+//!
+//! Normally allow mode hides (macOS) or minimizes (Windows) non-allowed apps
+//! without showing any full-screen surface. When an app cannot be hidden
+//! (macOS native full-screen Spaces, Windows elevated/UIPI apps, or a stubborn
+//! window that keeps re-activating) and remains frontmost past
+//! [`SHIELD_TRIGGER_DELAY`], this module raises a calm dark shield over the
+//! display(s) listing the allowed apps as a read-only reminder plus a single
+//! "Return to desktop" button.
+//!
+//! Failure direction: if the shield window cannot be created, enforcement does
+//! not escalate to `SIGKILL`; hiding keeps retrying. When focus leaves the
+//! non-allowed app or the allow session ends/pauses, the shield is hidden
+//! unconditionally so it can never stay stuck on screen.
+//!
+//! Product invariant: neither the shield nor the floating indicator exposes
+//! pause, stop, unblock, or arbitrary app-launching controls.
+
+use std::collections::{BTreeSet, HashMap};
+use std::path::Path;
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
+
+use serde::Serialize;
+use tauri::{
+    AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, WebviewUrl, WebviewWindowBuilder,
+};
+
+use crate::native_host;
+
+pub const SHIELD_LABEL: &str = "allow-shield";
+const AUX_PREFIX: &str = "allow-shield-aux-";
+
+/// How long a non-allowed app must remain frontmost after our hide/minimize
+/// attempt before we conclude OS hiding did not clear it and raise the Calm
+/// Shield. Long enough for normal `[NSRunningApplication hide]` / `SW_MINIMIZE`
+/// focus handoffs to settle; short enough that full-screen Spaces get covered
+/// promptly.
+pub const SHIELD_TRIGGER_DELAY: Duration = Duration::from_millis(150);
+
+#[derive(Serialize, Clone, Debug, PartialEq, Eq)]
+pub struct ShieldPayload {
+    pub app_name: String,
+    pub space_names: Vec<String>,
+    pub emoji: Option<String>,
+    pub allowed_apps: Vec<String>,
+    pub language: Option<String>,
+    pub theme: Option<String>,
+}
+
+/// Pure trigger state machine for deciding when a frontmost non-allowed app
+/// has resisted hiding long enough to raise the Calm Shield.
+#[derive(Debug, Default)]
+pub(crate) struct ShieldTracker {
+    pending: Option<(u32, Instant)>,
+    active_pid: Option<u32>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ShieldDecision {
+    /// Hide is still settling; do not raise or dismiss yet.
+    Wait,
+    /// Newly triggered (or switched to a different disallowed PID) — show/update shield.
+    Show,
+    /// Already showing for this exact PID — no redraw or disk scan needed.
+    Keep,
+    /// Focus moved away from non-allowed apps or allow mode ended — dismiss shield.
+    Dismiss,
+}
+
+impl ShieldTracker {
+    pub(crate) fn on_frontmost_non_allowed(
+        &mut self,
+        pid: u32,
+        now: Instant,
+        immediate: bool,
+    ) -> ShieldDecision {
+        if self.active_pid == Some(pid) {
+            return ShieldDecision::Keep;
+        }
+        if immediate {
+            self.pending = Some((pid, now));
+            self.active_pid = Some(pid);
+            return ShieldDecision::Show;
+        }
+        match self.pending {
+            Some((pending_pid, since)) if pending_pid == pid => {
+                if now.saturating_duration_since(since) >= SHIELD_TRIGGER_DELAY {
+                    self.active_pid = Some(pid);
+                    ShieldDecision::Show
+                } else {
+                    ShieldDecision::Wait
+                }
+            }
+            _ => {
+                self.pending = Some((pid, now));
+                if self.active_pid.is_some() {
+                    // Another non-allowed app took frontmost while shield was already up;
+                    // keep shield active and switch attribution smoothly.
+                    self.active_pid = Some(pid);
+                    ShieldDecision::Show
+                } else {
+                    ShieldDecision::Wait
+                }
+            }
+        }
+    }
+
+    pub(crate) fn on_clear(&mut self) -> ShieldDecision {
+        let was_active = self.active_pid.is_some();
+        self.pending = None;
+        self.active_pid = None;
+        if was_active {
+            ShieldDecision::Dismiss
+        } else {
+            ShieldDecision::Wait
+        }
+    }
+
+    pub(crate) fn is_active(&self) -> bool {
+        self.active_pid.is_some()
+    }
+
+    pub(crate) fn is_pending(&self) -> bool {
+        self.pending.is_some() && self.active_pid.is_none()
+    }
+
+    pub(crate) fn active_pid(&self) -> Option<u32> {
+        self.active_pid
+    }
+}
+
+#[derive(Default)]
+struct ShieldRuntime {
+    tracker: ShieldTracker,
+    aux_labels: Vec<String>,
+    last_payload: Option<ShieldPayload>,
+    /// Short hold set by "Return to desktop" on macOS so the shield stays over
+    /// the sliding full-screen Space until macOS finishes its ~400 ms Space
+    /// transition (otherwise `didActivateApplication(Finder)` hides the shield
+    /// mid-slide and briefly flashes the disallowed app underneath).
+    hold_until: Option<Instant>,
+}
+
+static SHIELD_STATE: OnceLock<Mutex<ShieldRuntime>> = OnceLock::new();
+
+fn runtime() -> &'static Mutex<ShieldRuntime> {
+    SHIELD_STATE.get_or_init(|| Mutex::new(ShieldRuntime::default()))
+}
+
+/// True while the Calm Shield is currently displayed (or holding through a
+/// macOS Space-slide transition).
+pub fn is_shield_active() -> bool {
+    runtime()
+        .lock()
+        .map(|g| g.tracker.is_active())
+        .unwrap_or(false)
+}
+
+/// True while a frontmost non-allowed app is inside its settle window waiting
+/// to see whether OS hiding cleared it.
+pub fn is_shield_pending() -> bool {
+    runtime()
+        .lock()
+        .map(|g| g.tracker.is_pending())
+        .unwrap_or(false)
+}
+
+/// True when the Calm Shield is already displayed for `pid`.
+pub fn is_shield_active_for_pid(pid: u32) -> bool {
+    runtime()
+        .lock()
+        .map(|g| g.tracker.active_pid() == Some(pid))
+        .unwrap_or(false)
+}
+
+/// Pre-create the hidden Calm Shield window(s) as soon as allow mode is active
+/// so the first swipe into a full-screen Space raises the panel with zero
+/// WebView cold-start lag. Safe and idempotent to call repeatedly.
+pub fn prewarm(app: Option<&AppHandle>) {
+    if cfg!(feature = "e2e-webdriver") {
+        return;
+    }
+    let Some(app) = app else {
+        return;
+    };
+    if app.get_webview_window(SHIELD_LABEL).is_some() {
+        return;
+    }
+    if let Err(e) = create_shield_windows(app, false) {
+        log::warn!("allow_shield: prewarm failed: {e}");
+    }
+}
+
+/// Record that `pid` (display label `app_name`) is frontmost and non-allowed.
+/// When `immediate` is `true` (e.g. a native macOS full-screen Space that
+/// `-[NSRunningApplication hide]` cannot hide), raises the shield with zero
+/// settle delay.
+pub fn note_frontmost_non_allowed(
+    app: Option<&AppHandle>,
+    pid: u32,
+    app_name: &str,
+    immediate: bool,
+) {
+    if cfg!(feature = "e2e-webdriver") {
+        return;
+    }
+    let Some(app) = app else {
+        return;
+    };
+    let decision = match runtime().lock() {
+        Ok(mut g) => g
+            .tracker
+            .on_frontmost_non_allowed(pid, Instant::now(), immediate),
+        Err(_) => return,
+    };
+    if decision == ShieldDecision::Show {
+        let path = crate::commands::canonical_data_path_static();
+        if let Some(payload) = build_shield_payload(&path, app_name) {
+            show_or_update_shield(app, payload);
+        }
+    }
+}
+
+/// Clear pending/active shield state and hide any visible shield windows.
+/// Called whenever focus moves to an allowed/protected app while allow mode
+/// stays active (respects any active macOS Space-slide hold).
+pub fn clear(app: Option<&AppHandle>) {
+    clear_inner(app, false);
+}
+
+/// Immediately clear and hide the shield, ignoring any Space-slide hold
+/// (used when the allow session itself pauses, ends, or stops).
+pub fn clear_immediately(app: Option<&AppHandle>) {
+    clear_inner(app, true);
+}
+
+fn clear_inner(app: Option<&AppHandle>, force_hide_all_spaces: bool) {
+    let now = Instant::now();
+    let decision = match runtime().lock() {
+        Ok(mut g) => {
+            if !force_hide_all_spaces && g.hold_until.is_some_and(|until| now < until) {
+                return;
+            }
+            g.hold_until = None;
+            g.last_payload = None;
+            g.tracker.on_clear()
+        }
+        Err(_) => return,
+    };
+    if decision == ShieldDecision::Dismiss || force_hide_all_spaces {
+        if let Some(app) = app {
+            hide_shield_windows(app, force_hide_all_spaces);
+        }
+    }
+}
+
+pub(crate) struct AllowlistSnapshot {
+    pub names: Vec<String>,
+    pub emoji: Option<String>,
+    pub apps: Vec<String>,
+    pub language: Option<String>,
+    pub theme: Option<String>,
+}
+
+/// Pure snapshot of effective allowed apps + active allow-space metadata for
+/// the shield UI.
+pub(crate) fn effective_allowlist_apps(path: &Path) -> Option<AllowlistSnapshot> {
+    let data = crate::data_cache::read(path)?;
+    let settings = &data["settings"];
+    let (_blocked_sites, blocks) = native_host::derive_payload(path);
+    let mut names = BTreeSet::new();
+    let mut emoji: Option<String> = None;
+    let mut apps = BTreeSet::new();
+    let mut blocked_apps = BTreeSet::new();
+    for block in &blocks {
+        if native_host::blocklist_mode_is_allowlist(&block.mode) {
+            if !block.apps.is_empty() {
+                names.extend(block.name.iter().cloned());
+                if emoji.is_none() {
+                    emoji = block
+                        .emoji
+                        .as_deref()
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                        .map(String::from);
+                }
+                apps.extend(block.apps.iter().cloned());
+            }
+        } else {
+            blocked_apps.extend(block.apps.iter().map(|a| a.to_ascii_lowercase()));
+        }
+    }
+    if apps.is_empty() {
+        return None;
+    }
+    apps.retain(|app| !blocked_apps.contains(&app.to_ascii_lowercase()));
+    Some(AllowlistSnapshot {
+        names: names.into_iter().collect(),
+        emoji,
+        apps: apps.into_iter().collect(),
+        language: settings["language"].as_str().map(String::from),
+        theme: settings["themeMode"].as_str().map(String::from),
+    })
+}
+
+fn build_shield_payload(path: &Path, app_name: &str) -> Option<ShieldPayload> {
+    let snap = effective_allowlist_apps(path)?;
+    let allowed_apps = snap
+        .apps
+        .into_iter()
+        .map(|label| display_name_for_app_label(&label))
+        .collect();
+    Some(ShieldPayload {
+        app_name: app_name.to_string(),
+        space_names: snap.names,
+        emoji: snap.emoji,
+        allowed_apps,
+        language: snap.language,
+        theme: snap.theme,
+    })
+}
+
+#[cfg(target_os = "macos")]
+fn display_name_for_app_label(label: &str) -> String {
+    static CACHE: OnceLock<Mutex<HashMap<String, String>>> = OnceLock::new();
+    let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    let key = label.to_ascii_lowercase();
+    if let Ok(guard) = cache.lock() {
+        if let Some(cached) = guard.get(&key) {
+            return cached.clone();
+        }
+    }
+    let resolved = find_macos_app_bundle(label)
+        .and_then(|path| path.file_stem().map(|s| s.to_string_lossy().into_owned()))
+        .unwrap_or_else(|| label.to_string());
+    if let Ok(mut guard) = cache.lock() {
+        guard.insert(key, resolved.clone());
+    }
+    resolved
+}
+
+#[cfg(not(target_os = "macos"))]
+fn display_name_for_app_label(label: &str) -> String {
+    label.to_string()
+}
+
+fn monitor_logical_size(monitor: &tauri::Monitor) -> LogicalSize<f64> {
+    let scale = monitor.scale_factor();
+    let size = monitor.size();
+    LogicalSize::new(size.width as f64 / scale, size.height as f64 / scale)
+}
+
+fn show_or_update_shield(app: &AppHandle, payload: ShieldPayload) {
+    let exists = app.get_webview_window(SHIELD_LABEL).is_some();
+    if !exists {
+        if let Err(e) = create_shield_windows(app, true) {
+            log::warn!("allow_shield: failed to create shield window: {e}");
+            return;
+        }
+    }
+    if let Ok(mut g) = runtime().lock() {
+        g.last_payload = Some(payload.clone());
+    }
+    if let Some(win) = app.get_webview_window(SHIELD_LABEL) {
+        let _ = win.emit_to(SHIELD_LABEL, "allow-shield", payload);
+    }
+    if exists {
+        show_shield_windows(app);
+    }
+}
+
+fn create_shield_windows(app: &AppHandle, show_immediately: bool) -> tauri::Result<()> {
+    let primary = app.primary_monitor()?;
+    let mut builder = WebviewWindowBuilder::new(
+        app,
+        SHIELD_LABEL,
+        WebviewUrl::App("allow-shield.html".into()),
+    )
+    .title("Digital Habits: Blocker")
+    .decorations(false)
+    .resizable(false)
+    .visible(false)
+    .focused(false)
+    .accept_first_mouse(true)
+    .always_on_top(true)
+    .skip_taskbar(true);
+    #[cfg(not(target_os = "macos"))]
+    {
+        builder = builder.visible_on_all_workspaces(true);
+    }
+
+    let primary_pos = primary.as_ref().map(|m| *m.position());
+    if let Some(m) = &primary {
+        let size = monitor_logical_size(m);
+        let pos = m.position().to_logical::<f64>(m.scale_factor());
+        builder = builder
+            .inner_size(size.width, size.height)
+            .position(pos.x, pos.y);
+    } else {
+        builder = builder.inner_size(1440.0, 900.0).center();
+    }
+
+    let window = builder.build()?;
+    if let Some(pos) = primary_pos {
+        let _ = window.set_position(PhysicalPosition::new(pos.x, pos.y));
+    }
+
+    #[cfg(target_os = "macos")]
+    configure_macos_shield_panel(&window, show_immediately);
+    #[cfg(not(target_os = "macos"))]
+    if show_immediately {
+        let _ = window.show();
+    }
+
+    // Cover secondary monitors with matching calm panels.
+    let mut aux_labels = Vec::new();
+    if let Ok(monitors) = window.available_monitors() {
+        for (idx, monitor) in monitors.iter().enumerate() {
+            let pos = monitor.position();
+            if primary_pos.is_some_and(|p| p.x == pos.x && p.y == pos.y) {
+                continue;
+            }
+            let label = format!("{AUX_PREFIX}{idx}");
+            let size = monitor_logical_size(monitor);
+            let url = WebviewUrl::External("about:blank".parse().unwrap());
+            #[allow(unused_mut)]
+            let mut aux_builder = WebviewWindowBuilder::new(app, &label, url)
+                .title("")
+                .decorations(false)
+                .resizable(false)
+                .visible(false)
+                .focused(false)
+                .always_on_top(true)
+                .skip_taskbar(true)
+                .inner_size(size.width, size.height)
+                .position(pos.x as f64, pos.y as f64)
+                .initialization_script(
+                    "window.addEventListener('DOMContentLoaded', () => { const dark = window.matchMedia('(prefers-color-scheme: dark)').matches; const bg = dark ? '#14202c' : '#f5f1ea'; document.documentElement.style.background = bg; document.body.style.margin = '0'; document.body.style.background = bg; });",
+                );
+            #[cfg(not(target_os = "macos"))]
+            {
+                aux_builder = aux_builder.visible_on_all_workspaces(true);
+            }
+            let aux = aux_builder.build();
+            if let Ok(aux_win) = aux {
+                let _ = aux_win.set_position(PhysicalPosition::new(pos.x, pos.y));
+                #[cfg(target_os = "macos")]
+                configure_macos_shield_panel(&aux_win, show_immediately);
+                #[cfg(not(target_os = "macos"))]
+                if show_immediately {
+                    let _ = aux_win.show();
+                }
+                aux_labels.push(label);
+            }
+        }
+    }
+
+    if let Ok(mut g) = runtime().lock() {
+        g.aux_labels = aux_labels;
+    }
+
+    Ok(())
+}
+
+/// Convert the shield window into a non-activating NSPanel scoped to the
+/// *single* active Space (`move_to_active_space` + `full_screen_auxiliary`,
+/// deliberately NOT `can_join_all_spaces`). That way the shield attaches to
+/// the disallowed app's full-screen Space instead of riding back onto the
+/// user's Desktop Space when they swipe away.
+#[cfg(target_os = "macos")]
+fn configure_macos_shield_panel(window: &tauri::WebviewWindow, show_immediately: bool) {
+    use tauri_nspanel::{
+        objc2_app_kit::NSWindowStyleMask, CollectionBehavior, PanelLevel, WebviewWindowExt,
+    };
+
+    let target = window.clone();
+    let _ = window.run_on_main_thread(move || match target.to_panel::<crate::AllowShieldPanel>() {
+        Ok(panel) => {
+            panel.set_style_mask(NSWindowStyleMask::NonactivatingPanel);
+            panel.set_level(PanelLevel::Floating.value());
+            panel.set_collection_behavior(
+                CollectionBehavior::new()
+                    .move_to_active_space()
+                    .full_screen_auxiliary()
+                    .ignores_cycle()
+                    .into(),
+            );
+            if show_immediately {
+                panel.order_front_regardless();
+            } else {
+                panel.hide();
+            }
+        }
+        Err(e) => {
+            log::warn!("allow_shield: failed to convert window to AllowShieldPanel: {e:?}");
+        }
+    });
+}
+
+fn shield_window_labels() -> Vec<String> {
+    let mut labels = vec![SHIELD_LABEL.to_string()];
+    if let Ok(g) = runtime().lock() {
+        labels.extend(g.aux_labels.iter().cloned());
+    }
+    labels
+}
+
+fn show_shield_windows(app: &AppHandle) {
+    let labels = shield_window_labels();
+    #[cfg(target_os = "macos")]
+    {
+        use tauri_nspanel::ManagerExt;
+
+        let handle = app.clone();
+        let _ = app.run_on_main_thread(move || {
+            for label in labels {
+                if let Ok(panel) = handle.get_webview_panel(&label) {
+                    panel.order_front_regardless();
+                } else if let Some(win) = handle.get_webview_window(&label) {
+                    let _ = win.show();
+                }
+            }
+        });
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        for label in labels {
+            if let Some(win) = app.get_webview_window(&label) {
+                let _ = win.show();
+            }
+        }
+    }
+}
+
+/// Hide (never destroy) the Calm Shield windows. Destroying a window that has
+/// been swizzled into an `NSPanel` via `tauri_nspanel::to_panel` triggers an
+/// uncaught AppKit/ObjC exception during event-loop teardown.
+///
+/// On macOS, when `force_hide_all_spaces` is `false` (allow mode is still
+/// running, user simply switched to another Space), panels whose
+/// `isOnActiveSpace` is `NO` stay parked on the inactive full-screen Space so
+/// even a half-swipe peek sees the shield already in place without ever
+/// appearing on the user's Desktop Space. When `force_hide_all_spaces` is
+/// `true` (allow session paused/ended), every panel hides unconditionally.
+#[allow(deprecated)] // cocoa crate; objc2 migration is separate work
+fn hide_shield_windows(app: &AppHandle, force_hide_all_spaces: bool) {
+    let labels = shield_window_labels();
+    #[cfg(target_os = "macos")]
+    {
+        use cocoa::base::{id, BOOL, YES};
+        use objc::{msg_send, sel, sel_impl};
+        use tauri_nspanel::ManagerExt;
+
+        let handle = app.clone();
+        let _ = app.run_on_main_thread(move || {
+            for label in labels {
+                let on_active_space = force_hide_all_spaces
+                    || handle
+                        .get_webview_window(&label)
+                        .and_then(|win| win.ns_window().ok())
+                        .map_or(true, |raw| unsafe {
+                            let ns_window = raw as id;
+                            let on_active: BOOL = msg_send![ns_window, isOnActiveSpace];
+                            on_active == YES
+                        });
+                if !on_active_space {
+                    continue;
+                }
+                if let Ok(panel) = handle.get_webview_panel(&label) {
+                    panel.hide();
+                } else if let Some(win) = handle.get_webview_window(&label) {
+                    let _ = win.hide();
+                }
+            }
+        });
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = force_hide_all_spaces;
+        for label in labels {
+            if let Some(win) = app.get_webview_window(&label) {
+                let _ = win.hide();
+            }
+        }
+    }
+}
+
+/// Return the latest payload to a freshly mounted `allow-shield` webview so
+/// the first paint doesn't wait for the next watcher tick.
+#[tauri::command]
+pub fn get_allow_shield_state() -> Option<ShieldPayload> {
+    runtime().lock().ok().and_then(|g| g.last_payload.clone())
+}
+
+/// Leave the Calm Shield by focusing Finder / desktop (macOS) or shell
+/// desktop (Windows), moving the user cleanly off any full-screen Space.
+/// Auto-dismiss happens once macOS/Windows actually switches foreground focus
+/// (held briefly on macOS so the shield covers the Space-slide animation).
+#[tauri::command]
+pub fn return_to_desktop_from_shield(_app: AppHandle) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    if let Ok(mut g) = runtime().lock() {
+        g.hold_until = Some(Instant::now() + Duration::from_millis(450));
+    }
+    focus_desktop_platform();
+    Ok(())
+}
+
+#[cfg(target_os = "macos")]
+fn find_macos_app_bundle(label: &str) -> Option<std::path::PathBuf> {
+    let mut dirs = vec![
+        std::path::PathBuf::from("/Applications"),
+        std::path::PathBuf::from("/System/Applications"),
+        std::path::PathBuf::from("/System/Applications/Utilities"),
+    ];
+    if let Some(home) = dirs::home_dir() {
+        dirs.push(home.join("Applications"));
+    }
+    for dir in dirs {
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.extension().and_then(|e| e.to_str()) != Some("app") {
+                continue;
+            }
+            let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("");
+            if stem.eq_ignore_ascii_case(label) {
+                return Some(path);
+            }
+            if let Ok(plist::Value::Dictionary(dict)) =
+                plist::Value::from_file(path.join("Contents/Info.plist"))
+            {
+                if dict
+                    .get("CFBundleExecutable")
+                    .and_then(|v| v.as_string())
+                    .is_some_and(|exec| exec.eq_ignore_ascii_case(label))
+                {
+                    return Some(path);
+                }
+            }
+        }
+    }
+    None
+}
+
+#[cfg(target_os = "macos")]
+fn focus_desktop_platform() {
+    // LaunchServices `open -b com.apple.finder` reliably switches macOS off a
+    // full-screen Space onto the desktop Space even from a non-activating panel.
+    let _ = std::process::Command::new("open")
+        .args(["-b", "com.apple.finder"])
+        .status();
+}
+
+#[cfg(target_os = "windows")]
+fn focus_desktop_platform() {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::UI::WindowsAndMessaging::{GetShellWindow, SetForegroundWindow};
+
+    unsafe {
+        let shell = GetShellWindow();
+        if shell != HWND::default() {
+            let _ = SetForegroundWindow(shell);
+        }
+    }
+}
+
+#[cfg(all(not(target_os = "macos"), not(target_os = "windows")))]
+fn focus_desktop_platform() {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn shield_tracker_waits_for_hide_then_triggers_and_auto_dismisses() {
+        let mut tracker = ShieldTracker::default();
+        let t0 = Instant::now();
+
+        // First sighting starts the settle delay — do not flash the shield yet.
+        assert_eq!(
+            tracker.on_frontmost_non_allowed(42, t0, false),
+            ShieldDecision::Wait
+        );
+        assert!(!tracker.is_active());
+
+        // Still inside the settle window.
+        assert_eq!(
+            tracker.on_frontmost_non_allowed(
+                42,
+                t0 + SHIELD_TRIGGER_DELAY - Duration::from_millis(1),
+                false
+            ),
+            ShieldDecision::Wait
+        );
+        assert!(!tracker.is_active());
+
+        // Same PID still frontmost once delay elapses -> raise shield.
+        assert_eq!(
+            tracker.on_frontmost_non_allowed(42, t0 + SHIELD_TRIGGER_DELAY, false),
+            ShieldDecision::Show
+        );
+        assert!(tracker.is_active());
+
+        // Subsequent ticks keep shield active without re-scanning/re-emitting.
+        assert_eq!(
+            tracker.on_frontmost_non_allowed(42, t0 + Duration::from_secs(2), false),
+            ShieldDecision::Keep
+        );
+
+        // Moving focus away dismisses immediately and idempotently.
+        assert_eq!(tracker.on_clear(), ShieldDecision::Dismiss);
+        assert!(!tracker.is_active());
+        assert_eq!(tracker.on_clear(), ShieldDecision::Wait);
+
+        // Immediate mode (e.g. native macOS full-screen Space) shows with zero delay.
+        assert_eq!(
+            tracker.on_frontmost_non_allowed(99, t0 + Duration::from_secs(3), true),
+            ShieldDecision::Show
+        );
+        assert!(tracker.is_active());
+    }
+
+    #[test]
+    fn shield_tracker_resets_timer_when_a_different_pid_takes_frontmost_before_trigger() {
+        let mut tracker = ShieldTracker::default();
+        let t0 = Instant::now();
+
+        assert_eq!(
+            tracker.on_frontmost_non_allowed(10, t0, false),
+            ShieldDecision::Wait
+        );
+        assert_eq!(
+            tracker.on_frontmost_non_allowed(20, t0 + Duration::from_millis(200), false),
+            ShieldDecision::Wait
+        );
+        // Not enough time elapsed since PID 20 took frontmost -> still waiting.
+        assert_eq!(
+            tracker.on_frontmost_non_allowed(
+                20,
+                t0 + Duration::from_millis(200) + SHIELD_TRIGGER_DELAY - Duration::from_millis(1),
+                false
+            ),
+            ShieldDecision::Wait
+        );
+        assert_eq!(
+            tracker.on_frontmost_non_allowed(
+                20,
+                t0 + Duration::from_millis(200) + SHIELD_TRIGGER_DELAY,
+                false
+            ),
+            ShieldDecision::Show
+        );
+    }
+
+    #[test]
+    fn effective_allowlist_apps_subtracts_overlapping_blocklist_entries() {
+        let path = std::env::temp_dir().join(format!("allow-shield-{}.json", std::process::id()));
+        let data = json!({
+            "settings": {"eulaAcceptedRevision": 1, "language": "en"},
+            "blocklists": [
+                {"id": "a", "name": "Planner", "mode": "allowlist", "apps": ["digital-habits-planner", "Notes", "Slack"]},
+                {"id": "b", "name": "No Chat", "mode": "blocklist", "apps": ["slack"]}
+            ],
+            "activeBlocks": [
+                {"blocklistId": "a", "endTime": 9999999999999u64},
+                {"blocklistId": "b", "endTime": 9999999999999u64}
+            ]
+        });
+        std::fs::write(&path, data.to_string()).unwrap();
+        crate::data_cache::invalidate(&path);
+
+        let snap = effective_allowlist_apps(&path).unwrap();
+        assert_eq!(snap.names, vec!["Planner"]);
+        assert_eq!(snap.apps, vec!["Notes", "digital-habits-planner"]);
+        assert_eq!(snap.language.as_deref(), Some("en"));
+
+        std::fs::remove_file(path).unwrap();
+    }
+}
