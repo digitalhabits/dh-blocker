@@ -1,11 +1,11 @@
 {
-    "macos": "3.13.0",
-    "windows": "3.13.0",
-    "ios": "3.13.0",
+    "macos": "3.14.0",
+    "windows": "3.14.0",
+    "ios": "3.14.0",
     "sha256": {
-        "macosPkg": "33ac122f79a927878126cde41dd50848288ca949a9a05098bfb544884485933f"
+        "macosPkg": "a1c80db472cbeece74b42e7659af9882906e4e1ece2b6f6b013595fe44f8be99"
     },
     "sizeBytes": {
-        "macosPkg": 19680070
+        "macosPkg": 19791627
     }
 }
