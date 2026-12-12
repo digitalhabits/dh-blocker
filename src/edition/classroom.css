@@ -170,9 +170,11 @@
     margin-inline: auto;
 }
 
+/* The top margin follows the window height so the heading, code box and
+   button sit near the middle with similar space above and below. */
 .classroom-join-intro {
     text-align: center;
-    margin: 40px 0 28px;
+    margin: clamp(40px, 12vh, 140px) 0 32px;
 }
 
 .classroom-join-title {
@@ -242,11 +244,6 @@
 .classroom-primary:disabled {
     opacity: 0.6;
     cursor: default;
-}
-
-.classroom-join-note {
-    text-align: center;
-    margin-top: 40px;
 }
 
 /* Before joining. */

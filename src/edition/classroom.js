@@ -32,7 +32,7 @@ const COPY = {
     en: {
         tabClassroom: 'Classroom', tabSelf: 'For myself',
         joinTitle: 'Join your class', joinLead: 'Type the code your teacher shows you.',
-        codeLabel: 'Classroom code', find: 'Find classroom', joinNote: 'You’ll see the classroom’s rules before anything changes.',
+        codeLabel: 'Classroom code', find: 'Find classroom',
         nextCode: 'Next lesson? Enter a classroom code', join: 'Join',
         previewCode: (code) => `Classroom ${code}`, until: (time) => `Until ${time}`,
         onlyThese: 'Only these will work', theseBlocked: 'These will be blocked', none: 'None',
@@ -67,7 +67,7 @@ const COPY = {
     da: {
         tabClassroom: 'Klasserum', tabSelf: 'For mig selv',
         joinTitle: 'Deltag i din klasse', joinLead: 'Skriv den kode, din lærer viser dig.',
-        codeLabel: 'Klasserummets kode', find: 'Find klasserum', joinNote: 'Du ser klasserummets regler, før noget ændres.',
+        codeLabel: 'Klasserummets kode', find: 'Find klasserum',
         nextCode: 'Næste lektion? Skriv en kode', join: 'Deltag',
         previewCode: (code) => `Klasserum ${code}`, until: (time) => `Indtil ${time}`,
         onlyThese: 'Kun disse virker', theseBlocked: 'Disse blokeres', none: 'Ingen',
@@ -212,13 +212,12 @@ function showJoin() {
             <h2 class="classroom-join-title">${t('joinTitle')}</h2>
             <p class="classroom-muted">${t('joinLead')}</p>
         </div>`}
-        <label for="classroom-room-code" class="classroom-label">${t(notice ? 'nextCode' : 'codeLabel')}</label>
+        ${notice ? `<label for="classroom-room-code" class="classroom-label">${t('nextCode')}</label>` : ''}
         <div class="classroom-code-row">
-            <input id="classroom-room-code" class="classroom-code" name="code" placeholder="KLM-482" maxlength="7" autocomplete="off" autocapitalize="characters" spellcheck="false">
+            <input id="classroom-room-code" class="classroom-code" name="code" aria-label="${t('codeLabel')}" placeholder="KLM-482" maxlength="7" autocomplete="off" autocapitalize="characters" spellcheck="false">
             <button type="submit" class="classroom-primary">${t(notice ? 'join' : 'find')}</button>
         </div>
-        <p class="form-hint warning hidden" data-room-error role="alert"></p>
-        ${notice ? '' : `<p class="classroom-muted classroom-join-note">${t('joinNote')}</p>`}`;
+        <p class="form-hint warning hidden" data-room-error role="alert"></p>`;
 }
 
 function previewHtml({ room, code, missingApps }) {
