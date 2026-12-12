@@ -192,7 +192,6 @@ mod tcc {
     use std::os::raw::c_void;
 
     // OSType four-char codes, big-endian packed.
-    const TYPE_APPLICATION_BUNDLE_ID: u32 = u32::from_be_bytes(*b"bund");
     const TYPE_WILDCARD: u32 = u32::from_be_bytes(*b"****");
 
     #[repr(C)]
@@ -226,11 +225,18 @@ mod tcc {
                 descriptor_type: 0,
                 data_handle: std::ptr::null_mut(),
             };
-            let bytes = bundle_id.as_bytes();
+            // Address the running browser by process id. Addressed by bundle
+            // id, this query has been seen never to return for a running
+            // Chrome, and first-run waits on it. A browser that is not
+            // running reports -600, as the bundle-id form does.
+            let Some(pid) = crate::running_apps::first_pid(&[bundle_id]) else {
+                return -600;
+            };
+            const TYPE_KERNEL_PROCESS_ID: u32 = u32::from_be_bytes(*b"kpid");
             let create = AECreateDesc(
-                TYPE_APPLICATION_BUNDLE_ID,
-                bytes.as_ptr() as *const c_void,
-                bytes.len() as isize,
+                TYPE_KERNEL_PROCESS_ID,
+                &pid as *const i32 as *const c_void,
+                std::mem::size_of::<i32>() as isize,
                 &mut target,
             );
             if create != 0 {
