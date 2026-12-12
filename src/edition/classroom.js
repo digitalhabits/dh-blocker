@@ -43,8 +43,8 @@ const COPY = {
         privacy: 'Your teacher sees whether blocking is on. Nothing else.',
         nameLabel: 'Your name', nameHint: 'Your teacher sees this name.',
         cancel: 'Cancel', joinClassroom: 'Join classroom',
-        inClassroom: (time, teacher) => teacher ? `In a classroom with ${teacher} until ${time}` : `In a classroom until ${time}`,
-        checkedIn: (name, left) => `Checked in as ${name} · ${left}`,
+        roomWhen: (teacher, time, left) => `${teacher ? `With ${teacher} · ends` : 'Ends'} ${time} · ${left}`,
+        checkedIn: (name) => `Checked in as ${name}`,
         minutesLeft: (n) => n === 1 ? '1 minute left' : `${n} minutes left`,
         leave: 'Leave', worksNow: 'What works right now', blockedNow: 'What’s blocked right now',
         websites: 'Websites', apps: 'Apps', allWebsites: 'All websites', allApps: 'All apps',
@@ -77,8 +77,8 @@ const COPY = {
         privacy: 'Din lærer kan se, om blokeringen er slået til. Intet andet.',
         nameLabel: 'Dit navn', nameHint: 'Din lærer ser dette navn.',
         cancel: 'Annullér', joinClassroom: 'Deltag i klasserummet',
-        inClassroom: (time, teacher) => teacher ? `I et klasserum med ${teacher} til ${time}` : `I et klasserum til ${time}`,
-        checkedIn: (name, left) => `Deltager som ${name} · ${left}`,
+        roomWhen: (teacher, time, left) => `${teacher ? `Med ${teacher} · slutter` : 'Slutter'} ${time} · ${left}`,
+        checkedIn: (name) => `Deltager som ${name}`,
         minutesLeft: (n) => n === 1 ? '1 minut tilbage' : `${n} minutter tilbage`,
         leave: 'Forlad', worksNow: 'Det virker lige nu', blockedNow: 'Det er blokeret lige nu',
         websites: 'Hjemmesider', apps: 'Apps', allWebsites: 'Alle hjemmesider', allApps: 'Alle apps',
@@ -167,9 +167,9 @@ function roomCard(room) {
     return `<div class="classroom-card">
         <div class="classroom-card-head">
             <div>
-                <p class="classroom-eyebrow">${escapeHtml(t('inClassroom', endTime(room.endsAt), room.teacher))}</p>
                 <h2 class="classroom-title">${escapeHtml(room.name)}</h2>
-                <p class="classroom-muted">${escapeHtml(t('checkedIn', room.studentName, t('minutesLeft', left)))}</p>
+                <p class="classroom-muted">${escapeHtml(t('roomWhen', room.teacher, endTime(room.endsAt), t('minutesLeft', left)))}</p>
+                <p class="classroom-muted classroom-checked-in">${escapeHtml(t('checkedIn', room.studentName))}</p>
                 ${room.line ? `<p class="classroom-line">${escapeHtml(room.line)}</p>` : ''}
             </div>
             <button type="button" class="modal-btn cancel-btn classroom-leave-btn" data-room-action="leave">${t('leave')}</button>

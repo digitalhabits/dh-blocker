@@ -72,6 +72,48 @@
     }
   }
 
+  // ---- Classroom ------------------------------------------------------
+  // A block that comes from a classroom speaks about the lesson: which
+  // classroom blocks the site and when it ends. No space pill, no start time.
+  if (source === "classroom") {
+    let site = originalUrl;
+    try {
+      site = new URL(originalUrl).hostname.replace(/^www\./, "");
+    } catch {
+      // Keep whatever was passed; an unparseable address is still shown.
+    }
+    const room = blocklistName || (da ? "klasserummet" : "the classroom");
+    const allow = blockMode === "allowlist";
+    document.querySelector("h1").textContent = da ? "Blokeret i timen" : "Blocked during class";
+    if (subtitleEl) {
+      subtitleEl.textContent = da
+        ? allow
+          ? `${site} er ikke en af de hjemmesider, der virker i ${room}.`
+          : `${site} er blokeret i ${room}.`
+        : allow
+          ? `${site} isn't one of the sites that work in ${room}.`
+          : `${site} is blocked in ${room}.`;
+    }
+    document.getElementById("row-url").hidden = true;
+    if (endsAt) {
+      setText("ends-label", da ? "Klasserummet slutter" : "Classroom ends");
+      const renderLeft = () => {
+        const minutes = Math.ceil((endsAt - Date.now()) / 60000);
+        const left = da
+          ? `${minutes} ${minutes === 1 ? "minut" : "minutter"} tilbage`
+          : `${minutes} ${minutes === 1 ? "minute" : "minutes"} left`;
+        setText("countdown", formatClock(endsAt));
+        setText("ends-at-suffix", minutes > 0 ? " · " + left : "");
+      };
+      renderLeft();
+      setInterval(renderLeft, 15000);
+      show("row-ends");
+    } else {
+      document.querySelector(".details").hidden = true;
+    }
+    return;
+  }
+
   // ---- Blocklist pill -------------------------------------------------
   if (blocklistName) {
     setText("pill-name", blocklistName);

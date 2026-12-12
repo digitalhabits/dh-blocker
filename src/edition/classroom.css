@@ -76,13 +76,6 @@
     padding: 10px 20px;
 }
 
-.classroom-eyebrow {
-    margin: 0 0 4px;
-    font-size: 14px;
-    font-weight: 600;
-    color: var(--primary-btn-bg);
-}
-
 .classroom-title {
     margin: 0;
     font-family: var(--font-heading);
@@ -476,4 +469,9 @@
 
 .classroom-preview .classroom-label {
     margin-top: 12px;
+}
+
+.classroom-checked-in {
+    margin-top: 2px;
+    font-size: 14px;
 }
