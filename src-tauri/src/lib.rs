@@ -248,7 +248,10 @@ pub fn run() {
     unsafe {
         use windows::core::PCWSTR;
         use windows::Win32::UI::Shell::SetCurrentProcessExplicitAppUserModelID;
-        let aumid: Vec<u16> = "com.reddblock\0".encode_utf16().collect();
+        let aumid: Vec<u16> = product_identity::BUNDLE_ID
+            .encode_utf16()
+            .chain(std::iter::once(0))
+            .collect();
         if let Err(e) = SetCurrentProcessExplicitAppUserModelID(PCWSTR(aumid.as_ptr())) {
             log::warn!("SetCurrentProcessExplicitAppUserModelID failed: {e}");
         }
@@ -632,7 +635,7 @@ pub fn run() {
             #[cfg(target_os = "windows")]
             {
                 let win_builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
-                    .title("Digital Habits: Blocker")
+                    .title(product_identity::PRODUCT_DISPLAY_NAME)
                     .inner_size(840.0, 750.0)
                     .min_inner_size(400.0, 360.0)
                     .resizable(true)

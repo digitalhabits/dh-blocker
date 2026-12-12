@@ -11,6 +11,8 @@
 # scrubs stale user LaunchAgents so login items don't point at deleted
 # app paths before the new build re-registers autostart.
 
+EDITION="$(cat "$(dirname "$0")/edition")" || exit 1
+
 set +e
 
 LOG=/var/log/redd-block-pkg-postinstall.log
@@ -18,17 +20,20 @@ exec > >(tee -a "$LOG") 2>&1
 echo "=== postinstall $(date '+%F %T') ==="
 
 APP_PATH='/Applications/Digital Habits Blocker.app'
+if [[ "$EDITION" == "classroom" ]]; then
+    APP_PATH='/Applications/Blocker Classroom.app'
+fi
 LEGACY_REDD_BLOCKER_APP_PATH='/Applications/ReDD Blocker.app'
 LEGACY_REDD_BLOCK_APP_PATH='/Applications/ReDD Block.app'
 FRISTED_APP_PATH='/Applications/Fristed.app'
 
-if [ -d "$LEGACY_REDD_BLOCKER_APP_PATH" ]; then
+if [[ "$EDITION" == "regular" && -d "$LEGACY_REDD_BLOCKER_APP_PATH" ]]; then
     rm -rf "$LEGACY_REDD_BLOCKER_APP_PATH" && echo "removed legacy app: $LEGACY_REDD_BLOCKER_APP_PATH"
 fi
-if [ -d "$LEGACY_REDD_BLOCK_APP_PATH" ]; then
+if [[ "$EDITION" == "regular" && -d "$LEGACY_REDD_BLOCK_APP_PATH" ]]; then
     rm -rf "$LEGACY_REDD_BLOCK_APP_PATH" && echo "removed legacy app: $LEGACY_REDD_BLOCK_APP_PATH"
 fi
-if [ -d "$FRISTED_APP_PATH" ]; then
+if [[ "$EDITION" == "regular" && -d "$FRISTED_APP_PATH" ]]; then
     rm -rf "$FRISTED_APP_PATH" && echo "removed legacy app: $FRISTED_APP_PATH"
 fi
 
@@ -83,7 +88,9 @@ scrub_stale_autostart_plists_for_user() {
         fi
     done
 }
-scrub_stale_autostart_plists_for_user "$TARGET_USER" "$TARGET_UID"
+if [[ "$EDITION" == "regular" ]]; then
+    scrub_stale_autostart_plists_for_user "$TARGET_USER" "$TARGET_UID"
+fi
 
 # launchctl asuser runs the command in the target user's bootstrap
 # domain so the GUI shows up on their session. `open` passes our
@@ -93,5 +100,5 @@ scrub_stale_autostart_plists_for_user "$TARGET_USER" "$TARGET_UID"
 launchctl asuser "$TARGET_UID" /usr/bin/env -u TMPDIR /usr/bin/open "$APP_PATH" || \
     sudo -u "$TARGET_USER" /usr/bin/env -u TMPDIR /usr/bin/open "$APP_PATH"
 
-echo "postinstall launched Digital Habits Blocker for $TARGET_USER"
+echo "postinstall launched $APP_PATH for $TARGET_USER"
 exit 0
