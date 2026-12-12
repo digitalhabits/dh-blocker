@@ -43,7 +43,14 @@ pub fn set_blocked_apps(
     if slot.is_none() {
         *slot = Some(app_watcher::start(Some(app)));
     }
-    if let Some(h) = slot.as_ref() {
+    if let Some(h) = slot.as_mut() {
+        #[cfg(feature = "classroom")]
+        {
+            let path = super::canonical_data_path_static();
+            if apply_classroom_policy(h, &path) {
+                return;
+            }
+        }
         h.set_policy(
             apps,
             newly_added,
@@ -154,9 +161,6 @@ pub fn list_pending_blocking_warnings() -> Vec<app_watcher::PendingBlockingWarni
 /// merge so allowlist enforcement survives periodic syncs and `save_data`.
 pub fn sync_blocked_apps_from_disk(app: &AppHandle) {
     let path = super::canonical_data_path_static();
-    let desired_blocked = crate::native_host::derive_blocked_apps(&path);
-    let desired_allowed = crate::native_host::derive_allowed_apps(&path);
-    let allowlist_active = !desired_allowed.is_empty();
     let state = app.state::<AppWatcherState>();
     let mut slot = match state.0.lock() {
         Ok(s) => s,
@@ -165,26 +169,70 @@ pub fn sync_blocked_apps_from_disk(app: &AppHandle) {
     if slot.is_none() {
         *slot = Some(app_watcher::start(Some(app.clone())));
     }
-    let Some(handle) = slot.as_ref() else {
+    let Some(handle) = slot.as_mut() else {
         return;
     };
-    let previous_blocked: HashSet<String> = handle.current_apps().into_iter().collect();
-    let newly_added_blocked: Vec<String> = desired_blocked
-        .iter()
-        .filter(|a| !previous_blocked.contains(*a))
-        .cloned()
-        .collect();
-    // No explicit block-start flag from disk sync: the watcher derives the
-    // inactive→active transition from its own previous state (see
-    // `app_watcher::allowlist_block_started`), so this sync arms the
-    // warning sweep exactly when the file flips into an allow block.
-    handle.set_policy(
+    #[cfg(feature = "classroom")]
+    if apply_classroom_policy(handle, &path) {
+        return;
+    }
+    let desired_blocked = crate::native_host::derive_personal_blocked_apps(&path);
+    let desired_allowed = crate::native_host::derive_personal_allowed_apps(&path);
+    let allowlist_active = !desired_allowed.is_empty();
+    // The watcher detects personal allowlist starts from its previous state.
+    apply_disk_policy(
+        handle,
         desired_blocked,
-        newly_added_blocked,
         desired_allowed,
         allowlist_active,
         false,
     );
+}
+
+fn apply_disk_policy(
+    handle: &Handle,
+    blocked: Vec<String>,
+    allowed: Vec<String>,
+    allowlist_active: bool,
+    allowlist_started: bool,
+) {
+    let previous_blocked: HashSet<String> = handle.current_apps().into_iter().collect();
+    let newly_added = blocked
+        .iter()
+        .filter(|app| !previous_blocked.contains(*app))
+        .cloned()
+        .collect();
+    handle.set_policy(
+        blocked,
+        newly_added,
+        allowed,
+        allowlist_active,
+        allowlist_started,
+    );
+}
+
+#[cfg(feature = "classroom")]
+fn apply_classroom_policy(handle: &mut Handle, path: &std::path::Path) -> bool {
+    let room = crate::classroom_policy::active_room(path, crate::classroom_policy::clock_ms())
+        .filter(|room| !room.apps.is_empty());
+    let allowlist_started = handle.track_classroom_allowlist(
+        room.as_ref()
+            .filter(|room| room.is_allowlist())
+            .map(|room| room.join_epoch.as_str()),
+    );
+    let Some(room) = room else {
+        return false;
+    };
+    let (blocked, allowed, allowlist_active) =
+        crate::native_host::desired_classroom_apps(path, &room);
+    apply_disk_policy(
+        handle,
+        blocked,
+        allowed,
+        allowlist_active,
+        allowlist_started,
+    );
+    true
 }
 
 pub fn register(app: &tauri::App) {
