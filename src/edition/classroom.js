@@ -36,10 +36,9 @@ const COPY = {
         nextCode: 'Next lesson? Enter a classroom code', join: 'Join',
         previewCode: (code) => `Classroom ${code}`, until: (time) => `Until ${time}`,
         onlyThese: 'Only these will work', theseBlocked: 'These will be blocked', none: 'None',
-        appsClose: (allow) => allow ? 'Other apps you have open will close. Save your work first.' : 'Blocked apps you have open will close. Save your work first.',
         browserTip: 'To visit an allowed website, use a browser the classroom also allows.',
         missing: (apps) => `Not found on this computer: ${apps}.`,
-        leaveRule: (code, words) => code ? 'To leave early, you’ll need a code from your teacher.' : `To leave early, you’ll type ${words} words.`,
+        leaveRule: (code, words) => `If you need to leave early, you can ${!code ? `type ${words} words` : words ? `enter a code from your teacher or type ${words} words` : 'enter a code from your teacher'} (your teacher will see that you left).`,
         privacy: 'Your teacher sees whether blocking is on. Nothing else.',
         nameLabel: 'Your name', nameHint: 'Your teacher sees this name.',
         cancel: 'Cancel', joinClassroom: 'Join classroom',
@@ -62,7 +61,7 @@ const COPY = {
         errService: 'The classroom service couldn’t finish that. Try again.',
         errRules: 'This classroom’s rules couldn’t be checked. Ask your teacher for a new code.',
         errName: 'Enter the name your teacher should see.', errSave: 'The classroom couldn’t be saved on this computer. Try joining again.',
-        errWrongCode: 'That code didn’t match.', errDevice: 'This computer couldn’t finish that. Try again.',
+        errWrongCode: 'That code didn’t match.', errTooManyCodes: 'Too many wrong codes. Wait 30 seconds, then try again.', orCode: 'Or enter the leave code from your teacher.', useCode: 'Use code', errDevice: 'This computer couldn’t finish that. Try again.',
     },
     da: {
         tabClassroom: 'Klasserum', tabSelf: 'For mig selv',
@@ -71,10 +70,9 @@ const COPY = {
         nextCode: 'Næste lektion? Skriv en kode', join: 'Deltag',
         previewCode: (code) => `Klasserum ${code}`, until: (time) => `Indtil ${time}`,
         onlyThese: 'Kun disse virker', theseBlocked: 'Disse blokeres', none: 'Ingen',
-        appsClose: (allow) => allow ? 'Andre åbne apps bliver lukket. Gem dit arbejde først.' : 'Åbne blokerede apps bliver lukket. Gem dit arbejde først.',
         browserTip: 'Brug en browser, som klasserummet også tillader, for at besøge en tilladt hjemmeside.',
         missing: (apps) => `Findes ikke på denne computer: ${apps}.`,
-        leaveRule: (code, words) => code ? 'For at gå før tid skal du have en kode fra din lærer.' : `For at gå før tid skal du skrive ${words} ord.`,
+        leaveRule: (code, words) => `Hvis du har brug for at gå før tid, kan du ${!code ? `skrive ${words} ord` : words ? `indtaste en kode fra din lærer eller skrive ${words} ord` : 'indtaste en kode fra din lærer'} (din lærer kan se, at du er gået).`,
         privacy: 'Din lærer kan se, om blokeringen er slået til. Intet andet.',
         nameLabel: 'Dit navn', nameHint: 'Din lærer ser dette navn.',
         cancel: 'Annullér', joinClassroom: 'Deltag i klasserummet',
@@ -97,7 +95,7 @@ const COPY = {
         errService: 'Klasserumstjenesten kunne ikke gøre det færdigt. Prøv igen.',
         errRules: 'Klasserummets regler kunne ikke tjekkes. Bed din lærer om en ny kode.',
         errName: 'Skriv det navn, din lærer skal se.', errSave: 'Klasserummet kunne ikke gemmes på denne computer. Prøv at deltage igen.',
-        errWrongCode: 'Koden passede ikke.', errDevice: 'Denne computer kunne ikke gøre det færdigt. Prøv igen.',
+        errWrongCode: 'Koden passede ikke.', errTooManyCodes: 'For mange forkerte koder. Vent 30 sekunder, og prøv igen.', orCode: 'Eller indtast koden fra din lærer.', useCode: 'Brug kode', errDevice: 'Denne computer kunne ikke gøre det færdigt. Prøv igen.',
     },
 };
 
@@ -224,13 +222,14 @@ function previewHtml({ room, code, missingApps }) {
     const allow = room.mode === 'allowlist';
     const items = [...room.websites, ...room.apps];
     const notes = [
-        room.apps.length && t('appsClose', allow),
-        allow && room.apps.length && room.websites.length && t('browserTip'),
-        t('leaveRule', room.leave.type === 'code', room.leave.words),
         t('privacy'),
+        t('leaveRule', room.leave.type === 'code', room.leave.words),
+        allow && room.apps.length && room.websites.length && t('browserTip'),
     ].filter(Boolean);
-    return `<p class="classroom-eyebrow">${escapeHtml(t('previewCode', formatRoomCode(code)))}</p>
-        <h2 class="classroom-title" tabindex="-1" data-room-focus>${escapeHtml(room.name)}</h2>
+    return `<div class="classroom-preview-head">
+            <h2 class="classroom-title" tabindex="-1" data-room-focus>${escapeHtml(room.name)}</h2>
+            <span class="classroom-preview-code" aria-label="${escapeHtml(t('previewCode', formatRoomCode(code)))}">${escapeHtml(formatRoomCode(code))}</span>
+        </div>
         <p class="classroom-muted">${escapeHtml(t('until', endTime(room.endsAt)))}</p>
         ${room.line ? `<p class="classroom-line">${escapeHtml(room.line)}</p>` : ''}
         <div class="classroom-card classroom-chips-card">
@@ -260,20 +259,26 @@ function showPreview(current) {
 // --- Leave: a dialog styled like the normal override challenge --------------
 
 function leaveHtml(room) {
+    // A classroom's code always leaves; some also let a student type their way out.
     const code = room.leave.type === 'code';
+    const words = room.leave.words;
+    const codeField = (focus) => `<input id="classroom-leave-code" class="form-input" name="code" inputmode="numeric" maxlength="4" autocomplete="off" aria-label="${t('codeFromTeacher')}"${focus ? ' data-room-focus' : ''}>`;
     return `<div class="start-confirm-header-room"><h3 id="classroom-dialog-title">${escapeHtml(t('leaveTitle', room.name))}</h3></div>
         <p class="classroom-muted">${t('leaveLead')}</p>
-        ${code ? `<p class="override-challenge-instruction challenge-char-instruction">${t('enterCode')}</p>
-            <label for="classroom-leave-code" class="classroom-label">${t('codeFromTeacher')}</label>
-            <input id="classroom-leave-code" class="form-input" name="code" inputmode="numeric" maxlength="4" autocomplete="off" data-room-focus>` : `
+        ${words ? `
             <p class="override-challenge-instruction challenge-char-instruction">${t('typeThis')}</p>
             <div id="classroom-challenge-text" class="challenge-text"></div>
             <textarea id="classroom-challenge-input" class="challenge-input" aria-label="${t('typeHere')}" placeholder="${t('typeHere')}" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-room-focus></textarea>
-            <div class="challenge-progress"><div id="classroom-progress-bar" class="challenge-progress-bar"></div></div>`}
+            <div class="challenge-progress"><div id="classroom-progress-bar" class="challenge-progress-bar"></div></div>` : ''}
+        ${code && words ? `<p class="classroom-muted classroom-leave-or">${t('orCode')}</p>
+            <div class="classroom-leave-code-row">${codeField(false)}
+                <button type="submit" class="modal-btn cancel-btn" data-leave-with-code>${t('useCode')}</button></div>` : ''}
+        ${code && !words ? `<p class="override-challenge-instruction challenge-char-instruction">${t('enterCode')}</p>
+            <label for="classroom-leave-code" class="classroom-label">${t('codeFromTeacher')}</label>${codeField(true)}` : ''}
         <p class="form-hint warning hidden" data-room-error role="alert"></p>
         <div class="modal-buttons start-confirm-actions">
             <button type="button" class="modal-btn black-btn start-confirm-primary-btn" data-room-action="close">${t('stay')}</button>
-            <button type="submit" class="modal-btn cancel-btn">${t('leaveClassroom')}</button>
+            <button type="submit" class="modal-btn cancel-btn" data-leave-confirm>${t('leaveClassroom')}</button>
         </div>`;
 }
 
@@ -282,12 +287,12 @@ function showLeave(room) {
     leaveSession = current;
     modal.classList.remove('hidden');
     modal.firstElementChild.innerHTML = leaveHtml(room);
-    if (room.leave.type === 'challenge') {
+    if (room.leave.words) {
         current.challenge = createChallengeController({
             textEl: document.getElementById('classroom-challenge-text'),
             inputEl: document.getElementById('classroom-challenge-input'),
             progressBarEl: document.getElementById('classroom-progress-bar'),
-            confirmBtnEl: modal.querySelector('[type="submit"]'),
+            confirmBtnEl: modal.querySelector('[data-leave-confirm]'),
             modalContentEl: modal.firstElementChild,
         });
         current.challenge.open({ difficulty: { type: 'random-words', count: room.leave.words } });
@@ -433,12 +438,14 @@ function scheduleExpiry() {
 async function leaveRoom(current, codeInput) {
     const room = current.room;
     if (room.joinEpoch !== activeRoom()?.joinEpoch) return;
-    if (current.challenge && current.challenge.handleConfirm().status !== 'ok') return;
-    const result = await invoke('classroom_leave_room', { joinEpoch: room.joinEpoch, code: codeInput });
+    // A typed code is its own way out and does not wait for the typing challenge.
+    const code = codeInput.trim();
+    if (!code && current.challenge && current.challenge.handleConfirm().status !== 'ok') return;
+    const result = await invoke('classroom_leave_room', { joinEpoch: room.joinEpoch, code });
     if (leaveSession !== current) return;
-    if (result === 'wrongCode') {
-        showError(current, t('errWrongCode'));
-        modal.querySelector('[name="code"]').select();
+    if (result === 'wrongCode' || result === 'tooManyCodes') {
+        showError(current, t(result === 'wrongCode' ? 'errWrongCode' : 'errTooManyCodes'));
+        modal.querySelector('[name="code"]')?.select();
         return;
     }
     if (result === 'left') reportLeft(room);
@@ -450,7 +457,8 @@ async function submit(event, current) {
     if (!current || current.busy) return;
     const form = event.currentTarget;
     const fields = new FormData(form);
-    const button = form.querySelector('[type="submit"]');
+    // In the leave dialog the typing challenge owns the last button, so only the pressed one is held.
+    const button = event.submitter ?? form.querySelector('[data-leave-with-code]') ?? form.querySelector('[type="submit"]');
     current.busy = true;
     button.disabled = true;
     showError(current, '');

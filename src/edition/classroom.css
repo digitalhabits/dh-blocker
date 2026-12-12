@@ -357,3 +357,39 @@
     background: var(--redd-warm-grey);
     color: var(--text-primary);
 }
+
+/* Leave: the teacher's code beside the typing challenge. */
+.classroom-leave-or {
+    margin: 18px 0 8px;
+}
+
+.classroom-leave-code-row {
+    display: flex;
+    gap: 8px;
+}
+
+.classroom-leave-code-row .form-input {
+    flex: 0 1 9rem;
+    text-align: center;
+    letter-spacing: 0.2em;
+}
+
+/* Before joining: the classroom's name with its code at the top right. */
+.classroom-preview-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 16px;
+}
+
+.classroom-preview-head .classroom-title {
+    min-width: 0;
+}
+
+.classroom-preview-code {
+    flex: none;
+    font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+    font-size: 14px;
+    letter-spacing: 0.08em;
+    color: var(--text-muted);
+}

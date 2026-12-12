@@ -1,5 +1,7 @@
 use super::*;
-use crate::native_host::{derive_allowed_apps, derive_blocked_apps, derive_payload};
+use crate::native_host::{
+    classroom_watcher_apps, derive_allowed_apps, derive_blocked_apps, derive_payload,
+};
 use serde_json::json;
 
 struct Fixture {
@@ -253,4 +255,82 @@ fn a_room_update_brings_the_other_names_its_apps_run_under() {
         active_room(&fixture.path, now).unwrap().apps,
         ["Microsoft Word", "WINWORD"]
     );
+}
+
+#[test]
+fn the_code_always_opens_the_way_out_and_typing_only_where_the_teacher_allows_it() {
+    let salt = "0123456789abcdef";
+    let hash = format!("{:x}", Sha256::digest(format!("{salt}:0123")));
+    // As the room service sends them, so the field names are part of the test.
+    let leave = |words: serde_json::Value| -> Leave {
+        let mut rule = json!({ "type": "code", "salt": salt, "codeHash": hash });
+        if !words.is_null() {
+            rule["words"] = words;
+        }
+        serde_json::from_value(rule).unwrap()
+    };
+    let (locked, typing) = (leave(json!(null)), leave(json!(30)));
+    // No typing exit: only the right code leaves.
+    assert!(!leave_allowed(&locked, None));
+    assert!(!leave_allowed(&locked, Some("")));
+    assert!(!leave_allowed(&locked, Some("9999")));
+    assert!(leave_allowed(&locked, Some("0123")));
+    // A typing exit: the finished challenge leaves without a code, and a wrong code still does not.
+    assert!(leave_allowed(&typing, None));
+    assert!(leave_allowed(&typing, Some(" ")));
+    assert!(leave_allowed(&typing, Some("0123")));
+    assert!(!leave_allowed(&typing, Some("9999")));
+    assert!(leave_allowed(&Leave::Challenge { words: 15 }, None));
+
+    // The word count is bounded like a plain challenge's.
+    let fixture = Fixture::new();
+    let mut room = fixture.room(Mode::Blocklist, &["room.example"], &[]);
+    room.leave = leave(json!(150));
+    assert!(room.is_valid_at(fixture.started_at));
+    room.leave = leave(json!(151));
+    assert!(!room.is_valid_at(fixture.started_at));
+    room.leave = leave(json!(0));
+    assert!(!room.is_valid_at(fixture.started_at));
+}
+
+#[test]
+fn wrong_codes_pause_further_tries() {
+    let mut guard = CodeGuard::default();
+    guard.record(false, 1_000);
+    guard.record(false, 2_000);
+    assert!(!guard.locked(2_000));
+    guard.record(false, 3_000);
+    assert!(guard.locked(3_000));
+    assert!(guard.locked(3_000 + CODE_PAUSE_MS - 1));
+    assert!(!guard.locked(3_000 + CODE_PAUSE_MS));
+    // One more wrong try after the pause starts another; the right code clears the count.
+    guard.record(false, 40_000);
+    assert!(guard.locked(40_001));
+    guard.record(true, 80_000);
+    guard.record(false, 80_001);
+    assert!(!guard.locked(80_002));
+}
+
+#[test]
+fn a_classroom_hides_the_apps_it_blocks_and_quits_only_what_the_student_blocked() {
+    let fixture = Fixture::new();
+    // "Lesson Tool" is also on the student's own block list.
+    let room = fixture.room(
+        Mode::Blocklist,
+        &["room.example"],
+        &["Room Tool", "Lesson Tool"],
+    );
+    fixture.join(&room);
+    let (quit, hidden, allowed, allow_on) = classroom_watcher_apps(&fixture.path, &room);
+    assert_eq!(quit, ["Lesson Tool"]);
+    assert_eq!(hidden, ["Room Tool"]);
+    assert_eq!(allowed, ["Personal Tool"]);
+    assert!(allow_on);
+
+    // An allow-only classroom names nothing to hide: allow mode already hides the rest.
+    let allow_room = fixture.room(Mode::Allowlist, &[], &["Room Tool"]);
+    let (quit, hidden, allowed, allow_on) = classroom_watcher_apps(&fixture.path, &allow_room);
+    assert!(quit.is_empty() && hidden.is_empty());
+    assert_eq!(allowed, ["Room Tool"]);
+    assert!(allow_on);
 }

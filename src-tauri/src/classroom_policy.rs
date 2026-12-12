@@ -40,8 +40,17 @@ impl Mode {
     rename_all_fields = "camelCase"
 )]
 enum Leave {
-    Challenge { words: u16 },
-    Code { salt: String, code_hash: String },
+    Challenge {
+        words: u16,
+    },
+    /// The teacher's code always leaves. `words` adds a typing exit a student
+    /// can use alone; without it the code is the only way out before the end.
+    Code {
+        salt: String,
+        code_hash: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        words: Option<u16>,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -154,11 +163,19 @@ impl Room {
                 .all(|s| !s.trim().is_empty())
             && match &self.leave {
                 Leave::Challenge { words } => (1..=MAX_CHALLENGE_WORDS).contains(words),
-                Leave::Code { salt, code_hash } => {
+                Leave::Code {
+                    salt,
+                    code_hash,
+                    words,
+                } => {
                     (16..=64).contains(&salt.len())
                         && is_lower_hex(salt)
                         && code_hash.len() == 64
                         && is_lower_hex(code_hash)
+                        && match words {
+                            Some(words) => (1..=MAX_CHALLENGE_WORDS).contains(words),
+                            None => true,
+                        }
                 }
             }
     }
@@ -284,12 +301,64 @@ pub(crate) fn classroom_save_room(app: AppHandle, room: Room) -> Result<(), Stri
     Ok(())
 }
 
+/// Whether a request to leave may go ahead. A request without a code is the
+/// typing challenge, which the window checks, so it passes only where the room
+/// has one. Anything unclear keeps the student in the room: it ends on its own
+/// and the teacher can end it or give the code.
+fn leave_allowed(leave: &Leave, code: Option<&str>) -> bool {
+    match leave {
+        Leave::Challenge { .. } => true,
+        Leave::Code {
+            salt,
+            code_hash,
+            words,
+        } => match code.map(str::trim).filter(|input| !input.is_empty()) {
+            Some(input) => matches_leave_code(input, salt, code_hash),
+            None => words.is_some(),
+        },
+    }
+}
+
+const CODE_PAUSE_MS: u64 = 30_000;
+const CODE_TRIES: u32 = 3;
+
+/// Four digits can be guessed by trying them all, so wrong codes pause further
+/// tries: three in a row, and each one after that, cost 30 seconds.
+#[derive(Default)]
+struct CodeGuard {
+    wrong: u32,
+    locked_until: u64,
+}
+
+impl CodeGuard {
+    fn locked(&self, now_ms: u64) -> bool {
+        now_ms < self.locked_until
+    }
+
+    fn record(&mut self, right: bool, now_ms: u64) {
+        if right {
+            *self = Self::default();
+            return;
+        }
+        self.wrong += 1;
+        if self.wrong >= CODE_TRIES {
+            self.locked_until = now_ms + CODE_PAUSE_MS;
+        }
+    }
+}
+
+static CODE_GUARD: Mutex<CodeGuard> = Mutex::new(CodeGuard {
+    wrong: 0,
+    locked_until: 0,
+});
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) enum LeaveResult {
     Left,
     Gone,
     WrongCode,
+    TooManyCodes,
 }
 
 #[tauri::command]
@@ -301,10 +370,18 @@ pub(crate) fn classroom_leave_room(
     let path = crate::commands::get_data_path(&app);
     if let Some(room) = active_room(&path, clock_ms()).filter(|room| room.join_epoch == join_epoch)
     {
-        if let Leave::Code { salt, code_hash } = room.leave {
-            if !code.is_some_and(|input| matches_leave_code(input, &salt, &code_hash)) {
-                return Ok(LeaveResult::WrongCode);
-            }
+        let now = clock_ms();
+        let with_code = code.is_some_and(|input| !input.trim().is_empty());
+        let mut guard = CODE_GUARD.lock().map_err(|error| error.to_string())?;
+        if with_code && guard.locked(now) {
+            return Ok(LeaveResult::TooManyCodes);
+        }
+        let allowed = leave_allowed(&room.leave, code);
+        if with_code {
+            guard.record(allowed, now);
+        }
+        if !allowed {
+            return Ok(LeaveResult::WrongCode);
         }
     }
     if !leave_room_if(&path, join_epoch)? {

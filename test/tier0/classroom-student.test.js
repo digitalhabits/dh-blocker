@@ -66,7 +66,7 @@ describe('Classroom student preview', () => {
         await findRoom(preview({ apps: ['Microsoft Word'], websites: [] }));
         const form = select('.classroom-preview');
         expect(form.textContent).toContain('Microsoft Word');
-        expect(form.textContent).toContain('Other apps you have open will close.');
+        expect(form.textContent).toContain('Your teacher sees whether blocking is on');
         expect(form.textContent).toContain('type 15 words');
         form.querySelector('[data-room-action="close"]').click();
     });
@@ -89,6 +89,33 @@ describe('Classroom student preview', () => {
             request: { action: 'depart', roomId: ROOM_ID, installId: room.installId, token: 'student-token' },
         });
     });
+    it('offers typing or the teacher’s code when a classroom allows both, and leaves on the code', async () => {
+        const leave = { type: 'code', salt: 'a'.repeat(16), codeHash: 'f'.repeat(64), words: 15 };
+        await findRoom(preview({ leave }));
+        expect(select('.classroom-preview').textContent).toContain('enter a code from your teacher or type 15 words (your teacher will see that you left)');
+        select('#classroom-student-name').value = 'Amira';
+        submit('.classroom-join');
+        await vi.waitFor(() => expect(select('.classroom-panel').textContent).toContain('Checked in as Amira'));
+
+        // The typing challenge measures its text, which this test DOM cannot do.
+        Range.prototype.getBoundingClientRect ??= () => ({ top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0 });
+        select('.classroom-panel [data-room-action="leave"]').click();
+        expect(select('#classroom-challenge-input')).not.toBeNull();
+        // The code is the other way out: it does not wait for the typing.
+        const leaveCalls = () => invoke.mock.calls.filter(([command]) => command === 'classroom_leave_room');
+        const reply = invoke.getMockImplementation();
+        invoke.mockImplementation(async (command, args) => (command === 'classroom_leave_room' ? 'tooManyCodes' : reply(command, args)));
+        select('#classroom-leave-code').value = '0000';
+        submit('.classroom-dialog');
+        await vi.waitFor(() => expect(select('.classroom-dialog [data-room-error]').textContent).toContain('Too many wrong codes'));
+        expect(select('.classroom-panel').textContent).toContain('Checked in as Amira');
+
+        invoke.mockImplementation(reply);
+        select('#classroom-leave-code').value = '1234';
+        submit('.classroom-dialog');
+        await vi.waitFor(() => expect(select('.classroom-panel').textContent).toContain('You left Lesson'));
+        expect(leaveCalls().at(-1)[1].code).toBe('1234');
+    });
 });
 
 it('rejects an expired, unbounded or incomplete classroom preview', () => {
@@ -96,6 +123,9 @@ it('rejects an expired, unbounded or incomplete classroom preview', () => {
     expect(validatePreview(preview({ endsAt: now }), now)).toBeNull();
     expect(validatePreview(preview({ endsAt: now + 4 * 60 * 60_000 + 1 }), now)).toBeNull();
     expect(validatePreview(preview({ leave: { type: 'challenge', words: 151 } }), now)).toBeNull();
+    const code = { type: 'code', salt: 'a'.repeat(16), codeHash: 'f'.repeat(64) };
+    expect(validatePreview(preview({ leave: { ...code, words: 30 } }), now).leave.words).toBe(30);
+    expect(validatePreview(preview({ leave: { ...code, words: 151 } }), now)).toBeNull();
     expect(validatePreview(preview({ websites: [] }), now)).toBeNull();
 
 });

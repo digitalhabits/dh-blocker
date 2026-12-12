@@ -23,7 +23,9 @@ function validLeave(leave) {
     if (leave?.type === 'challenge') {
         return Number.isInteger(leave.words) && leave.words >= 1 && leave.words <= MAX_CHALLENGE_WORDS;
     }
+    // The teacher's code always leaves; `words` adds a typing exit beside it.
     return leave?.type === 'code'
+        && (leave.words === undefined || (Number.isInteger(leave.words) && leave.words >= 1 && leave.words <= MAX_CHALLENGE_WORDS))
         && typeof leave.salt === 'string' && /^[0-9a-f]{16,64}$/.test(leave.salt)
         && typeof leave.codeHash === 'string' && /^[0-9a-f]{64}$/.test(leave.codeHash);
 }
