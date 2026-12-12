@@ -1039,7 +1039,8 @@ export function applyEulaOnboardingLanguage() {
     if (howWeCountSummary) howWeCountSummary.textContent = tSettings('eulaHowWeCount');
     const howWeCountBody = document.getElementById('eula-how-we-count-body');
     if (howWeCountBody) howWeCountBody.innerHTML = tSettings('eulaHowWeCountHtml');
-    document.getElementById('eula-how-we-count')?.classList.remove('hidden');
+    // Classroom keeps the first screen to the one privacy statement.
+    document.getElementById('eula-how-we-count')?.classList.toggle('hidden', __CLASSROOM_EDITION__);
 
     const blurb = document.getElementById('eula-project-blurb');
     if (blurb) blurb.innerHTML = tSettings('eulaProjectBlurb');
