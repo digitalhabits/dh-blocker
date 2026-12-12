@@ -348,7 +348,7 @@ async function inspectRoom(current, codeInput) {
     const installed = (apps || []).flatMap((app) => [app.display_name, app.process_name]).filter(Boolean);
     showPreview({
         view: 'preview', room, code, suggestedName: normaliseName(suggestion || ''),
-        missingApps: missingAllowedApps(room.apps, installed),
+        missingApps: missingAllowedApps(room.apps, installed, room.appAliases),
     });
 }
 
@@ -368,8 +368,9 @@ async function joinRoom(current, nameInput) {
     if (result?.status !== 200 || typeof result.body?.token !== 'string' || !result.body.token) {
         return showError(current, requestError(result?.status));
     }
+    const { appAliases, ...rules } = current.room;
     const room = {
-        ...current.room, apps: expandAppAliases(current.room.apps), installId, token: result.body.token,
+        ...rules, apps: expandAppAliases(rules.apps, appAliases), installId, token: result.body.token,
         joinEpoch: newJoinEpoch(), startedAt: Date.now(), studentName: result.body.name || name,
     };
     try {

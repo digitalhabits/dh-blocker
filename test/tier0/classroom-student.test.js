@@ -1,7 +1,7 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { invoke } from '@tauri-apps/api/core';
 import { renderEdition, setupEdition } from '../../src/edition/classroom.js';
-import { validatePreview } from '../../src/edition/classroom-room.js';
+import { expandAppAliases, missingAllowedApps, validatePreview } from '../../src/edition/classroom-room.js';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn().mockResolvedValue(null) }));
 vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn().mockResolvedValue(() => {}) }));
@@ -97,4 +97,16 @@ it('rejects an expired, unbounded or incomplete classroom preview', () => {
     expect(validatePreview(preview({ endsAt: now + 4 * 60 * 60_000 + 1 }), now)).toBeNull();
     expect(validatePreview(preview({ leave: { type: 'challenge', words: 151 } }), now)).toBeNull();
     expect(validatePreview(preview({ websites: [] }), now)).toBeNull();
+
+});
+
+it('matches an app under the names the classroom sends for it', () => {
+    const room = validatePreview(preview({ apps: ['Roblox', 'Zoom'], appAliases: [['Roblox', 'RobloxPlayerBeta'], ['Zoom', 'zoom.us']] }));
+    expect(expandAppAliases(room.apps, room.appAliases)).toEqual(['Roblox', 'RobloxPlayerBeta', 'Zoom', 'zoom.us']);
+    // Found under its Windows program name or its Mac name; reported only when neither is there.
+    expect(missingAllowedApps(room.apps, ['RobloxPlayerBeta.exe'], room.appAliases)).toEqual(['Zoom']);
+    expect(missingAllowedApps(room.apps, ['zoom.us', 'Roblox'], room.appAliases)).toEqual([]);
+    // Names that are not lists of text are dropped; the built-in names still apply.
+    expect(validatePreview(preview({ apps: ['Zoom'], appAliases: [['Zoom', 7]] })).appAliases).toEqual([]);
+    expect(validatePreview(preview({ apps: ['Zoom'] })).appAliases).toEqual([]);
 });

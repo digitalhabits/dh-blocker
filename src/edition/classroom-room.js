@@ -40,13 +40,18 @@ export function validatePreview(room, now = Date.now()) {
     if (!validList(room.websites) || !validList(room.apps) || (!room.websites.length && !room.apps.length)) return null;
     if (!validLeave(room.leave)) return null;
     const { roomId, mode, websites, apps, endsAt, leave } = room;
+    // Names that are not lists of text are dropped whole, leaving the built-in
+    // ones: a blocked app may then go unmatched on this computer, and an
+    // allowed one stays closed and is reported as not found.
+    const appAliases = Array.isArray(room.appAliases) && room.appAliases.every(validList) ? room.appAliases : [];
     const line = typeof room.line === 'string' ? room.line.trim().slice(0, 120) : '';
     const version = Number.isSafeInteger(room.version) && room.version > 0 ? room.version : 0;
-    return { roomId, name: normaliseName(room.name), mode, websites, apps, endsAt, leave, line, version };
+    return { roomId, name: normaliseName(room.name), mode, websites, apps, appAliases, endsAt, leave, line, version };
 }
 
 // macOS matches bundle names, Windows matches executable names. Expand only
-// the named application, alongside the teacher's original entry.
+// the named application, alongside the teacher's original entry. A classroom
+// can send further names for its apps (appAliases); these are the fallback.
 const APP_ALIASES = [
     ['Google Chrome', 'chrome'], ['Microsoft Edge', 'msedge'], ['Brave Browser', 'brave'],
     ['Microsoft Word', 'WINWORD'], ['Microsoft Excel', 'EXCEL'], ['Microsoft PowerPoint', 'POWERPNT'],
@@ -54,21 +59,21 @@ const APP_ALIASES = [
     ['Visual Studio Code', 'Code'], ['zoom.us', 'Zoom'], ['Adobe Acrobat Reader', 'AcroRd32'],
 ];
 
-export function appMatches(app) {
+export function appMatches(app, sent = []) {
     const original = app.trim();
     const key = original.replace(/\.exe$/i, '').toLowerCase();
-    const aliases = APP_ALIASES.find((names) => names.some((name) => name.toLowerCase() === key));
-    return [original, ...(aliases || [])];
+    const aliases = [...sent, ...APP_ALIASES].filter((names) => names.some((name) => name.trim().toLowerCase() === key));
+    return [original, ...aliases.flat().map((name) => name.trim())];
 }
 
-export function expandAppAliases(apps) {
-    return [...new Map(apps.flatMap(appMatches).map((app) => [app.toLowerCase(), app])).values()];
+export function expandAppAliases(apps, sent = []) {
+    return [...new Map(apps.flatMap((app) => appMatches(app, sent)).map((app) => [app.toLowerCase(), app])).values()];
 }
 
-export function missingAllowedApps(apps, installed) {
+export function missingAllowedApps(apps, installed, sent = []) {
     if (!installed.length) return [];
     const names = new Set(installed.map((name) => name.toLowerCase().replace(/\.exe$/i, '')));
-    return apps.filter((app) => !appMatches(app).some((name) => names.has(name.toLowerCase().replace(/\.exe$/i, ''))));
+    return apps.filter((app) => !appMatches(app, sent).some((name) => names.has(name.toLowerCase().replace(/\.exe$/i, ''))));
 }
 
 function hex(bytes) {

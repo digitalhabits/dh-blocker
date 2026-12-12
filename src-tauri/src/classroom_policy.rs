@@ -74,6 +74,9 @@ pub(crate) struct RoomRules {
     pub(crate) mode: Mode,
     pub(crate) websites: Vec<String>,
     pub(crate) apps: Vec<String>,
+    // Further names the room's apps run under, such as a Windows program name.
+    #[serde(default)]
+    pub(crate) app_aliases: Vec<Vec<String>>,
     #[serde(default)]
     pub(crate) line: String,
     pub(crate) version: u64,
@@ -86,6 +89,8 @@ pub(crate) struct RoomRules {
 
 // macOS matches bundle names, Windows matches executable names. Keep in step
 // with APP_ALIASES in src/edition/classroom-room.js, which expands at join.
+// A room can send further names for its apps; these are the fallback. A name
+// that matches nothing leaves a blocked app usable and an allowed app closed.
 const APP_ALIASES: &[&[&str]] = &[
     &["Google Chrome", "chrome"],
     &["Microsoft Edge", "msedge"],
@@ -101,18 +106,22 @@ const APP_ALIASES: &[&[&str]] = &[
     &["Adobe Acrobat Reader", "AcroRd32"],
 ];
 
-fn expand_app_aliases(apps: &[String]) -> Vec<String> {
+fn expand_app_aliases(apps: &[String], sent: &[Vec<String>]) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for app in apps {
         let original = app.trim();
         let lower = original.to_lowercase();
         let key = lower.strip_suffix(".exe").unwrap_or(&lower);
-        let aliases = APP_ALIASES
+        let is_key = |name: &str| name.trim().to_lowercase() == key;
+        let sent_names = sent
             .iter()
-            .find(|names| names.iter().any(|name| name.to_lowercase() == key));
-        for name in std::iter::once(original)
-            .chain(aliases.into_iter().flat_map(|names| names.iter().copied()))
-        {
+            .filter(|names| names.iter().any(|name| is_key(name)))
+            .flat_map(|names| names.iter().map(|name| name.trim()));
+        let built_in = APP_ALIASES
+            .iter()
+            .filter(|names| names.iter().any(|name| is_key(name)))
+            .flat_map(|names| names.iter().copied());
+        for name in std::iter::once(original).chain(sent_names).chain(built_in) {
             if !out.iter().any(|seen| seen.eq_ignore_ascii_case(name)) {
                 out.push(name.to_owned());
             }
@@ -234,7 +243,7 @@ pub(crate) fn replace_rules(
     room.name = rules.name.trim().to_owned();
     room.mode = rules.mode;
     room.websites = rules.websites;
-    room.apps = expand_app_aliases(&rules.apps);
+    room.apps = expand_app_aliases(&rules.apps, &rules.app_aliases);
     room.line = rules.line.trim().chars().take(120).collect();
     room.version = rules.version;
     room.ends_at = rules.ends_at.unwrap_or(room.ends_at);

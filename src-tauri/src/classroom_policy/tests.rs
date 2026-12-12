@@ -189,6 +189,7 @@ fn teacher_changes_replace_the_rules_and_can_move_the_end_or_change_the_leave_ru
         mode: Mode::Allowlist,
         websites: websites.iter().map(|site| site.to_string()).collect(),
         apps: vec!["Google Chrome".into()],
+        app_aliases: Vec::new(),
         line: "Chapter 4".into(),
         version,
         ends_at: None,
@@ -221,4 +222,35 @@ fn teacher_changes_replace_the_rules_and_can_move_the_end_or_change_the_leave_ru
     let mut past = rules(4, &["a.example"]);
     past.ends_at = Some(now - 1);
     assert!(replace_rules(&fixture.path, "epoch-1", past, now).is_err());
+}
+
+#[test]
+fn a_room_update_brings_the_other_names_its_apps_run_under() {
+    let fixture = Fixture::new();
+    let room = fixture.room(Mode::Blocklist, &["room.example"], &[]);
+    fixture.join(&room);
+    // As the check-in reply carries it, so the field name is part of the test.
+    let rules: RoomRules = serde_json::from_value(json!({
+        "name": "Maths", "mode": "blocklist", "websites": [], "version": 2,
+        "apps": ["Roblox", "Google Chrome"],
+        "appAliases": [["Roblox", "RobloxPlayerBeta"], ["Google Chrome", "chrome"]],
+    }))
+    .unwrap();
+    let now = clock_ms();
+    assert!(replace_rules(&fixture.path, "epoch-1", rules, now).unwrap());
+    assert_eq!(
+        active_room(&fixture.path, now).unwrap().apps,
+        ["Roblox", "RobloxPlayerBeta", "Google Chrome", "chrome"]
+    );
+    // A server that sends no names still gets the built-in ones.
+    let plain: RoomRules = serde_json::from_value(json!({
+        "name": "Maths", "mode": "blocklist", "websites": [], "version": 3,
+        "apps": ["Microsoft Word"],
+    }))
+    .unwrap();
+    assert!(replace_rules(&fixture.path, "epoch-1", plain, now).unwrap());
+    assert_eq!(
+        active_room(&fixture.path, now).unwrap().apps,
+        ["Microsoft Word", "WINWORD"]
+    );
 }
