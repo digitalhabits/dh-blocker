@@ -140,12 +140,12 @@ ls -l "$PKG_SCRIPTS_DIR"
 # copy — leaving /Applications/Digital Habits Blocker.app missing and the user's new
 # launch-at-login plist pointing at a binary that doesn't exist.
 # Disabling relocation is the standard fix for non-App-Store .pkg
-# installers; pkgbuild --analyze + PlistBuddy is Apple's recommended
+# installers; pkgbuild --analyze + a component plist is Apple's recommended
 # pattern for it.
 COMPONENT_PLIST_DIR=$(mktemp -d /tmp/redd-block-cplist.XXXXXX)
 COMPONENT_PLIST="$COMPONENT_PLIST_DIR/component.plist"
 pkgbuild --analyze --root "$PKG_ROOT_DIR" "$COMPONENT_PLIST" >/dev/null
-/usr/libexec/PlistBuddy -c "Set :0:BundleIsRelocatable false" "$COMPONENT_PLIST"
+/usr/bin/plutil -replace 0.BundleIsRelocatable -bool false "$COMPONENT_PLIST"
 echo "Component plist (post-tweak):"
 cat "$COMPONENT_PLIST"
 

@@ -29,6 +29,26 @@ use std::process::{Command, Stdio};
 #[cfg(target_os = "macos")]
 use crate::native_host_install;
 
+#[cfg(target_os = "macos")]
+const PKG_BUNDLE: &str = "/Applications/Digital Habits Blocker.app";
+#[cfg(target_os = "macos")]
+const PKG_LAUNCH_AGENT: &str = "/Library/LaunchAgents/org.digitalhabits.blocker.plist";
+
+#[cfg(target_os = "macos")]
+pub(crate) fn uses_pkg_launch_agent() -> bool {
+    app_bundle_path().is_some_and(|bundle| uses_pkg_launch_agent_for(&bundle, PKG_LAUNCH_AGENT))
+}
+
+#[cfg(target_os = "macos")]
+fn uses_pkg_launch_agent_for(bundle: &str, agent: impl AsRef<std::path::Path>) -> bool {
+    use std::os::unix::fs::MetadataExt;
+
+    bundle == PKG_BUNDLE
+        && std::fs::symlink_metadata(agent).is_ok_and(|metadata| {
+            metadata.is_file() && metadata.uid() == 0 && metadata.mode() & 0o022 == 0
+        })
+}
+
 /// Move the app to the Trash, then clean up and exit.
 #[cfg(target_os = "macos")]
 #[tauri::command]
@@ -45,12 +65,48 @@ pub async fn uninstall_self_macos(
             .map_err(|_| "uninstall is already running".to_string())?;
         let bundle =
             app_bundle_path().ok_or_else(|| "could not resolve app bundle path".to_string())?;
-        finish_after_trash(&bundle, move_bundle_to_trash, || {
+        let trash = if uses_pkg_launch_agent_for(&bundle, PKG_LAUNCH_AGENT) {
+            trash_pkg_installation
+        } else {
+            move_bundle_to_trash
+        };
+        finish_after_trash(&bundle, trash, || {
             finish_uninstall(&app, &bundle, delete_user_data.unwrap_or(false));
         })
     })
     .await
     .map_err(|e| format!("uninstall worker failed: {e}"))?
+}
+
+#[cfg(target_os = "macos")]
+fn trash_pkg_installation(bundle: &str) -> Result<(), String> {
+    const APPLESCRIPT: &str = include_str!("uninstall/package.applescript");
+    const CLEANUP: &str = include_str!("uninstall/package-cleanup.sh");
+
+    const STOP_APPS: &str = include_str!("../../../scripts/macos-pkg/scripts/stop-apps.sh");
+    let cleanup = CLEANUP.replace("__STOP_INSTALLED_APPS__", STOP_APPS);
+
+    // The scripts are embedded in the binary. osascript receives the caller's
+    // numeric UID separately so the privileged cleanup can leave our GUI alive.
+    debug_assert_eq!(bundle, PKG_BUNDLE);
+    let uid = unsafe { libc::getuid() }.to_string();
+    let script = APPLESCRIPT.replace(
+        "__PACKAGE_CLEANUP__",
+        &cleanup.replace('\\', "\\\\").replace('"', "\\\""),
+    );
+    let output = Command::new("/usr/bin/osascript")
+        .env_clear()
+        .args(["-e", &script, &uid])
+        .output()
+        .map_err(|e| format!("could not run package uninstall: {e}"))?;
+    if !output.status.success() {
+        return Err(String::from_utf8_lossy(&output.stderr).trim().to_string());
+    }
+    let warnings = String::from_utf8_lossy(&output.stdout);
+    if !warnings.trim().is_empty() {
+        log::warn!("package uninstall: {}", warnings.trim());
+    }
+    Ok(())
 }
 
 #[cfg(target_os = "macos")]
@@ -270,19 +326,22 @@ fn app_bundle_path() -> Option<String> {
 // Called from the release-only autostart bootstrap in lib.rs, so it reads as
 // dead in a debug build.
 #[allow(dead_code)]
-pub(crate) fn scrub_stale_autostart_plists() {
-    scrub_autostart_plists(false);
+pub(crate) fn scrub_stale_autostart_plists(pkg_managed: bool) {
+    // The old plugin's jobs use RunAtLoad, so unlinking their files is enough
+    // for the next login. On a package upgrade, bootout could kill the GUI
+    // that is currently migrating its own login item.
+    scrub_autostart_plists(false, !pkg_managed);
 }
 
 /// Uninstall-only: also removes the CURRENT bundle's LaunchAgent.
 /// Never call at startup — see `should_scrub_autostart_plist`.
 #[cfg(target_os = "macos")]
 pub(crate) fn scrub_all_autostart_plists() {
-    scrub_autostart_plists(true);
+    scrub_autostart_plists(true, true);
 }
 
 #[cfg(target_os = "macos")]
-fn scrub_autostart_plists(include_current: bool) {
+fn scrub_autostart_plists(include_current: bool, bootout: bool) {
     use std::fs;
     use std::io::Read;
 
@@ -312,14 +371,16 @@ fn scrub_autostart_plists(include_current: bool) {
             continue;
         }
         log::info!(
-            "scrub_autostart_plists(include_current={include_current}): bootout + remove {}",
+            "scrub_autostart_plists(include_current={include_current}, bootout={bootout}): remove {}",
             path.display()
         );
-        let _ = Command::new("launchctl")
-            .args(["bootout", &domain, &path.to_string_lossy()])
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status();
+        if bootout {
+            let _ = Command::new("/bin/launchctl")
+                .args(["bootout", &domain, &path.to_string_lossy()])
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status();
+        }
         let _ = fs::remove_file(&path);
     }
 }
