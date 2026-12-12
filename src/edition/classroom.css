@@ -109,6 +109,9 @@
 }
 
 .classroom-rules-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
     margin: 0 0 10px;
     font-weight: 600;
     font-size: 17px;
@@ -170,11 +173,11 @@
     margin-inline: auto;
 }
 
-/* The top margin follows the window height so the heading, code box and
-   button sit near the middle with similar space above and below. */
+/* The top margin follows the window height, but stays modest so the heading,
+   code box and button sit in the upper part of the window. */
 .classroom-join-intro {
     text-align: center;
-    margin: clamp(40px, 12vh, 140px) 0 32px;
+    margin: clamp(24px, 6vh, 72px) 0 28px;
 }
 
 .classroom-join-title {
@@ -297,12 +300,12 @@
 
 /* Before joining. */
 .classroom-preview .classroom-title {
-    font-size: 2.2rem;
+    font-size: 1.9rem;
 }
 
 .classroom-preview .classroom-chips-card {
-    margin-top: 18px;
-    padding: 18px 22px;
+    margin-top: 14px;
+    padding: 14px 20px;
 }
 
 .classroom-chips {
@@ -339,7 +342,7 @@
 }
 
 .classroom-preview .modal-buttons {
-    margin-top: 28px;
+    margin-top: 16px;
     gap: 12px;
 }
 
@@ -355,7 +358,7 @@
 
 /* Leave: the override challenge's dialog, with room for the passage. */
 .modal-content.classroom-dialog {
-    max-height: calc(100% - 2rem);
+    max-height: calc(100vh - 2rem);
     overflow: auto;
     text-align: start;
 }
@@ -410,20 +413,34 @@
     color: var(--text-primary);
 }
 
-/* Leave: the teacher's code beside the typing challenge. */
-.classroom-leave-or {
-    margin: 18px 0 8px;
-}
-
+/* Leave: the teacher's code on one line under the typing challenge. A full
+   code switches "Leave classroom" on, so there is no button beside it. */
 .classroom-leave-code-row {
     display: flex;
-    gap: 8px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 14px;
 }
 
 .classroom-leave-code-row .form-input {
-    flex: 0 1 9rem;
+    flex: 0 0 7rem;
+    width: 7rem;
     text-align: center;
     letter-spacing: 0.2em;
+}
+
+/* Keep the whole dialog on screen in the app's default window. */
+.classroom-dialog .challenge-text {
+    margin: 10px 0;
+}
+
+.classroom-dialog .challenge-input {
+    min-height: 64px;
+}
+
+.classroom-dialog .start-confirm-header-room {
+    margin-bottom: 10px;
 }
 
 /* Before joining: the classroom's name with its code at the top right. */
@@ -451,4 +468,12 @@
     height: 20px;
     margin-left: -4px;
     flex: none;
+}
+
+.classroom-rules-icon {
+    flex: none;
+}
+
+.classroom-preview .classroom-label {
+    margin-top: 12px;
 }

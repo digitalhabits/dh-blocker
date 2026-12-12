@@ -110,9 +110,20 @@ describe('Classroom student preview', () => {
         await vi.waitFor(() => expect(select('.classroom-dialog [data-room-error]').textContent).toContain('Too many wrong codes'));
         expect(select('.classroom-panel').textContent).toContain('Checked in as Amira');
 
+        // A full code switches "Leave classroom" on, but never leaves by itself; letters are dropped.
         invoke.mockImplementation(reply);
-        select('#classroom-leave-code').value = '1234';
-        submit('.classroom-dialog');
+        expect(select('.classroom-dialog [data-leave-with-code]')).toBeNull();
+        const calls = leaveCalls().length;
+        const type = (value) => {
+            select('#classroom-leave-code').value = value;
+            select('#classroom-leave-code').dispatchEvent(new Event('input', { bubbles: true }));
+        };
+        type('12a');
+        expect(select('#classroom-leave-code').value).toBe('12');
+        type('1234');
+        expect(select('[data-leave-confirm]').disabled).toBe(false);
+        expect(leaveCalls().length).toBe(calls);
+        select('[data-leave-confirm]').click();
         await vi.waitFor(() => expect(select('.classroom-panel').textContent).toContain('You left Lesson'));
         expect(leaveCalls().at(-1)[1].code).toBe('1234');
     });

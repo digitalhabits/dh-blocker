@@ -252,6 +252,15 @@ unsafe fn install_terminate_guard() {
     }
 }
 
+/// The main window's opening size on macOS. Classroom opens a little shorter
+/// and wider: its screens are a code field or one card, with empty space
+/// below, but the pre-join screen (rules, notes, name and Join) and the
+/// welcome screen must each fit without scrolling.
+#[cfg(all(target_os = "macos", not(feature = "classroom")))]
+const MACOS_MAIN_SIZE: (f64, f64) = (1000.0, 900.0);
+#[cfg(all(target_os = "macos", feature = "classroom"))]
+const MACOS_MAIN_SIZE: (f64, f64) = (1040.0, 870.0);
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     // Windows: register the AppUserModelID for this process so toast
@@ -412,7 +421,7 @@ pub fn run() {
             {
                 let win_builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
                     .title("")
-                    .inner_size(1000.0, 900.0)
+                    .inner_size(MACOS_MAIN_SIZE.0, MACOS_MAIN_SIZE.1)
                     .min_inner_size(400.0, 360.0)
                     .resizable(true)
                     .center()
@@ -598,7 +607,7 @@ pub fn run() {
                                             WebviewUrl::default(),
                                         )
                                         .title("")
-                                        .inner_size(1000.0, 900.0)
+                                        .inner_size(MACOS_MAIN_SIZE.0, MACOS_MAIN_SIZE.1)
                                         .min_inner_size(400.0, 360.0)
                                         .resizable(true)
                                         .center()
