@@ -150,6 +150,8 @@ pub mod blocking_method;
 pub mod browser_policy;
 #[cfg(all(feature = "classroom", not(target_os = "ios")))]
 mod classroom_policy;
+#[cfg(all(feature = "classroom", any(target_os = "macos", target_os = "windows")))]
+mod classroom_transport;
 #[cfg(not(target_os = "ios"))]
 pub mod data_cache;
 #[cfg(not(target_os = "ios"))]
@@ -928,6 +930,10 @@ pub fn run() {
 fn all_commands() -> impl Fn(tauri::ipc::Invoke) -> bool {
     tauri::generate_handler![
         commands::get_app_version,
+        #[cfg(feature = "classroom")]
+        classroom_transport::classroom_request,
+        #[cfg(feature = "classroom")]
+        classroom_transport::classroom_suggested_name,
         commands::is_microsoft_store_package,
         commands::load_data,
         commands::recover_invalid_data,
@@ -1012,6 +1018,10 @@ fn all_commands() -> impl Fn(tauri::ipc::Invoke) -> bool {
 fn all_commands() -> impl Fn(tauri::ipc::Invoke) -> bool {
     tauri::generate_handler![
         commands::get_app_version,
+        #[cfg(all(feature = "classroom", target_os = "windows"))]
+        classroom_transport::classroom_request,
+        #[cfg(all(feature = "classroom", target_os = "windows"))]
+        classroom_transport::classroom_suggested_name,
         commands::is_microsoft_store_package,
         commands::load_data,
         commands::recover_invalid_data,
