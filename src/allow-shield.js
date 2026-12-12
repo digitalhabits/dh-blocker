@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
+import { renderEditionShield } from '@app-edition-shield';
 import { SETTINGS_TRANSLATIONS } from './i18n.js';
 
 function resolveTranslations(language) {
@@ -21,6 +22,9 @@ function renderShield(payload) {
     document.documentElement.style.colorScheme = theme ?? 'light dark';
     if (theme) document.documentElement.dataset.theme = theme;
     else delete document.documentElement.dataset.theme;
+
+    document.getElementById('desktop-btn').textContent = t.allowShieldReturnToDesktop;
+    if (renderEditionShield(payload, lang)) return;
 
     const emojiEl = document.getElementById('emoji');
     const emoji = String(payload.emoji || '').trim();
@@ -58,8 +62,6 @@ function renderShield(payload) {
     } else {
         appsEl.hidden = true;
     }
-
-    document.getElementById('desktop-btn').textContent = t.allowShieldReturnToDesktop;
 }
 
 async function init() {

@@ -4,6 +4,8 @@ use crate::native_host::{
 };
 use serde_json::json;
 
+static FIXTURES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
 struct Fixture {
     path: PathBuf,
     started_at: u64,
@@ -16,7 +18,11 @@ impl Fixture {
             .unwrap()
             .as_nanos();
         let fixture = Self {
-            path: std::env::temp_dir().join(format!("redd-classroom-{stamp}.json")),
+            // The clock alone can repeat across tests running side by side.
+            path: std::env::temp_dir().join(format!(
+                "redd-classroom-{stamp}-{}.json",
+                FIXTURES.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+            )),
             started_at: clock_ms(),
         };
         fixture.personal("lesson.example");
@@ -336,4 +342,24 @@ fn a_classroom_hides_the_apps_it_blocks_and_quits_only_what_the_student_blocked(
     assert!(quit.is_empty() && hidden.is_empty());
     assert_eq!(allowed, ["Room Tool"]);
     assert!(allow_on);
+}
+
+#[test]
+fn the_full_screen_cover_lists_the_rooms_apps_not_the_students_own() {
+    let fixture = Fixture::new();
+    fixture.join(&fixture.room(Mode::Allowlist, &[], &["Lesson Tool"]));
+    let cover = crate::allow_shield::effective_allowlist_apps(&fixture.path).unwrap();
+    assert_eq!(cover.names, vec!["Lesson"]);
+    assert_eq!(cover.apps, vec!["Lesson Tool"]);
+    assert_eq!(
+        cover.classroom.unwrap().ends_at,
+        fixture.started_at + 60_000
+    );
+
+    // A room that only blocks leaves the student's own focus space in charge.
+    let fixture = Fixture::new();
+    fixture.join(&fixture.room(Mode::Blocklist, &["lesson.example"], &[]));
+    let cover = crate::allow_shield::effective_allowlist_apps(&fixture.path).unwrap();
+    assert_eq!(cover.apps, vec!["Personal Tool"]);
+    assert_eq!(cover.classroom, None);
 }

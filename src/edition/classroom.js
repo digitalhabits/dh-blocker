@@ -263,6 +263,9 @@ function previewHtml({ room, code, missingApps }) {
 
 function showPreview(current) {
     session = current;
+    // A new classroom is on screen; the note about the last one has done its job.
+    notice = null;
+    renderEdition();
     joinForm.className = 'classroom-join classroom-preview';
     joinForm.innerHTML = previewHtml(current);
     joinForm.querySelector('#classroom-student-name').value = current.suggestedName;

@@ -126,6 +126,11 @@ describe('Classroom student preview', () => {
         select('[data-leave-confirm]').click();
         await vi.waitFor(() => expect(select('.classroom-panel').textContent).toContain('You left Lesson'));
         expect(leaveCalls().at(-1)[1].code).toBe('1234');
+
+        // Looking up the next classroom clears the note about the last one.
+        expect(select('.classroom-notice')).not.toBeNull();
+        await findRoom(preview({ leave }));
+        expect(select('.classroom-notice')).toBeNull();
     });
 });
 

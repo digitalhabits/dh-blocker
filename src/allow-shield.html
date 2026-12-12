@@ -153,6 +153,17 @@
             line-height: 1;
             flex-shrink: 0;
         }
+        .pill-logo {
+            width: 20px;
+            height: 20px;
+            flex-shrink: 0;
+        }
+        #ends {
+            margin: 0;
+            font-size: 0.98rem;
+            color: var(--text-secondary);
+        }
+        #ends[hidden] { display: none; }
         #desktop-btn {
             margin-top: 8px;
             min-width: 260px;
@@ -177,6 +188,7 @@
         <h1 id="heading"></h1>
         <p id="body"></p>
         <div id="apps" hidden></div>
+        <p id="ends" hidden></p>
         <button id="desktop-btn" type="button"></button>
     </main>
     <script type="module" src="./allow-shield.js"></script>

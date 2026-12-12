@@ -46,6 +46,14 @@ pub struct ShieldPayload {
     pub allowed_apps: Vec<String>,
     pub language: Option<String>,
     pub theme: Option<String>,
+    /// Set when a classroom, not the user's own focus space, hides the app.
+    pub classroom: Option<ShieldClassroom>,
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq, Eq)]
+pub struct ShieldClassroom {
+    pub name: String,
+    pub ends_at: u64,
 }
 
 /// Pure trigger state machine for deciding when a frontmost non-allowed app
@@ -261,6 +269,7 @@ pub(crate) struct AllowlistSnapshot {
     pub apps: Vec<String>,
     pub language: Option<String>,
     pub theme: Option<String>,
+    pub classroom: Option<ShieldClassroom>,
 }
 
 /// Pure snapshot of effective allowed apps + active allow-space metadata for
@@ -268,6 +277,26 @@ pub(crate) struct AllowlistSnapshot {
 pub(crate) fn effective_allowlist_apps(path: &Path) -> Option<AllowlistSnapshot> {
     let data = crate::data_cache::read(path)?;
     let settings = &data["settings"];
+    // A classroom that allows only some apps replaces the user's own app
+    // lists while it runs (`native_host::desired_classroom_apps`), so the
+    // shield names the room and its apps, whether or not it lists websites.
+    #[cfg(feature = "classroom")]
+    if let Some(room) =
+        crate::classroom_policy::active_room(path, crate::classroom_policy::clock_ms())
+            .filter(|room| room.is_allowlist() && !room.apps.is_empty())
+    {
+        return Some(AllowlistSnapshot {
+            names: vec![room.name.clone()],
+            emoji: None,
+            apps: room.app_names().cloned().collect(),
+            language: settings["language"].as_str().map(String::from),
+            theme: settings["themeMode"].as_str().map(String::from),
+            classroom: Some(ShieldClassroom {
+                name: room.name,
+                ends_at: room.ends_at,
+            }),
+        });
+    }
     let (_blocked_sites, blocks) = native_host::derive_payload(path);
     let mut names = BTreeSet::new();
     let mut emoji: Option<String> = None;
@@ -301,6 +330,7 @@ pub(crate) fn effective_allowlist_apps(path: &Path) -> Option<AllowlistSnapshot>
         apps: apps.into_iter().collect(),
         language: settings["language"].as_str().map(String::from),
         theme: settings["themeMode"].as_str().map(String::from),
+        classroom: None,
     })
 }
 
@@ -318,6 +348,7 @@ fn build_shield_payload(path: &Path, app_name: &str) -> Option<ShieldPayload> {
         allowed_apps,
         language: snap.language,
         theme: snap.theme,
+        classroom: snap.classroom,
     })
 }
 

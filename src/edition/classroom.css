@@ -191,7 +191,7 @@
     margin: 18px 0 8px;
     font-size: 14px;
     font-weight: 600;
-    color: var(--primary-btn-bg);
+    color: var(--text-primary);
 }
 
 .classroom-code-row {
