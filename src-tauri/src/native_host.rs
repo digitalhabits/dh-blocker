@@ -909,6 +909,33 @@ pub(crate) fn desired_classroom_apps(
     (blocked, allowed, allowlist_active)
 }
 
+/// What the app watcher enforces during a classroom, as (quit, hidden,
+/// allowed, allow mode on). The room's own blocked apps are hidden, never
+/// quit: the teacher chose them, and a quit can cost a student unsaved work.
+/// An app the student also blocks for themself stays on the quit list, as
+/// that choice was theirs.
+#[cfg(feature = "classroom")]
+pub(crate) fn classroom_watcher_apps(
+    data_path: &std::path::Path,
+    room: &crate::classroom_policy::Room,
+) -> (Vec<String>, Vec<String>, Vec<String>, bool) {
+    let (blocked, allowed, allowlist_active) = desired_classroom_apps(data_path, room);
+    if room.is_allowlist() {
+        return (blocked, Vec::new(), allowed, allowlist_active);
+    }
+    let personal = derive_personal_blocked_apps(data_path);
+    let hidden: Vec<String> = room
+        .app_names()
+        .filter(|app| !personal.contains(app))
+        .cloned()
+        .collect();
+    let quit = blocked
+        .into_iter()
+        .filter(|app| !hidden.contains(app))
+        .collect();
+    (quit, hidden, allowed, allowlist_active)
+}
+
 #[derive(Debug, Clone, Copy)]
 struct ScheduleMatch {
     started_at: Option<u64>,

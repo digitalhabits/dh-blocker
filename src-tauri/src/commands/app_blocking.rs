@@ -221,10 +221,13 @@ fn apply_classroom_policy(handle: &mut Handle, path: &std::path::Path) -> bool {
             .map(|room| room.join_epoch.as_str()),
     );
     let Some(room) = room else {
+        // No classroom apps to enforce: nothing stays hidden on its account.
+        handle.set_hidden_apps(Vec::new());
         return false;
     };
-    let (blocked, allowed, allowlist_active) =
-        crate::native_host::desired_classroom_apps(path, &room);
+    let (blocked, hidden, allowed, allowlist_active) =
+        crate::native_host::classroom_watcher_apps(path, &room);
+    handle.set_hidden_apps(hidden);
     apply_disk_policy(
         handle,
         blocked,

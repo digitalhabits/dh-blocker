@@ -361,6 +361,7 @@ fn stopping_one_block_cancels_its_tracked_app_while_another_block_remains() {
             None,
             &apps,
             &allowed,
+            &Arc::new(RwLock::new(HashSet::new())),
             &AtomicBool::new(false),
             &AtomicBool::new(false),
             &pending,
@@ -413,6 +414,7 @@ fn stopping_allow_mode_cancels_its_intention_card_with_another_block_active() {
     sweep(
         None,
         &apps,
+        &Arc::new(RwLock::new(HashSet::new())),
         &Arc::new(RwLock::new(HashSet::new())),
         &AtomicBool::new(false),
         &AtomicBool::new(false),
@@ -783,4 +785,41 @@ fn windows_upgrade_installer_and_accessibility_tools_are_exempt_in_allow_mode() 
             "{executable:?} must still be blocked"
         );
     }
+}
+
+#[test]
+fn named_hidden_apps_are_hidden_and_never_enter_the_quit_countdown() {
+    let none: Vec<String> = Vec::new();
+    let hidden = vec!["Discord".to_string()];
+    let allowed = vec!["Notes".to_string(), "Discord".to_string()];
+
+    // Nothing named and no allow mode: the hide sweep has nothing to do.
+    let idle = HideRule::new(false, &none, &none);
+    assert!(!idle.active());
+    assert!(!idle.hides("Discord", None));
+
+    // Named apps alone: only they are hidden; everything else is left alone.
+    let named = HideRule::new(false, &none, &hidden);
+    assert!(named.active());
+    assert!(named.hides("Discord", None));
+    assert!(named.hides("discord.exe", None));
+    assert!(!named.hides("Notes", None));
+
+    // Allow mode alone is unchanged: everything outside the list is hidden.
+    let allow = HideRule::new(true, &allowed, &none);
+    assert!(allow.hides("Slack", None));
+    assert!(!allow.hides("Discord", None));
+    // An allow list with nothing on it is not allow mode.
+    assert!(!HideRule::new(true, &none, &none).active());
+
+    // Together, a named app is hidden even though the allow list has it.
+    let both = HideRule::new(true, &allowed, &hidden);
+    assert!(both.hides("Discord", None));
+    assert!(both.hides("Slack", None));
+    assert!(!both.hides("Notes", None));
+
+    // A hidden app is not on the quit list, so no countdown or kill reaches it.
+    assert!(!should_keep_quit_entry(
+        &none, &none, false, "Discord", None
+    ));
 }
