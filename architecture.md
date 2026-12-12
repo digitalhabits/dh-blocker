@@ -560,6 +560,13 @@ non-destructively (`sweep_allowlist`) rather than quit:
   `CGWindowListCopyWindowInfo` to map its first window, and event wakeups run a
   brief 350 ms burst (~1.4 s) before returning to `EVENTED_SAFETY_NET` (15 s)
   so apps whose window maps slightly after launch are tucked away right away.
+- **Windows wakes on WinEvents, not a fast poll:** `window_events.rs` hooks
+  `EVENT_SYSTEM_FOREGROUND` and `EVENT_SYSTEM_MINIMIZEEND` (the pair the v1
+  helper used) and wakes the sweep, followed by the same 350 ms burst. Between
+  events the sweep runs every 2 s (`WINDOW_EVENTS_SAFETY_NET`), not 15 s: the
+  hooks do not report a process starting or a window shown behind the
+  foreground one, so the net stays at the ordinary idle cadence. If the hooks
+  cannot be installed the watcher polls every 350 ms as a fallback.
 - **Failure direction:** `PROTECTED` apps, `ALLOW_MODE_NEVER_CLOSE` installers /
   disk / assistive utilities, and Windows `ApplicationFrameHost.exe` stay
   unhidden rather than risking system breakage. Apps that ignore hide/minimize

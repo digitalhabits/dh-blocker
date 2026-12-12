@@ -439,30 +439,60 @@ fn blocklist_mode_quits_while_allow_mode_hides() {
 }
 
 #[test]
+fn window_events_stop_the_fast_allowlist_poll_without_slowing_anything_else() {
+    let windows = Some(WINDOW_EVENTS_SAFETY_NET);
+    // Quiet allow mode no longer sweeps every 350 ms once the hooks are in.
+    let idle = next_poll_interval(false, false, true, 0, windows);
+    assert_eq!(idle, WINDOW_EVENTS_SAFETY_NET);
+    assert!(idle > POLL_INTERVAL_ALLOWLIST_FAST);
+    // A foreground change still gets the fast follow-up burst.
+    assert_eq!(
+        next_poll_interval(false, false, true, ALLOWLIST_BURST_TICKS, windows),
+        POLL_INTERVAL_ALLOWLIST_FAST
+    );
+    // The hooks do not report a process starting, so a blocked app must be
+    // noticed no later than it was without them.
+    assert_eq!(
+        next_poll_interval(false, false, false, 0, windows),
+        next_poll_interval(false, false, false, 0, None)
+    );
+    // Countdowns and the block-start card keep their own cadences.
+    assert_eq!(
+        next_poll_interval(true, false, true, 0, windows),
+        POLL_INTERVAL_ACTIVE
+    );
+    assert_eq!(
+        next_poll_interval(false, true, true, 0, windows),
+        Duration::from_millis(500)
+    );
+}
+
+#[test]
 fn allowlist_poll_cadence_bursts_after_event_wake_then_returns_to_safety_net() {
+    let mac = Some(EVENTED_SAFETY_NET);
     // Evented (macOS): short burst catches apps whose window maps slightly
     // after launch, then settles back to EVENTED_SAFETY_NET when quiet.
     assert_eq!(
-        next_poll_interval(false, false, true, ALLOWLIST_BURST_TICKS, true),
+        next_poll_interval(false, false, true, ALLOWLIST_BURST_TICKS, mac),
         POLL_INTERVAL_ALLOWLIST_FAST
     );
     assert_eq!(
-        next_poll_interval(false, false, true, 0, true),
+        next_poll_interval(false, false, true, 0, mac),
         EVENTED_SAFETY_NET
     );
-    // Non-evented (Windows): fast steady-state allowlist poll so Alt-Tab
+    // No events (install failed): fast steady-state allowlist poll so Alt-Tab
     // bounces promptly, normal idle poll when no allowlist is active.
     assert_eq!(
-        next_poll_interval(false, false, true, 0, false),
+        next_poll_interval(false, false, true, 0, None),
         POLL_INTERVAL_ALLOWLIST_FAST
     );
     assert_eq!(
-        next_poll_interval(false, false, false, 0, false),
+        next_poll_interval(false, false, false, 0, None),
         POLL_INTERVAL
     );
     // Active blocklist quit countdown keeps its 1 s cadence.
     assert_eq!(
-        next_poll_interval(true, false, true, ALLOWLIST_BURST_TICKS, true),
+        next_poll_interval(true, false, true, ALLOWLIST_BURST_TICKS, mac),
         POLL_INTERVAL_ACTIVE
     );
 }

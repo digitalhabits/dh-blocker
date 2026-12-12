@@ -65,13 +65,14 @@ const POLL_INTERVAL: Duration = Duration::from_millis(2000);
 /// Faster cadence while at least one PID is mid-countdown (PreQuit /
 /// PostQuit) so the warning overlay and grace timers stay responsive.
 const POLL_INTERVAL_ACTIVE: Duration = Duration::from_millis(1000);
-/// Fast follow-up cadence while an allowlist is active on Windows (no
-/// workspace events) or during the brief post-wake burst on macOS so a newly
-/// launched app whose window maps slightly after launch is caught right away
-/// instead of waiting for `EVENTED_SAFETY_NET`.
+/// Fast follow-up cadence during the brief burst after an event wake, so a
+/// newly launched app whose window maps slightly after launch is caught right
+/// away instead of waiting for the safety net. Also the steady allow-mode
+/// cadence when no events are available at all (hook or observer install
+/// failed).
 const POLL_INTERVAL_ALLOWLIST_FAST: Duration = Duration::from_millis(350);
-/// Number of fast follow-up sweeps after an event wake on macOS while allow
-/// mode is active (~1.4 s total before returning to the 15 s safety net).
+/// Number of fast follow-up sweeps after an event wake while allow mode is
+/// active (~1.4 s total before returning to the safety net).
 const ALLOWLIST_BURST_TICKS: u8 = 4;
 /// Safety-net cadence when NSWorkspace launch/activation events are
 /// driving wakeups (macOS). Events cover the normal cases — a blocked
@@ -79,28 +80,44 @@ const ALLOWLIST_BURST_TICKS: u8 = 4;
 /// milliseconds; this slow sweep only catches what AppKit can't see
 /// (raw binaries exec'd outside LaunchServices). Never used while a
 /// countdown is in flight.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 const EVENTED_SAFETY_NET: Duration = Duration::from_secs(15);
+/// Safety-net cadence when WinEvents are driving wakeups (Windows). The
+/// hooks report foreground changes and restores, which is how a user reaches
+/// an app allow mode should minimise. They do not report a process starting
+/// or a window shown behind the foreground one, so the net stays at the
+/// ordinary idle cadence instead of macOS's 15 s: a blocked app is still
+/// noticed as quickly as before, and a window the hooks missed stays up for
+/// two seconds at most.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+const WINDOW_EVENTS_SAFETY_NET: Duration = POLL_INTERVAL;
 
-/// Wake handle shared with `workspace_events` (macOS) and `set_policy`:
-/// flag + condvar so a wake that lands mid-sweep is never lost.
+/// Wake handle shared with `workspace_events` (macOS), `window_events`
+/// (Windows) and `set_policy`: flag + condvar so a wake that lands mid-sweep
+/// is never lost.
 type WakePair = (Mutex<bool>, Condvar);
 
-/// True when NSWorkspace events are installed and can be trusted to wake
-/// the sweep loop; false on Windows and whenever install didn't run —
-/// callers then keep the legacy polling cadences.
-fn workspace_events_active() -> bool {
+/// The idle cadence to fall back on while OS events are waking the sweep
+/// loop: NSWorkspace notifications on macOS, WinEvent hooks on Windows.
+/// `None` when no events are installed (or their install failed) — callers
+/// then keep the polling cadences.
+fn evented_safety_net() -> Option<Duration> {
     #[cfg(target_os = "macos")]
     {
-        crate::workspace_events::events_active()
+        crate::workspace_events::events_active().then_some(EVENTED_SAFETY_NET)
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "windows")]
     {
-        false
+        crate::window_events::events_active().then_some(WINDOW_EVENTS_SAFETY_NET)
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        None
     }
 }
 
-/// Raise the wake flag and notify — from `set_policy`, `stop`, and (on
-/// macOS) NSWorkspace launch/activation/screen-wake notifications.
+/// Raise the wake flag and notify — from `set_policy`, `stop`, and OS
+/// events (macOS launch/activation/screen wake; Windows foreground/restore).
 fn notify_wake(wake: &WakePair) {
     let (flag, cvar) = wake;
     if let Ok(mut raised) = flag.lock() {
@@ -150,7 +167,7 @@ fn next_poll_interval(
     allowlist_warn_pending: bool,
     allowlist_active: bool,
     allowlist_burst_remaining: u8,
-    evented: bool,
+    evented_safety_net: Option<Duration>,
 ) -> Duration {
     if has_entries {
         POLL_INTERVAL_ACTIVE
@@ -158,8 +175,8 @@ fn next_poll_interval(
         Duration::from_millis(500)
     } else if allowlist_active && allowlist_burst_remaining > 0 {
         POLL_INTERVAL_ALLOWLIST_FAST
-    } else if evented {
-        EVENTED_SAFETY_NET
+    } else if let Some(safety_net) = evented_safety_net {
+        safety_net
     } else if allowlist_active {
         POLL_INTERVAL_ALLOWLIST_FAST
     } else {
@@ -729,6 +746,9 @@ pub fn start(app: Option<AppHandle>) -> Handle {
     // as responsive as the old 1-2 s polling.
     #[cfg(target_os = "macos")]
     crate::workspace_events::add_waker(wake.clone());
+    // Foreground changes and restores do the same on Windows.
+    #[cfg(target_os = "windows")]
+    crate::window_events::add_waker(wake.clone());
     let apps_for_thread = apps.clone();
     let allowed_for_thread = allowed_apps.clone();
     let allowlist_active_for_thread = allowlist_active.clone();
@@ -1184,12 +1204,12 @@ fn run(
         // while allow mode is active (so apps whose window maps slightly after
         // launch are hidden right away instead of sitting open for 15 s).
         //
-        // Idle cadence: with NSWorkspace events active (macOS), app launches /
-        // activations / policy changes wake the condvar directly, so once the
-        // short burst finishes the timed sweep drops back to EVENTED_SAFETY_NET.
-        // Without events (Windows, or install failure) allow mode polls fast
-        // enough to bounce Alt-Tab promptly.
-        let evented = workspace_events_active();
+        // Idle cadence: with OS events active, app activations and policy
+        // changes wake the condvar directly, so once the short burst finishes
+        // the timed sweep drops back to the platform's safety net. Without
+        // events (install failure) allow mode polls fast enough to bounce
+        // Alt-Tab promptly.
+        let evented = evented_safety_net();
         let allow_on = allowlist_active.load(Ordering::SeqCst);
         let interval = next_poll_interval(
             !entries.is_empty(),
