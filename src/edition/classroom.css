@@ -204,24 +204,73 @@
     gap: 12px;
 }
 
-.classroom-code {
-    width: 100%;
+.classroom-code-box {
+    position: relative;
+    display: flex;
+    justify-content: center;
     height: 64px;
-    padding: 0 16px;
     border: 1px solid var(--input-border);
     border-radius: 10px;
     background: var(--card-bg, var(--surface-primary, #fff));
-    color: var(--text-primary);
+    cursor: text;
+}
+
+.classroom-code-box:focus-within {
+    outline: 2px solid var(--primary-btn-bg);
+    outline-offset: 1px;
+}
+
+/* Seven fixed slots, KLM-482, so the dash has one place whether typed yet or
+   not. An invisible copy of the example sets the width from the real font; a
+   width worked out in `ch` came out too wide in the app's web view. */
+.classroom-code-slots {
+    position: relative;
+    display: inline-block;
+}
+
+.classroom-code,
+.classroom-code-sizer,
+.classroom-code-dash {
     font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
     font-size: 28px;
     letter-spacing: 0.2em;
-    text-align: center;
+    line-height: 62px;
+    color: var(--text-primary);
+    white-space: pre;
+}
+
+.classroom-code-sizer {
+    display: block;
+    padding-right: 4px;
+    visibility: hidden;
+}
+
+.classroom-code {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    text-align: left;
     text-transform: uppercase;
 }
 
 .classroom-code:focus {
-    outline: 2px solid var(--primary-btn-bg);
-    outline-offset: 1px;
+    outline: none;
+}
+
+.classroom-code-dash {
+    position: absolute;
+    top: 0;
+    left: 0;
+    pointer-events: none;
+}
+
+.classroom-code-dash i {
+    font-style: normal;
+    visibility: hidden;
 }
 
 .classroom-code::placeholder {
@@ -263,6 +312,9 @@
 }
 
 .classroom-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
     padding: 6px 14px;
     border: 1px solid var(--border-color, #e3ded4);
     border-radius: 999px;
@@ -392,4 +444,11 @@
     font-size: 14px;
     letter-spacing: 0.08em;
     color: var(--text-muted);
+}
+
+.classroom-chip-icon {
+    width: 20px;
+    height: 20px;
+    margin-left: -4px;
+    flex: none;
 }

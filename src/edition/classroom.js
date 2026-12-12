@@ -11,6 +11,7 @@ import {
     expandAppAliases, getInstallId, missingAllowedApps, newJoinEpoch, normaliseName,
     formatRoomCode, normaliseRoomCode, ROOM_CODE_PATTERN, ROOM_NAME_LIMIT, validatePreview,
 } from './classroom-room.js';
+import { appIconUrl } from './classroom-icons.js';
 import './classroom.css';
 
 // The Classroom tab: join with a code, check the rules, see the running lesson, leave early.
@@ -212,7 +213,13 @@ function showJoin() {
         </div>`}
         ${notice ? `<label for="classroom-room-code" class="classroom-label">${t('nextCode')}</label>` : ''}
         <div class="classroom-code-row">
-            <input id="classroom-room-code" class="classroom-code" name="code" aria-label="${t('codeLabel')}" placeholder="KLM-482" maxlength="7" autocomplete="off" autocapitalize="characters" spellcheck="false">
+            <label class="classroom-code-box">
+                <span class="classroom-code-slots">
+                <span class="classroom-code-sizer" aria-hidden="true">KLM-482</span>
+                <span class="classroom-code-dash" aria-hidden="true" hidden><i>KLM</i>-</span>
+                <input id="classroom-room-code" class="classroom-code" name="code" aria-label="${t('codeLabel')}" placeholder="KLM-482" maxlength="7" autocomplete="off" autocapitalize="characters" spellcheck="false">
+                </span>
+            </label>
             <button type="submit" class="classroom-primary">${t(notice ? 'join' : 'find')}</button>
         </div>
         <p class="form-hint warning hidden" data-room-error role="alert"></p>`;
@@ -220,7 +227,8 @@ function showJoin() {
 
 function previewHtml({ room, code, missingApps }) {
     const allow = room.mode === 'allowlist';
-    const items = [...room.websites, ...room.apps];
+    const chip = (item, icon = '') => `<span class="classroom-chip">${icon && `<img class="classroom-chip-icon" src="${escapeHtml(icon)}" alt="">`}${escapeHtml(item)}</span>`;
+    const chips = [...room.websites.map((site) => chip(site)), ...room.apps.map((app) => chip(app, appIconUrl(app)))];
     const notes = [
         t('privacy'),
         t('leaveRule', room.leave.type === 'code', room.leave.words),
@@ -234,7 +242,7 @@ function previewHtml({ room, code, missingApps }) {
         ${room.line ? `<p class="classroom-line">${escapeHtml(room.line)}</p>` : ''}
         <div class="classroom-card classroom-chips-card">
             <p class="classroom-rules-title">${t(allow ? 'onlyThese' : 'theseBlocked')}</p>
-            <div class="classroom-chips">${items.map((item) => `<span class="classroom-chip">${escapeHtml(item)}</span>`).join('')}</div>
+            <div class="classroom-chips">${chips.join('')}</div>
         </div>
         <ul class="classroom-notes">${notes.map((note) => `<li>${note}</li>`).join('')}</ul>
         ${missingApps.length ? `<p class="form-hint warning">${escapeHtml(t('missing', missingApps.join(', ')))}</p>` : ''}
@@ -542,7 +550,10 @@ export async function setupEdition() {
         }
     });
     panel.addEventListener('input', ({ target }) => {
-        if (target.id === 'classroom-room-code') target.value = formatRoomCode(target.value);
+        if (target.id !== 'classroom-room-code') return;
+        target.value = formatRoomCode(target.value);
+        // The dash stands in its place from the first letter, so nobody types it.
+        target.previousElementSibling.hidden = !target.value || target.value.includes('-');
     });
     joinForm.addEventListener('submit', (event) => void submit(event, session));
     modal.addEventListener('click', (event) => {
