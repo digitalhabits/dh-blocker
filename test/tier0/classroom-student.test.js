@@ -120,6 +120,10 @@ describe('Classroom student preview', () => {
 
 it('rejects an expired, unbounded or incomplete classroom preview', () => {
     const now = Date.now();
+    // The teacher's name is optional: trimmed when sent, empty when missing or not text.
+    expect(validatePreview(preview({ teacher: '  Ms Christensen ' }), now).teacher).toBe('Ms Christensen');
+    expect(validatePreview(preview(), now).teacher).toBe('');
+    expect(validatePreview(preview({ teacher: 7 }), now).teacher).toBe('');
     expect(validatePreview(preview({ endsAt: now }), now)).toBeNull();
     expect(validatePreview(preview({ endsAt: now + 4 * 60 * 60_000 + 1 }), now)).toBeNull();
     expect(validatePreview(preview({ leave: { type: 'challenge', words: 151 } }), now)).toBeNull();

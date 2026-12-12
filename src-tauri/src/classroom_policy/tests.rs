@@ -57,6 +57,7 @@ impl Fixture {
             apps: apps.iter().map(|app| app.to_string()).collect(),
             leave: Leave::Challenge { words: 15 },
             line: String::new(),
+            teacher: String::new(),
             version: 1,
         }
     }
@@ -193,6 +194,7 @@ fn teacher_changes_replace_the_rules_and_can_move_the_end_or_change_the_leave_ru
         apps: vec!["Google Chrome".into()],
         app_aliases: Vec::new(),
         line: "Chapter 4".into(),
+        teacher: " Ms Christensen ".into(),
         version,
         ends_at: None,
         leave: None,
@@ -205,6 +207,7 @@ fn teacher_changes_replace_the_rules_and_can_move_the_end_or_change_the_leave_ru
     assert_eq!(updated.version, 2);
     assert_eq!(updated.name, "Maths");
     assert_eq!(updated.line, "Chapter 4");
+    assert_eq!(updated.teacher, "Ms Christensen");
     assert_eq!(updated.websites, ["a.example"]);
     assert_eq!(updated.apps, ["Google Chrome", "chrome"]);
     assert_eq!(updated.ends_at, room.ends_at);

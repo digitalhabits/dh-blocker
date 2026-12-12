@@ -34,7 +34,7 @@ const COPY = {
         joinTitle: 'Join your class', joinLead: 'Type the code your teacher shows you.',
         codeLabel: 'Classroom code', find: 'Find classroom',
         nextCode: 'Next lesson? Enter a classroom code', join: 'Join',
-        previewCode: (code) => `Classroom ${code}`, until: (time) => `Until ${time}`,
+        previewCode: (code) => `Classroom ${code}`, until: (time, teacher) => teacher ? `Until ${time} with ${teacher}` : `Until ${time}`,
         onlyThese: 'Only these will work', theseBlocked: 'These will be blocked', none: 'None',
         browserTip: 'To visit an allowed website, use a browser the classroom also allows.',
         missing: (apps) => `Not found on this computer: ${apps}.`,
@@ -42,7 +42,7 @@ const COPY = {
         privacy: 'Your teacher sees whether blocking is on. Nothing else.',
         nameLabel: 'Your name', nameHint: 'Your teacher sees this name.',
         cancel: 'Cancel', joinClassroom: 'Join classroom',
-        inClassroom: (time) => `In a classroom until ${time}`,
+        inClassroom: (time, teacher) => teacher ? `In a classroom with ${teacher} until ${time}` : `In a classroom until ${time}`,
         checkedIn: (name, left) => `Checked in as ${name} · ${left}`,
         minutesLeft: (n) => n === 1 ? '1 minute left' : `${n} minutes left`,
         leave: 'Leave', worksNow: 'What works right now', blockedNow: 'What’s blocked right now',
@@ -68,7 +68,7 @@ const COPY = {
         joinTitle: 'Deltag i din klasse', joinLead: 'Skriv den kode, din lærer viser dig.',
         codeLabel: 'Klasserummets kode', find: 'Find klasserum',
         nextCode: 'Næste lektion? Skriv en kode', join: 'Deltag',
-        previewCode: (code) => `Klasserum ${code}`, until: (time) => `Indtil ${time}`,
+        previewCode: (code) => `Klasserum ${code}`, until: (time, teacher) => teacher ? `Indtil ${time} med ${teacher}` : `Indtil ${time}`,
         onlyThese: 'Kun disse virker', theseBlocked: 'Disse blokeres', none: 'Ingen',
         browserTip: 'Brug en browser, som klasserummet også tillader, for at besøge en tilladt hjemmeside.',
         missing: (apps) => `Findes ikke på denne computer: ${apps}.`,
@@ -76,7 +76,7 @@ const COPY = {
         privacy: 'Din lærer kan se, om blokeringen er slået til. Intet andet.',
         nameLabel: 'Dit navn', nameHint: 'Din lærer ser dette navn.',
         cancel: 'Annullér', joinClassroom: 'Deltag i klasserummet',
-        inClassroom: (time) => `I et klasserum til ${time}`,
+        inClassroom: (time, teacher) => teacher ? `I et klasserum med ${teacher} til ${time}` : `I et klasserum til ${time}`,
         checkedIn: (name, left) => `Deltager som ${name} · ${left}`,
         minutesLeft: (n) => n === 1 ? '1 minut tilbage' : `${n} minutter tilbage`,
         leave: 'Forlad', worksNow: 'Det virker lige nu', blockedNow: 'Det er blokeret lige nu',
@@ -161,7 +161,7 @@ function roomCard(room) {
     return `<div class="classroom-card">
         <div class="classroom-card-head">
             <div>
-                <p class="classroom-eyebrow">${escapeHtml(t('inClassroom', endTime(room.endsAt)))}</p>
+                <p class="classroom-eyebrow">${escapeHtml(t('inClassroom', endTime(room.endsAt), room.teacher))}</p>
                 <h2 class="classroom-title">${escapeHtml(room.name)}</h2>
                 <p class="classroom-muted">${escapeHtml(t('checkedIn', room.studentName, t('minutesLeft', left)))}</p>
                 ${room.line ? `<p class="classroom-line">${escapeHtml(room.line)}</p>` : ''}
@@ -230,7 +230,7 @@ function previewHtml({ room, code, missingApps }) {
             <h2 class="classroom-title" tabindex="-1" data-room-focus>${escapeHtml(room.name)}</h2>
             <span class="classroom-preview-code" aria-label="${escapeHtml(t('previewCode', formatRoomCode(code)))}">${escapeHtml(formatRoomCode(code))}</span>
         </div>
-        <p class="classroom-muted">${escapeHtml(t('until', endTime(room.endsAt)))}</p>
+        <p class="classroom-muted">${escapeHtml(t('until', endTime(room.endsAt), room.teacher))}</p>
         ${room.line ? `<p class="classroom-line">${escapeHtml(room.line)}</p>` : ''}
         <div class="classroom-card classroom-chips-card">
             <p class="classroom-rules-title">${t(allow ? 'onlyThese' : 'theseBlocked')}</p>

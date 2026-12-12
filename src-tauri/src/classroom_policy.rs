@@ -71,6 +71,9 @@ pub(crate) struct Room {
     // The teacher's line and the rules version; rooms saved before these existed load as empty and 0.
     #[serde(default)]
     pub(crate) line: String,
+    // The name the teacher gave, shown so a student can tell whose classroom it is.
+    #[serde(default)]
+    pub(crate) teacher: String,
     #[serde(default)]
     pub(crate) version: u64,
 }
@@ -88,6 +91,8 @@ pub(crate) struct RoomRules {
     pub(crate) app_aliases: Vec<Vec<String>>,
     #[serde(default)]
     pub(crate) line: String,
+    #[serde(default)]
+    pub(crate) teacher: String,
     pub(crate) version: u64,
     // Older servers left out the end time and leave rule; the joined ones then stay.
     #[serde(default)]
@@ -262,6 +267,7 @@ pub(crate) fn replace_rules(
     room.websites = rules.websites;
     room.apps = expand_app_aliases(&rules.apps, &rules.app_aliases);
     room.line = rules.line.trim().chars().take(120).collect();
+    room.teacher = rules.teacher.trim().chars().take(60).collect();
     room.version = rules.version;
     room.ends_at = rules.ends_at.unwrap_or(room.ends_at);
     room.leave = rules.leave.unwrap_or(room.leave);

@@ -47,8 +47,9 @@ export function validatePreview(room, now = Date.now()) {
     // allowed one stays closed and is reported as not found.
     const appAliases = Array.isArray(room.appAliases) && room.appAliases.every(validList) ? room.appAliases : [];
     const line = typeof room.line === 'string' ? room.line.trim().slice(0, 120) : '';
+    const teacher = typeof room.teacher === 'string' ? room.teacher.trim().slice(0, ROOM_NAME_LIMIT) : '';
     const version = Number.isSafeInteger(room.version) && room.version > 0 ? room.version : 0;
-    return { roomId, name: normaliseName(room.name), mode, websites, apps, appAliases, endsAt, leave, line, version };
+    return { roomId, name: normaliseName(room.name), mode, websites, apps, appAliases, endsAt, leave, line, teacher, version };
 }
 
 // macOS matches bundle names, Windows matches executable names. Expand only
