@@ -11,6 +11,13 @@
     "active": false,
     "macOS": {
       "infoPlist": "Info.classroom.plist"
+    },
+    "resources": {
+      "blocked/blocked.html": "classroom-blocked/blocked.html",
+      "blocked/blocked.js": "classroom-blocked/blocked.js",
+      "blocked/reddblock-icon.svg": "classroom-blocked/reddblock-icon.svg",
+      "blocked/SchibstedGrotesk-Variable-latin.woff2": "classroom-blocked/SchibstedGrotesk-Variable-latin.woff2",
+      "blocked/SchibstedGrotesk-Variable-latin-ext.woff2": "classroom-blocked/SchibstedGrotesk-Variable-latin-ext.woff2"
     }
   }
 }

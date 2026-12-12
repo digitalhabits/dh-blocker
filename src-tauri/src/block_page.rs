@@ -82,11 +82,38 @@ pub(crate) struct Tab {
 
 // ---- Block-page URL + matching (ported from background.js) ----------------
 
-/// True if the tab is already showing our block page. Primary check is
-/// the resolved `file://` prefix; the fallback, for browsers that display
-/// file URLs differently, accepts only a local file (`file:` or `C:/`) whose
-/// path ends in `blocked/blocked.html`, so `site.com/#blocked/blocked.html`
+/// Folder the block page is staged in, next to the app's other resources.
+///
+/// It differs per edition because the folder name is how an edition tells
+/// its own parked tabs from the other's (see `is_block_page_url`). Regular
+/// builds already installed accept any local `…/blocked/blocked.html` as
+/// theirs, so Classroom must not use that name: a regular Blocker beside it
+/// would restore every tab Classroom parks, showing the blocked site until
+/// Classroom parks it again.
+pub(crate) const BLOCK_PAGE_DIR: &str = if cfg!(feature = "classroom") {
+    "classroom-blocked"
+} else {
+    "blocked"
+};
+
+/// How the path of this edition's block page ends, whatever the install
+/// location and however the browser displays it.
+const OWN_BLOCK_PAGE_SUFFIX: &str = if cfg!(feature = "classroom") {
+    "/classroom-blocked/blocked.html"
+} else {
+    "/blocked/blocked.html"
+};
+
+/// True if the tab is already showing this edition's block page. Primary
+/// check is the resolved `file://` prefix; the fallback, for browsers that
+/// display file URLs differently and for pages parked by an earlier install
+/// location, accepts only a local file (`file:` or `C:/`) whose path ends in
+/// this edition's folder and `blocked.html`, so `site.com/#blocked/blocked.html`
 /// cannot pass for it.
+///
+/// A page parked by the other edition is deliberately not ours. It fails
+/// closed: we never restore it, and since it is not an http(s) URL we never
+/// redirect it either, so the edition that parked it stays in charge of it.
 pub(crate) fn is_block_page_url(url: &str, block_page_url: &str) -> bool {
     let path = url.split(['?', '#']).next().unwrap_or("");
     let b = path.as_bytes();
@@ -94,7 +121,7 @@ pub(crate) fn is_block_page_url(url: &str, block_page_url: &str) -> bool {
         .get(..5)
         .is_some_and(|s| s.eq_ignore_ascii_case("file:"))
         || (b.len() >= 3 && b[0].is_ascii_alphabetic() && b[1..3] == *b":/");
-    url.starts_with(block_page_url) || (local && path.ends_with("/blocked/blocked.html"))
+    url.starts_with(block_page_url) || (local && path.ends_with(OWN_BLOCK_PAGE_SUFFIX))
 }
 
 /// Pull the original site URL back out of a block-page URL's `u` param.
@@ -448,7 +475,7 @@ fn pct_encode_path_segment(s: &str) -> String {
 }
 
 /// Resolve the bundled block page to a `file://` base URL (no query
-/// string). Packaged builds stage it at `<resources>/blocked/blocked.html`
+/// string). Packaged builds stage it at `<resources>/<BLOCK_PAGE_DIR>/blocked.html`
 /// (`bundle.resources` in tauri.conf.json). In `tauri dev` / `pnpm dev`,
 /// `resource_dir()` often fails with "unknown path", so we fall back to the
 /// `src-tauri/blocked/` sources next to this crate.
@@ -461,7 +488,7 @@ pub fn resolve_block_page_url(app: &AppHandle) -> Option<String> {
             e
         })
         .ok()
-        .map(|d| d.join("blocked").join("blocked.html"));
+        .map(|d| d.join(BLOCK_PAGE_DIR).join("blocked.html"));
 
     if let Some(ref page) = bundled {
         if page.is_file() {
@@ -469,10 +496,13 @@ pub fn resolve_block_page_url(app: &AppHandle) -> Option<String> {
         }
     }
 
+    // The sources live in `src-tauri/blocked/` for both editions. Classroom
+    // must not serve the page from a folder of that name (`BLOCK_PAGE_DIR`),
+    // so it has no source-tree fallback and relies on the staged copy.
     let dev_page = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("blocked")
         .join("blocked.html");
-    if dev_page.is_file() {
+    if !cfg!(feature = "classroom") && dev_page.is_file() {
         log::info!("block_page: using dev block page at {}", dev_page.display());
         return Some(path_to_file_url(&dev_page));
     }
@@ -711,6 +741,33 @@ mod tests {
         );
     }
 
+    /// The regular and Classroom editions can be installed side by side and
+    /// drive the same browser. Each must leave the other's parked tabs alone:
+    /// restoring one shows the site its owner blocked until the owner parks
+    /// it again, about once a second.
+    #[test]
+    fn a_tab_parked_by_the_other_edition_is_left_alone() {
+        let other_dir = if cfg!(feature = "classroom") {
+            "blocked"
+        } else {
+            "classroom-blocked"
+        };
+        for shown in [
+            format!("file:///Applications/Other.app/Contents/Resources/{other_dir}/blocked.html?u=https%3A%2F%2Fyoutube.com%2F&id=x"),
+            format!("file:///C:/Program Files/Other/{other_dir}/blocked.html?u=https%3A%2F%2Fyoutube.com%2F&id=x"),
+            format!("C:/Program%20Files/Other/{other_dir}/blocked.html?u=https%3A%2F%2Fyoutube.com%2F&id=x"),
+        ] {
+            assert!(!is_block_page_url(&shown, BLOCK_PAGE), "{shown}");
+            let tabs = [Tab {
+                window_id: "1".into(),
+                tab_ref: 1,
+                url: shown.clone(),
+            }];
+            assert!(plan_actions(&tabs, &[], BLOCK_PAGE).is_empty(), "{shown}");
+            assert_eq!(plan_address_bar_action(&shown, &[], BLOCK_PAGE), None, "{shown}");
+        }
+    }
+
     #[test]
     fn only_a_local_file_passes_for_the_block_page() {
         for page in [
@@ -719,7 +776,10 @@ mod tests {
             "C:/Users/t/AppData/Local/x/blocked/blocked.html?u=a",
             "file:///Applications/Digital%20Habits%20Blocker.app/Contents/Resources/blocked/blocked.html?u=a",
         ] {
-            assert!(is_block_page_url(page, BLOCK_PAGE), "{page}");
+            // Written with the regular edition's folder; each edition
+            // recognises only its own.
+            let page = page.replace("/blocked/blocked.html", OWN_BLOCK_PAGE_SUFFIX);
+            assert!(is_block_page_url(&page, BLOCK_PAGE), "{page}");
         }
         for site in [
             "https://youtube.com/#blocked/blocked.html",
