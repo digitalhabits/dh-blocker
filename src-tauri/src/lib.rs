@@ -149,6 +149,8 @@ pub mod app_group;
 pub mod app_watcher;
 #[cfg(not(target_os = "ios"))]
 pub mod enforcer;
+#[cfg(target_os = "windows")]
+pub mod window_events;
 #[cfg(target_os = "macos")]
 pub mod window_inventory;
 #[cfg(target_os = "macos")]
@@ -730,6 +732,10 @@ pub fn run() {
             // the main thread, before the watchers start.
             #[cfg(target_os = "macos")]
             workspace_events::install();
+            // The Windows counterpart: foreground-change and restore events,
+            // so allow mode does not poll several times a second.
+            #[cfg(target_os = "windows")]
+            window_events::install();
 
             #[cfg(not(target_os = "ios"))]
             {
