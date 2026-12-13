@@ -71,16 +71,9 @@ const POLL_INTERVAL_ACTIVE: Duration = Duration::from_millis(1000);
 /// cadence when no events are available at all (hook or observer install
 /// failed).
 const POLL_INTERVAL_ALLOWLIST_FAST: Duration = Duration::from_millis(350);
-/// The first follow-up after an event wake comes sooner than the rest. A
-/// Space or app switch wakes the watcher before macOS has finished the
-/// switch, so the sweep that runs on the wake often still sees the old
-/// frontmost app; waiting a full fast interval for the next look left a
-/// full-screen app uncovered for about half a second after swiping to it.
-const POLL_INTERVAL_ALLOWLIST_QUICK: Duration = Duration::from_millis(120);
-/// Number of follow-up sweeps after an event wake while allow mode is
-/// active: one quick, then fast ones (~1.5 s total before returning to the
-/// safety net).
-const ALLOWLIST_BURST_TICKS: u8 = 5;
+/// Number of fast follow-up sweeps after an event wake while allow mode is
+/// active (~1.4 s total before returning to the safety net).
+const ALLOWLIST_BURST_TICKS: u8 = 4;
 /// Safety-net cadence when NSWorkspace launch/activation events are
 /// driving wakeups (macOS). Events cover the normal cases — a blocked
 /// app launching, a non-allowed app coming frontmost — within
@@ -180,8 +173,6 @@ fn next_poll_interval(
         POLL_INTERVAL_ACTIVE
     } else if allowlist_warn_pending {
         Duration::from_millis(500)
-    } else if allowlist_active && allowlist_burst_remaining >= ALLOWLIST_BURST_TICKS {
-        POLL_INTERVAL_ALLOWLIST_QUICK
     } else if allowlist_active && allowlist_burst_remaining > 0 {
         POLL_INTERVAL_ALLOWLIST_FAST
     } else if let Some(safety_net) = evented_safety_net {
