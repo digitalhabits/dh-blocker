@@ -447,9 +447,14 @@ fn window_events_stop_the_fast_allowlist_poll_without_slowing_anything_else() {
     let idle = next_poll_interval(false, false, true, 0, windows);
     assert_eq!(idle, WINDOW_EVENTS_SAFETY_NET);
     assert!(idle > POLL_INTERVAL_ALLOWLIST_FAST);
-    // A foreground change still gets the fast follow-up burst.
+    // A foreground change still gets the follow-up burst: one quick look,
+    // then fast ones.
     assert_eq!(
         next_poll_interval(false, false, true, ALLOWLIST_BURST_TICKS, windows),
+        POLL_INTERVAL_ALLOWLIST_QUICK
+    );
+    assert_eq!(
+        next_poll_interval(false, false, true, ALLOWLIST_BURST_TICKS - 1, windows),
         POLL_INTERVAL_ALLOWLIST_FAST
     );
     // The hooks do not report a process starting, so a blocked app must be
@@ -474,10 +479,19 @@ fn allowlist_poll_cadence_bursts_after_event_wake_then_returns_to_safety_net() {
     let mac = Some(EVENTED_SAFETY_NET);
     // Evented (macOS): short burst catches apps whose window maps slightly
     // after launch, then settles back to EVENTED_SAFETY_NET when quiet.
+    // The first look after the wake comes sooner: the wake arrives before
+    // macOS has finished switching, so that sweep can still see the old app.
     assert_eq!(
         next_poll_interval(false, false, true, ALLOWLIST_BURST_TICKS, mac),
-        POLL_INTERVAL_ALLOWLIST_FAST
+        POLL_INTERVAL_ALLOWLIST_QUICK
     );
+    assert!(POLL_INTERVAL_ALLOWLIST_QUICK < POLL_INTERVAL_ALLOWLIST_FAST);
+    for remaining in 1..ALLOWLIST_BURST_TICKS {
+        assert_eq!(
+            next_poll_interval(false, false, true, remaining, mac),
+            POLL_INTERVAL_ALLOWLIST_FAST
+        );
+    }
     assert_eq!(
         next_poll_interval(false, false, true, 0, mac),
         EVENTED_SAFETY_NET
