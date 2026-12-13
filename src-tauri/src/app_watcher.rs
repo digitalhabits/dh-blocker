@@ -827,7 +827,7 @@ pub fn start(app: Option<AppHandle>) -> Handle {
     crate::workspace_events::add_waker(wake.clone());
     // Foreground changes and restores do the same on Windows.
     #[cfg(target_os = "windows")]
-    crate::window_events::add_waker(wake.clone());
+    crate::window_events::add_waker(&wake);
     let apps_for_thread = apps.clone();
     let allowed_for_thread = allowed_apps.clone();
     let hidden_for_thread = hidden_apps.clone();
@@ -1304,6 +1304,11 @@ fn run(
                 || hidden_apps.read().is_ok_and(|hidden| !hidden.is_empty())
         };
         let allow_on = hide_on();
+        // Window events are for hiding apps. Without it a foreground change
+        // has nothing to hide, and waking for each one would only re-read the
+        // process list more often than the timed sweep does.
+        #[cfg(target_os = "windows")]
+        crate::window_events::set_listening(allow_on);
         let shield_active = crate::allow_shield::is_shield_active();
         let shield_pending = crate::allow_shield::is_shield_pending();
         let interval = if allow_on && shield_pending {
