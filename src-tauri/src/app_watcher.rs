@@ -1773,11 +1773,16 @@ fn sweep_allowlist(
         // A frontmost app in a native full-screen Space cannot be hidden by
         // AppKit: cover it instead. Anything else is asked to hide.
         #[cfg(target_os = "macos")]
-        if is_frontmost && fullscreen_pids.contains(&pid.as_u32()) {
-            let named = rule.names(&proc_name, proc_exe.as_deref())
-                || rule.names(&proc_name, app_exe.as_deref());
-            fullscreen_frontmost = Some((pid.as_u32(), display_name, named));
-            continue;
+        if is_frontmost {
+            let full_screen = fullscreen_pids.contains(&pid.as_u32());
+            if keep_or_start_cover(full_screen, crate::allow_shield::is_covering(pid.as_u32())) {
+                let named = rule.names(&proc_name, proc_exe.as_deref())
+                    || rule.names(&proc_name, app_exe.as_deref());
+                fullscreen_frontmost = Some((pid.as_u32(), display_name.clone(), named));
+            }
+            if full_screen {
+                continue;
+            }
         }
 
         let hid = hide_allowlist_app(pid, &proc_name);
@@ -1823,6 +1828,18 @@ static LAST_HIDE_NOTICE_PID: std::sync::atomic::AtomicU32 = std::sync::atomic::A
 /// every sweep; saying "hidden" each time would be both noisy and untrue.
 fn first_hide_notice_for(last: &std::sync::atomic::AtomicU32, pid: u32) -> bool {
     last.swap(pid, Ordering::SeqCst) != pid
+}
+
+/// Whether the frontmost non-allowed app gets the cover on this sweep.
+///
+/// An app that looks full screen does. So does one the cover is already up
+/// for, whatever it looks like now: revealing its menu bar changes the window
+/// geometry the full-screen check reads, and dropping the cover then left the
+/// app usable until the next slow sweep. Such an app is still asked to hide,
+/// so if it has really left full screen it goes away and the cover with it.
+#[cfg(any(target_os = "macos", test))]
+fn keep_or_start_cover(looks_full_screen: bool, already_covered: bool) -> bool {
+    looks_full_screen || already_covered
 }
 
 #[cfg(target_os = "macos")]

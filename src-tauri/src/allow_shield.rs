@@ -96,6 +96,10 @@ impl ShieldTracker {
     pub(crate) fn is_active(&self) -> bool {
         self.active_pid.is_some()
     }
+
+    pub(crate) fn is_covering(&self, pid: u32) -> bool {
+        self.active_pid == Some(pid)
+    }
 }
 
 #[derive(Default)]
@@ -129,6 +133,21 @@ pub fn is_shield_active() -> bool {
     runtime()
         .lock()
         .map(|g| g.tracker.is_active())
+        .unwrap_or(false)
+}
+
+/// True when the cover is up for `pid`.
+///
+/// The watcher keeps covering such an app for as long as it stays frontmost,
+/// even on a sweep where it no longer looks full screen. Full-screen detection
+/// reads window geometry, and that changes while the app's menu bar is
+/// revealed: without this, opening a menu took the cover down until the next
+/// slow sweep. Failure direction: a wrong "not full screen" keeps the cover up
+/// rather than exposing the app.
+pub fn is_covering(pid: u32) -> bool {
+    runtime()
+        .lock()
+        .map(|g| g.tracker.is_covering(pid))
         .unwrap_or(false)
 }
 
@@ -541,8 +560,12 @@ mod tests {
         // Another full-screen app takes over: the cover is updated for it.
         assert_eq!(tracker.on_fullscreen_frontmost(43), ShieldDecision::Show);
         assert_eq!(tracker.on_fullscreen_frontmost(43), ShieldDecision::Keep);
+        // Only the app it is up for counts as covered.
+        assert!(tracker.is_covering(43));
+        assert!(!tracker.is_covering(42));
         // Focus leaves: the cover comes down, once.
         assert!(tracker.on_clear());
+        assert!(!tracker.is_covering(43));
         assert!(!tracker.is_active());
         assert!(!tracker.on_clear());
     }
