@@ -57,7 +57,8 @@ async function init() {
         apply(payload);
     });
     const initial = await invoke('get_allow_shield_state').catch(() => null);
-    apply(initial);
+    // An event that arrived while this was in flight is newer; keep it.
+    if (previous === undefined) apply(initial);
 }
 
 if (window.__TAURI_INTERNALS__) void init();

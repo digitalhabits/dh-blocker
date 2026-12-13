@@ -1824,13 +1824,14 @@ fn frontmost_window_is_allow_shield(app: Option<&AppHandle>) -> bool {
     let Some(app) = app else {
         return false;
     };
-    let Some(win) = app.get_webview_window(crate::allow_shield::SHIELD_LABEL) else {
-        return false;
-    };
-    let Ok(shield_hwnd) = win.hwnd() else {
-        return false;
-    };
-    unsafe { GetForegroundWindow() == shield_hwnd }
+    // Every cover window counts, not only the primary one: clicking the cover
+    // on a second monitor must not take the cover down everywhere.
+    let foreground = unsafe { GetForegroundWindow() };
+    crate::allow_shield::shield_window_labels()
+        .iter()
+        .filter_map(|label| app.get_webview_window(label))
+        .filter_map(|win| win.hwnd().ok())
+        .any(|hwnd| hwnd == foreground)
 }
 
 #[cfg(not(target_os = "windows"))]

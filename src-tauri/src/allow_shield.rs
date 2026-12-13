@@ -109,11 +109,13 @@ impl ShieldTracker {
             }
             _ => {
                 self.pending = Some((pid, now));
-                if self.active_pid.is_some() {
-                    // Another non-allowed app took frontmost while shield was already up;
-                    // keep shield active and switch attribution smoothly.
-                    self.active_pid = Some(pid);
-                    ShieldDecision::Show
+                if self.active_pid.take().is_some() {
+                    // Another non-allowed app took frontmost while the cover
+                    // was up for a different one. This app has only just been
+                    // asked to hide and probably will, so take the cover down
+                    // and give it the same settle window as any other app.
+                    // Keeping the cover up would drag it onto the desktop.
+                    ShieldDecision::Dismiss
                 } else {
                     ShieldDecision::Wait
                 }
@@ -121,10 +123,11 @@ impl ShieldTracker {
         }
     }
 
-    /// The show that `Show` asked for did not happen. Forget it, so the next
-    /// sweep asks again instead of answering `Keep` for a cover nobody sees.
+    /// The show that `Show` asked for did not happen. Forget that the cover
+    /// is up, so the next sweep asks again instead of answering `Keep` for a
+    /// cover nobody sees. The settle window stays served: the app has already
+    /// had its chance to hide, so the retry is immediate.
     pub(crate) fn on_show_failed(&mut self) {
-        self.pending = None;
         self.active_pid = None;
     }
 
@@ -165,6 +168,9 @@ struct ShieldRuntime {
     /// Consecutive sweeps that found the cover wanted but not on screen;
     /// only there to keep the warning from repeating three times a second.
     missing_sweeps: u32,
+    /// True from the first request to show the windows until they are hidden.
+    /// Lets the idle sweep skip hiding windows that were never shown.
+    maybe_shown: bool,
 }
 
 static SHIELD_STATE: OnceLock<Mutex<ShieldRuntime>> = OnceLock::new();
@@ -235,11 +241,19 @@ pub fn note_frontmost_non_allowed(
         return;
     };
     let decision = match runtime().lock() {
-        Ok(mut g) => g
-            .tracker
-            .on_frontmost_non_allowed(pid, Instant::now(), immediate),
+        Ok(mut g) => {
+            // A non-allowed app is frontmost again, so a "Return to desktop"
+            // hold has nothing left to protect.
+            g.hold_until = None;
+            g.tracker
+                .on_frontmost_non_allowed(pid, Instant::now(), immediate)
+        }
         Err(_) => return,
     };
+    if decision == ShieldDecision::Dismiss {
+        hide_shield_windows(app);
+        return;
+    }
     // `Keep` means the tracker believes the cover is up. Believing is not
     // enough: check the window, and show it again if it is not there.
     let missing = decision == ShieldDecision::Keep && !shield_window_visible(app);
@@ -286,21 +300,27 @@ pub fn clear_immediately(app: Option<&AppHandle>) {
     clear_inner(app, true);
 }
 
-fn clear_inner(app: Option<&AppHandle>, force_hide_all_spaces: bool) {
+fn clear_inner(app: Option<&AppHandle>, ignore_hold: bool) {
     let now = Instant::now();
     let decision = match runtime().lock() {
         Ok(mut g) => {
-            if !force_hide_all_spaces && g.hold_until.is_some_and(|until| now < until) {
+            if !ignore_hold && g.hold_until.is_some_and(|until| now < until) {
                 return;
             }
             g.hold_until = None;
             g.last_payload = None;
             g.missing_sweeps = 0;
-            g.tracker.on_clear()
+            // Idle sweeps come through here every couple of seconds; only
+            // touch the windows if a show was ever asked for.
+            if g.tracker.on_clear() == ShieldDecision::Dismiss || g.maybe_shown {
+                ShieldDecision::Dismiss
+            } else {
+                ShieldDecision::Wait
+            }
         }
         Err(_) => return,
     };
-    if decision == ShieldDecision::Dismiss || force_hide_all_spaces {
+    if decision == ShieldDecision::Dismiss {
         if let Some(app) = app {
             hide_shield_windows(app);
         }
@@ -370,6 +390,17 @@ pub(crate) fn build_shield_payload(path: &Path, app_name: &str, named: bool) -> 
     payload
 }
 
+/// A cover the user can close is a cover the user can bypass. Alt+F4 on
+/// Windows would otherwise destroy it, and leave its windows on the other
+/// monitors with nothing tracking them.
+fn refuse_to_close(window: &tauri::WebviewWindow) {
+    window.on_window_event(|event| {
+        if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+            api.prevent_close();
+        }
+    });
+}
+
 fn monitor_logical_size(monitor: &tauri::Monitor) -> LogicalSize<f64> {
     let scale = monitor.scale_factor();
     let size = monitor.size();
@@ -380,14 +411,17 @@ fn monitor_logical_size(monitor: &tauri::Monitor) -> LogicalSize<f64> {
 /// tell the tracker the show did not happen.
 fn show_or_update_shield(app: &AppHandle, payload: ShieldPayload) -> bool {
     let exists = app.get_webview_window(SHIELD_LABEL).is_some();
+    // Stored before the window can exist: a page that loads the moment it is
+    // created asks for this, and must not find it empty.
+    if let Ok(mut g) = runtime().lock() {
+        g.last_payload = Some(payload.clone());
+        g.maybe_shown = true;
+    }
     if !exists {
         if let Err(e) = create_shield_windows(app, true) {
             log::warn!("allow_shield: failed to create shield window: {e}");
             return false;
         }
-    }
-    if let Ok(mut g) = runtime().lock() {
-        g.last_payload = Some(payload.clone());
     }
     if let Some(win) = app.get_webview_window(SHIELD_LABEL) {
         let _ = win.emit_to(SHIELD_LABEL, "allow-shield", payload);
@@ -430,6 +464,7 @@ fn create_shield_windows(app: &AppHandle, show_immediately: bool) -> tauri::Resu
     }
 
     let window = builder.build()?;
+    refuse_to_close(&window);
     if let Some(pos) = primary_pos {
         let _ = window.set_position(PhysicalPosition::new(pos.x, pos.y));
     }
@@ -472,6 +507,7 @@ fn create_shield_windows(app: &AppHandle, show_immediately: bool) -> tauri::Resu
             }
             let aux = aux_builder.build();
             if let Ok(aux_win) = aux {
+                refuse_to_close(&aux_win);
                 let _ = aux_win.set_position(PhysicalPosition::new(pos.x, pos.y));
                 #[cfg(target_os = "macos")]
                 configure_macos_shield_panel(&aux_win, show_immediately);
@@ -529,7 +565,7 @@ fn configure_macos_shield_panel(window: &tauri::WebviewWindow, show_immediately:
     });
 }
 
-fn shield_window_labels() -> Vec<String> {
+pub(crate) fn shield_window_labels() -> Vec<String> {
     let mut labels = vec![SHIELD_LABEL.to_string()];
     if let Ok(g) = runtime().lock() {
         labels.extend(g.aux_labels.iter().cloned());
@@ -573,6 +609,9 @@ fn show_shield_windows(app: &AppHandle) {
 /// triggers an uncaught AppKit/ObjC exception during event-loop teardown.
 fn hide_shield_windows(app: &AppHandle) {
     let labels = shield_window_labels();
+    if let Ok(mut g) = runtime().lock() {
+        g.maybe_shown = false;
+    }
     #[cfg(target_os = "macos")]
     {
         use tauri_nspanel::ManagerExt;
@@ -610,7 +649,7 @@ pub fn get_allow_shield_state() -> Option<ShieldPayload> {
 /// Auto-dismiss happens once macOS/Windows actually switches foreground focus
 /// (held briefly on macOS so the shield covers the Space-slide animation).
 #[tauri::command]
-pub fn return_to_desktop_from_shield(_app: AppHandle) -> Result<(), String> {
+pub fn return_to_desktop_from_shield() -> Result<(), String> {
     #[cfg(target_os = "macos")]
     if let Ok(mut g) = runtime().lock() {
         g.hold_until = Some(Instant::now() + Duration::from_millis(450));
@@ -623,9 +662,11 @@ pub fn return_to_desktop_from_shield(_app: AppHandle) -> Result<(), String> {
 fn focus_desktop_platform() {
     // LaunchServices `open -b com.apple.finder` reliably switches macOS off a
     // full-screen Space onto the desktop Space even from a non-activating panel.
+    // Spawned, not waited on: this runs on the main thread, which must stay
+    // free to hide the cover.
     let _ = std::process::Command::new("open")
         .args(["-b", "com.apple.finder"])
-        .status();
+        .spawn();
 }
 
 #[cfg(target_os = "windows")]
@@ -744,6 +785,61 @@ mod tests {
         assert!(!tracker.is_active());
         assert_eq!(
             tracker.on_frontmost_non_allowed(7, t0 + Duration::from_millis(350), true),
+            ShieldDecision::Show
+        );
+    }
+
+    #[test]
+    fn a_failed_show_does_not_make_an_app_wait_out_the_settle_window_again() {
+        let mut tracker = ShieldTracker::default();
+        let t0 = Instant::now();
+        assert_eq!(
+            tracker.on_frontmost_non_allowed(7, t0, false),
+            ShieldDecision::Wait
+        );
+        assert_eq!(
+            tracker.on_frontmost_non_allowed(7, t0 + SHIELD_TRIGGER_DELAY, false),
+            ShieldDecision::Show
+        );
+        tracker.on_show_failed();
+        // Still pending, so the watcher keeps its fast cadence, and the very
+        // next sweep asks again.
+        assert!(tracker.is_pending());
+        assert_eq!(
+            tracker.on_frontmost_non_allowed(
+                7,
+                t0 + SHIELD_TRIGGER_DELAY + Duration::from_millis(1),
+                false
+            ),
+            ShieldDecision::Show
+        );
+    }
+
+    #[test]
+    fn moving_from_a_covered_app_to_one_that_can_hide_takes_the_cover_down() {
+        let mut tracker = ShieldTracker::default();
+        let t0 = Instant::now();
+        // A full-screen app is covered at once.
+        assert_eq!(
+            tracker.on_frontmost_non_allowed(10, t0, true),
+            ShieldDecision::Show
+        );
+        // The user switches to an ordinary non-allowed app, which is being
+        // hidden in this same sweep. The cover must not follow it.
+        let t1 = t0 + Duration::from_secs(1);
+        assert_eq!(
+            tracker.on_frontmost_non_allowed(20, t1, false),
+            ShieldDecision::Dismiss
+        );
+        assert!(!tracker.is_active());
+        // If it is still there after the settle window, it gets covered.
+        assert_eq!(
+            tracker.on_frontmost_non_allowed(20, t1 + SHIELD_TRIGGER_DELAY, false),
+            ShieldDecision::Show
+        );
+        // Another full-screen app is still covered with no delay.
+        assert_eq!(
+            tracker.on_frontmost_non_allowed(30, t1 + Duration::from_secs(1), true),
             ShieldDecision::Show
         );
     }
