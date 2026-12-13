@@ -97,7 +97,7 @@ fn classroom_room(path: &Path) -> Option<ClassroomRoom> {
         .filter(|room| room.is_allowlist())?;
     let line = room.line.trim();
     Some(ClassroomRoom {
-        apps: room.app_names().cloned().collect(),
+        apps: room.display_apps(),
         line: (!line.is_empty()).then(|| line.to_string()),
         name: room.name,
     })

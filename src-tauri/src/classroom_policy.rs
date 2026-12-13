@@ -67,6 +67,12 @@ pub(crate) struct Room {
     pub(crate) mode: Mode,
     pub(crate) websites: Vec<String>,
     pub(crate) apps: Vec<String>,
+    // The apps as the teacher named them, for showing to the student. `apps`
+    // also holds the other names each one runs under ("chrome",
+    // "CalculatorApp"), which are for matching and should not be read out.
+    // Rooms saved before this existed load as empty and fall back to `apps`.
+    #[serde(default)]
+    pub(crate) app_labels: Vec<String>,
     leave: Leave,
     // The teacher's line and the rules version; rooms saved before these existed load as empty and 0.
     #[serde(default)]
@@ -189,6 +195,22 @@ impl Room {
         self.mode == Mode::Allowlist
     }
 
+    /// The room's apps as a student should read them: the teacher's names,
+    /// without the other names each runs under.
+    pub(crate) fn display_apps(&self) -> Vec<String> {
+        let labels: Vec<String> = self
+            .app_labels
+            .iter()
+            .filter(|n| !crate::app_watcher::is_protected_app_name(n))
+            .cloned()
+            .collect();
+        if labels.is_empty() {
+            self.app_names().cloned().collect()
+        } else {
+            labels
+        }
+    }
+
     pub(crate) fn app_names(&self) -> impl Iterator<Item = &String> {
         self.apps
             .iter()
@@ -266,6 +288,7 @@ pub(crate) fn replace_rules(
     room.mode = rules.mode;
     room.websites = rules.websites;
     room.apps = expand_app_aliases(&rules.apps, &rules.app_aliases);
+    room.app_labels = rules.apps;
     room.line = rules.line.trim().chars().take(120).collect();
     room.teacher = rules.teacher.trim().chars().take(60).collect();
     room.version = rules.version;

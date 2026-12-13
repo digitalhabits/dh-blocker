@@ -178,7 +178,7 @@ function roomCard(room) {
             <p class="classroom-rules-title">${ruleIcon(allow)}${t(allow ? 'worksNow' : 'blockedNow')}</p>
             <div class="classroom-rules-cols">
                 <div><p class="classroom-rules-kind">${t('websites')}</p><ul>${list(room.websites, allow ? t('allWebsites') : t('none'))}</ul></div>
-                <div><p class="classroom-rules-kind">${t('apps')}</p><ul>${list(room.apps, allow ? t('allApps') : t('none'))}</ul></div>
+                <div><p class="classroom-rules-kind">${t('apps')}</p><ul>${list(room.appLabels?.length ? room.appLabels : room.apps, allow ? t('allApps') : t('none'))}</ul></div>
             </div>
             ${allow ? `<p class="classroom-muted">${t('restOff')}</p>` : ''}
         </div>
@@ -390,7 +390,10 @@ async function joinRoom(current, nameInput) {
     }
     const { appAliases, ...rules } = current.room;
     const room = {
-        ...rules, apps: expandAppAliases(rules.apps, appAliases), installId, token: result.body.token,
+        // apps is for matching and carries every name an app runs under;
+        // appLabels is what the student is shown.
+        ...rules, apps: expandAppAliases(rules.apps, appAliases), appLabels: rules.apps,
+        installId, token: result.body.token,
         joinEpoch: newJoinEpoch(), startedAt: Date.now(), studentName: result.body.name || name,
     };
     try {

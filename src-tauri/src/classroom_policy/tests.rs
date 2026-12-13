@@ -61,6 +61,7 @@ impl Fixture {
             mode,
             websites: websites.iter().map(|site| site.to_string()).collect(),
             apps: apps.iter().map(|app| app.to_string()).collect(),
+            app_labels: Vec::new(),
             leave: Leave::Challenge { words: 15 },
             line: String::new(),
             teacher: String::new(),
@@ -216,6 +217,8 @@ fn teacher_changes_replace_the_rules_and_can_move_the_end_or_change_the_leave_ru
     assert_eq!(updated.teacher, "Ms Christensen");
     assert_eq!(updated.websites, ["a.example"]);
     assert_eq!(updated.apps, ["Google Chrome", "chrome"]);
+    // The student is shown the teacher's name for the app, not "chrome" too.
+    assert_eq!(updated.display_apps(), ["Google Chrome"]);
     assert_eq!(updated.ends_at, room.ends_at);
     // A change that would leave nothing to enforce is refused and the room stays as it was.
     let mut empty = rules(3, &[]);
@@ -374,4 +377,22 @@ fn the_full_screen_cover_speaks_about_the_lesson_when_the_classroom_is_the_reaso
     let cover = build_shield_payload(&fixture.path, "Chess", false);
     assert_eq!(cover.classroom, None);
     assert_eq!(cover.app_name, "Chess");
+}
+
+#[test]
+fn a_room_shows_the_teachers_app_names_not_the_names_they_run_under() {
+    let fixture = Fixture::new();
+    // As the student app saves it on joining: `apps` expanded for matching,
+    // `appLabels` as the teacher chose them.
+    let mut room = fixture.room(Mode::Blocklist, &[], &["Calculator", "CalculatorApp"]);
+    room.app_labels = vec!["Calculator".into()];
+    assert_eq!(room.display_apps(), ["Calculator"]);
+    // Matching still uses every name.
+    assert_eq!(room.app_names().count(), 2);
+    // A room saved before labels existed shows what it has.
+    room.app_labels.clear();
+    assert_eq!(room.display_apps(), ["Calculator", "CalculatorApp"]);
+    // The field name is what the student app writes.
+    let saved = serde_json::to_value(&room).unwrap();
+    assert!(saved.get("appLabels").is_some());
 }
