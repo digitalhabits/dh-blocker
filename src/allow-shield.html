@@ -22,57 +22,53 @@
             unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
         }
 
+        /* Looks like the website block page (src-tauri/blocked/blocked.html):
+           same card, heading face, pill and colours, so a blocked app and a
+           blocked site read as the same thing. */
         :root {
             color-scheme: light dark;
+            --font-heading: Georgia, 'Times New Roman', serif;
             --font-body: 'Schibsted Grotesk', -apple-system, BlinkMacSystemFont, sans-serif;
-            --app-bg: #f5f1ea;
+            --bg: #f5f1ea;
             --card-bg: #ffffff;
-            --card-shadow: 0 24px 64px rgba(0, 0, 0, 0.18);
+            --card-border: #d2d4d0;
+            --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 8px 24px rgba(27, 61, 74, 0.08);
             --text-primary: #1b3d4a;
-            --text-secondary: #1b3d4a;
-            --text-muted: #586f77;
-            --pill-bg: #ffffff;
-            --pill-border: #d2d4d0;
-            --pill-icon-bg: #efeae2;
+            --pill-bg: #005d53;
             --accent: #005d53;
             --accent-hover: #004d45;
         }
 
         @media (prefers-color-scheme: dark) {
             :root:not([data-theme="light"]) {
-                --app-bg: #14202c;
-                --card-bg: rgba(255, 255, 255, 0.04);
-                --card-shadow: 0 24px 64px rgba(0, 0, 0, 0.45);
+                --bg: #14202c;
+                --card-bg: #1e2d3e;
+                --card-border: rgba(255, 255, 255, 0.10);
+                --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.2), 0 8px 24px rgba(0, 0, 0, 0.35);
                 --text-primary: #f5f0e8;
-                --text-secondary: #e6e2d8;
-                --text-muted: #9aa3b0;
-                --pill-bg: #1e2d3e;
-                --pill-border: rgba(255, 255, 255, 0.10);
-                --pill-icon-bg: #1a2735;
+                --pill-bg: #399e90;
                 --accent: #399e90;
                 --accent-hover: #4ec0b0;
             }
         }
 
         :root[data-theme="dark"] {
-            --app-bg: #14202c;
-            --card-bg: rgba(255, 255, 255, 0.04);
-            --card-shadow: 0 24px 64px rgba(0, 0, 0, 0.45);
+            --bg: #14202c;
+            --card-bg: #1e2d3e;
+            --card-border: rgba(255, 255, 255, 0.10);
+            --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.2), 0 8px 24px rgba(0, 0, 0, 0.35);
             --text-primary: #f5f0e8;
-            --text-secondary: #e6e2d8;
-            --text-muted: #9aa3b0;
-            --pill-bg: #1e2d3e;
-            --pill-border: rgba(255, 255, 255, 0.10);
-            --pill-icon-bg: #1a2735;
+            --pill-bg: #399e90;
             --accent: #399e90;
             --accent-hover: #4ec0b0;
         }
 
         * { box-sizing: border-box; }
+        [hidden] { display: none !important; }
         html, body {
             height: 100%;
             margin: 0;
-            background: var(--app-bg);
+            background: var(--bg);
             color: var(--text-primary);
             font-family: var(--font-body);
             -webkit-font-smoothing: antialiased;
@@ -82,88 +78,66 @@
             display: flex;
             align-items: center;
             justify-content: center;
-            padding: 32px;
+            padding: 32px 20px;
         }
         main {
             width: 100%;
-            max-width: 640px;
+            max-width: 520px;
             background: var(--card-bg);
+            border: 1px solid var(--card-border);
             border-radius: 12px;
             box-shadow: var(--card-shadow);
-            padding: 56px 48px 44px;
+            padding: 36px 32px 32px;
             text-align: center;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            gap: 20px;
         }
-        #emoji {
-            font-size: 64px;
-            line-height: 1;
+        .app-icon {
+            display: block;
+            width: 80px;
+            height: 80px;
+            margin: 0 auto 16px;
+            object-fit: contain;
         }
-        #emoji[hidden] { display: none; }
         h1 {
-            margin: 0;
-            font-family: var(--font-body);
-            font-size: 2.25rem;
-            font-weight: 700;
-            line-height: 1.15;
-            color: var(--text-primary);
+            margin: 0 0 6px;
+            font-family: var(--font-heading);
+            font-size: 26px;
+            font-weight: 500;
+            line-height: 1.2;
         }
         #body {
-            margin: 0;
-            max-width: 520px;
-            font-size: 1.05rem;
-            line-height: 1.55;
-            color: var(--text-primary);
+            margin: 0 0 24px;
+            font-size: 15px;
+            line-height: 1.45;
         }
-        #apps {
-            display: flex;
-            flex-wrap: wrap;
-            justify-content: center;
-            gap: 8px;
-            width: 100%;
-            max-width: 520px;
-        }
-        #apps[hidden] { display: none; }
         .pill {
             display: inline-flex;
             align-items: center;
-            gap: 6px;
-            padding: 5px 10px;
+            gap: 8px;
+            max-width: 100%;
+            margin-bottom: 24px;
+            padding: 8px 14px;
             border-radius: 999px;
-            border: 1px solid var(--pill-border);
             background: var(--pill-bg);
-            color: var(--text-primary);
-            font-size: 0.98rem;
+            color: #ffffff;
+            font-size: 15px;
             font-weight: 600;
-            line-height: 1;
         }
-        .pill-icon {
-            width: 20px;
-            height: 20px;
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            border-radius: 999px;
-            background: var(--pill-icon-bg);
-            color: var(--text-secondary);
-            font-size: 0.82rem;
-            font-weight: 700;
-            line-height: 1;
-            flex-shrink: 0;
+        #pill-emoji { font-size: 18px; }
+        #pill-name {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
         }
         #desktop-btn {
-            margin-top: 8px;
-            min-width: 260px;
-            max-width: 380px;
-            padding: 14px 20px;
+            display: block;
+            width: 100%;
+            padding: 12px 20px;
             border: 0;
             border-radius: 8px;
             background: var(--accent);
             color: #ffffff;
             font-family: var(--font-body);
-            font-size: 1.05rem;
+            font-size: 15px;
             font-weight: 600;
             cursor: pointer;
             transition: background 140ms ease;
@@ -173,10 +147,15 @@
 </head>
 <body>
     <main>
-        <div id="emoji" aria-hidden="true" hidden></div>
+        <img class="app-icon" src="/reddblock-icon.svg" alt="" aria-hidden="true">
         <h1 id="heading"></h1>
         <p id="body"></p>
-        <div id="apps" hidden></div>
+        <div id="pill-wrap" hidden>
+            <span class="pill">
+                <span id="pill-emoji" aria-hidden="true" hidden></span>
+                <span id="pill-name"></span>
+            </span>
+        </div>
         <button id="desktop-btn" type="button"></button>
     </main>
     <script type="module" src="./allow-shield.js"></script>
