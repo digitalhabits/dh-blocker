@@ -565,8 +565,10 @@ non-destructively (`sweep_allowlist`) rather than quit:
   helper used) and wakes the sweep, followed by the same 350 ms burst. Between
   events the sweep runs every 2 s (`WINDOW_EVENTS_SAFETY_NET`), not 15 s: the
   hooks do not report a process starting or a window shown behind the
-  foreground one, so the net stays at the ordinary idle cadence. If the hooks
-  cannot be installed the watcher polls every 350 ms as a fallback.
+  foreground one, so the net stays at the ordinary idle cadence. Events only
+  wake the watcher while allow mode is active; outside it the timed sweep is
+  unchanged. If the hooks cannot be installed the watcher polls every 350 ms
+  as a fallback.
 - **Failure direction:** `PROTECTED` apps, `ALLOW_MODE_NEVER_CLOSE` installers /
   disk / assistive utilities, and Windows `ApplicationFrameHost.exe` stay
   unhidden rather than risking system breakage. Apps that ignore hide/minimize

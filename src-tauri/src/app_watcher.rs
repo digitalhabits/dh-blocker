@@ -748,7 +748,7 @@ pub fn start(app: Option<AppHandle>) -> Handle {
     crate::workspace_events::add_waker(wake.clone());
     // Foreground changes and restores do the same on Windows.
     #[cfg(target_os = "windows")]
-    crate::window_events::add_waker(wake.clone());
+    crate::window_events::add_waker(&wake);
     let apps_for_thread = apps.clone();
     let allowed_for_thread = allowed_apps.clone();
     let allowlist_active_for_thread = allowlist_active.clone();
@@ -1209,8 +1209,13 @@ fn run(
         // the timed sweep drops back to the platform's safety net. Without
         // events (install failure) allow mode polls fast enough to bounce
         // Alt-Tab promptly.
-        let evented = evented_safety_net();
         let allow_on = allowlist_active.load(Ordering::SeqCst);
+        // Window events are for allow mode. Without it a foreground change
+        // has nothing to hide, and waking for each one would only re-read the
+        // process list more often than the timed sweep does.
+        #[cfg(target_os = "windows")]
+        crate::window_events::set_listening(allow_on);
+        let evented = evented_safety_net();
         let interval = next_poll_interval(
             !entries.is_empty(),
             allowlist_warn_pending.load(Ordering::SeqCst),
