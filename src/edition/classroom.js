@@ -123,6 +123,12 @@ function activeRoom(now = Date.now()) {
     return joined && joined.startedAt <= now && now < joined.endsAt ? joined : null;
 }
 
+// A joined room counts as a running block for the Uninstall button: leaving
+// has a rule the teacher set, and uninstalling must not be a way around it.
+export function editionHoldsUninstall(now = Date.now()) {
+    return !!activeRoom(now);
+}
+
 export function editionWarningSpace(now) {
     const room = activeRoom(now);
     if (!room?.apps.length) return null;

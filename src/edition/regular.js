@@ -6,4 +6,5 @@ export const WEEK_CALENDAR = true;
 export function setupEdition() {}
 export function renderEdition() {}
 export function editionWarningSpace() { return null; }
+export function editionHoldsUninstall() { return false; }
 export function editionPrivacyLead() { return null; }
