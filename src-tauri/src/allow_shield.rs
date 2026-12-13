@@ -22,10 +22,22 @@
 //! The cover also keeps the keyboard. It is a panel that takes key focus
 //! without activating Blocker, so the covered app stays the active one and
 //! macOS hands key focus back to it after, say, one of its menus closes.
-//! Typing would then reach an app the user cannot see. The cover takes key
-//! focus back on every sweep that finds the covered app still in front. It
-//! does not grab it back the instant it is lost: that also fired when the
-//! user switched to an allowed app, and swallowed what they typed there.
+//! Typing would then reach an app the user cannot see. Every sweep that
+//! finds the covered app still in front puts the cover in front again and
+//! gives it key focus, checking on the main thread that the covered app is
+//! still the frontmost one at that moment. It does not grab focus back the
+//! instant it is lost: that also fired when the user switched to an allowed
+//! app, and swallowed what they typed there.
+//!
+//! Putting the cover in front again on every sweep is also what moves it
+//! when the user swipes between two full-screen Spaces of the same app. The
+//! panel lives on one Space, and AppKit reports it as visible while it is on
+//! another, so "is it visible?" cannot be trusted to say it covers this one.
+//!
+//! Known limits, left as they are: an allowed and a non-allowed app side by
+//! side in Split View (the cover follows the frontmost app, so the
+//! non-allowed half shows while the allowed half has focus); the half second
+//! after swiping into a Space; Mission Control thumbnails.
 //!
 //! Product invariant: the cover exposes no pause, stop, unblock or
 //! app-launching controls.
@@ -110,10 +122,17 @@ impl ShieldTracker {
     }
 }
 
-/// Whether the cover should take key focus back after losing it: only while
-/// it is up, and not while "Return to desktop" is handing focus to Finder.
-fn should_hold_key(covering: bool, returning_to_desktop: bool) -> bool {
-    covering && !returning_to_desktop
+/// Whether the cover should have key focus: only while it is up for the app
+/// that is frontmost right now, and not while "Return to desktop" is handing
+/// focus to Finder. Asked on the main thread at the moment focus is taken,
+/// because the sweep that wanted it ran a little earlier and the user may
+/// have switched to an allowed app since.
+fn should_hold_key(
+    covered: Option<u32>,
+    returning_to_desktop: bool,
+    frontmost: Option<u32>,
+) -> bool {
+    covered.is_some() && !returning_to_desktop && covered == frontmost
 }
 
 #[derive(Default)]
@@ -195,12 +214,21 @@ pub fn note_fullscreen_non_allowed(app: Option<&AppHandle>, pid: u32, app_name: 
     };
     let decision = match runtime().lock() {
         Ok(mut g) => {
-            // The app is frontmost again, so a "Return to desktop" hold has
-            // nothing left to protect.
+            // "Return to desktop" was just clicked. The app is still
+            // frontmost until Finder takes over, so this sweep must not undo
+            // the hold or pull the cover and the keyboard back.
+            if g.hold_until.is_some_and(|until| Instant::now() < until) {
+                return;
+            }
             g.hold_until = None;
             g.tracker.on_fullscreen_frontmost(pid)
         }
-        Err(_) => return,
+        // Failure direction: a poisoned lock means some thread panicked while
+        // holding the cover's state. The app stays uncovered; say so.
+        Err(_) => {
+            log::error!("allow_shield: cover state is unusable; '{app_name}' is not covered");
+            return;
+        }
     };
     // `Keep` means the tracker believes the cover is up. Believing is not
     // enough: check the window, and show it again if it is not there.
@@ -226,30 +254,9 @@ pub fn note_fullscreen_non_allowed(app: Option<&AppHandle>, pid: u32, app_name: 
         if let Ok(mut g) = runtime().lock() {
             g.missing_sweeps = 0;
         }
-        // The covered app may have taken key focus back (see module docs).
-        hold_key(app);
+        // In front again, on this Space, with the keyboard (see module docs).
+        show_shield_windows(app);
     }
-}
-
-/// Give the cover key focus again if it should have it.
-fn hold_key(app: &AppHandle) {
-    use tauri_nspanel::ManagerExt;
-
-    let wanted = runtime()
-        .lock()
-        .map(|g| should_hold_key(g.tracker.is_active(), g.hold_until.is_some()))
-        .unwrap_or(false);
-    if !wanted {
-        return;
-    }
-    let handle = app.clone();
-    let _ = app.run_on_main_thread(move || {
-        if let Ok(panel) = handle.get_webview_panel(SHIELD_LABEL) {
-            if panel.is_visible() {
-                panel.make_key_window();
-            }
-        }
-    });
 }
 
 /// True when the primary cover window exists and is on screen.
@@ -391,6 +398,8 @@ fn show_or_update_shield(app: &AppHandle, payload: ShieldPayload) -> bool {
         let _ = win.emit_to(SHIELD_LABEL, "allow-shield", payload);
     }
     if exists {
+        // The windows were made for the displays attached at the time.
+        fit_shield_to_displays(app);
         show_shield_windows(app);
     }
     true
@@ -431,7 +440,38 @@ fn create_shield_windows(app: &AppHandle, show_immediately: bool) -> tauri::Resu
 
     configure_shield_panel(&window, show_immediately);
 
-    // Cover secondary monitors with matching calm panels.
+    cover_other_displays(app, &window, show_immediately);
+
+    Ok(())
+}
+
+/// Size the cover for the displays attached now. A display can be plugged
+/// in, unplugged or woken after the windows were first made; without this a
+/// new display had no cover at all, and the blank cover of a display that
+/// was unplugged landed on top of the card and its button.
+fn fit_shield_to_displays(app: &AppHandle) {
+    let Some(window) = app.get_webview_window(SHIELD_LABEL) else {
+        return;
+    };
+    match app.primary_monitor() {
+        Ok(Some(monitor)) => {
+            let _ = window.set_size(monitor_logical_size(&monitor));
+            let pos = monitor.position();
+            let _ = window.set_position(PhysicalPosition::new(pos.x, pos.y));
+        }
+        // Failure direction: the cover keeps its old size, which may leave
+        // part of a larger display uncovered.
+        _ => log::warn!("allow_shield: no primary display reported; cover keeps its old size"),
+    }
+    cover_other_displays(app, &window, false);
+}
+
+/// Give every display other than the primary one a blank cover, reusing the
+/// windows that exist and hiding those whose display is gone.
+fn cover_other_displays(app: &AppHandle, window: &tauri::WebviewWindow, show_immediately: bool) {
+    use tauri_nspanel::ManagerExt;
+
+    let primary_pos = app.primary_monitor().ok().flatten().map(|m| *m.position());
     let mut aux_labels = Vec::new();
     if let Ok(monitors) = window.available_monitors() {
         for (idx, monitor) in monitors.iter().enumerate() {
@@ -441,6 +481,12 @@ fn create_shield_windows(app: &AppHandle, show_immediately: bool) -> tauri::Resu
             }
             let label = format!("{AUX_PREFIX}{idx}");
             let size = monitor_logical_size(monitor);
+            if let Some(aux_win) = app.get_webview_window(&label) {
+                let _ = aux_win.set_size(size);
+                let _ = aux_win.set_position(PhysicalPosition::new(pos.x, pos.y));
+                aux_labels.push(label);
+                continue;
+            }
             let url = WebviewUrl::External("about:blank".parse().unwrap());
             let aux_builder = WebviewWindowBuilder::new(app, &label, url)
                 .title("")
@@ -455,21 +501,39 @@ fn create_shield_windows(app: &AppHandle, show_immediately: bool) -> tauri::Resu
                 .initialization_script(
                     "window.addEventListener('DOMContentLoaded', () => { const dark = window.matchMedia('(prefers-color-scheme: dark)').matches; const bg = dark ? '#14202c' : '#f5f1ea'; document.documentElement.style.background = bg; document.body.style.margin = '0'; document.body.style.background = bg; });",
                 );
-            let aux = aux_builder.build();
-            if let Ok(aux_win) = aux {
-                refuse_to_close(&aux_win);
-                let _ = aux_win.set_position(PhysicalPosition::new(pos.x, pos.y));
-                configure_shield_panel(&aux_win, show_immediately);
-                aux_labels.push(label);
+            match aux_builder.build() {
+                Ok(aux_win) => {
+                    refuse_to_close(&aux_win);
+                    let _ = aux_win.set_position(PhysicalPosition::new(pos.x, pos.y));
+                    configure_shield_panel(&aux_win, show_immediately);
+                    aux_labels.push(label);
+                }
+                // Failure direction: that display stays uncovered. Tried
+                // again the next time the cover is shown.
+                Err(e) => log::warn!("allow_shield: no cover for display {idx}: {e}"),
             }
         }
     }
 
-    if let Ok(mut g) = runtime().lock() {
-        g.aux_labels = aux_labels;
+    let gone: Vec<String> = match runtime().lock() {
+        Ok(mut g) => {
+            let old = std::mem::replace(&mut g.aux_labels, aux_labels.clone());
+            old.into_iter()
+                .filter(|l| !aux_labels.contains(l))
+                .collect()
+        }
+        Err(_) => Vec::new(),
+    };
+    if !gone.is_empty() {
+        let handle = app.clone();
+        let _ = app.run_on_main_thread(move || {
+            for label in gone {
+                if let Ok(panel) = handle.get_webview_panel(&label) {
+                    panel.hide();
+                }
+            }
+        });
     }
-
-    Ok(())
 }
 
 /// Convert the shield window into a non-activating NSPanel scoped to the
@@ -523,10 +587,22 @@ fn show_shield_windows(app: &AppHandle) {
     let labels = shield_window_labels();
     let handle = app.clone();
     let _ = app.run_on_main_thread(move || {
+        // Decided here, not on the watcher thread that asked: by now the user
+        // may have switched to an allowed app, whose typing must not be taken.
+        let take_key = runtime()
+            .lock()
+            .map(|g| {
+                should_hold_key(
+                    g.tracker.active_pid,
+                    g.hold_until.is_some(),
+                    crate::app_watcher::frontmost_pid(),
+                )
+            })
+            .unwrap_or(false);
         for label in labels {
             if let Ok(panel) = handle.get_webview_panel(&label) {
                 panel.order_front_regardless();
-                if label == SHIELD_LABEL {
+                if label == SHIELD_LABEL && take_key {
                     panel.make_key_window();
                 }
             } else if let Some(win) = handle.get_webview_window(&label) {
@@ -622,13 +698,17 @@ mod tests {
 
     #[test]
     fn the_cover_keeps_the_keyboard_only_while_it_is_up() {
-        // Up, and the covered app took key focus back: take it again.
-        assert!(should_hold_key(true, false));
+        // Up, and the covered app is still in front: take the keyboard.
+        assert!(should_hold_key(Some(7), false, Some(7)));
+        // The user has switched to another app since the sweep asked: an
+        // allowed app's typing must not be taken.
+        assert!(!should_hold_key(Some(7), false, Some(8)));
+        assert!(!should_hold_key(Some(7), false, None));
         // "Return to desktop" is handing focus to Finder: let it go.
-        assert!(!should_hold_key(true, true));
+        assert!(!should_hold_key(Some(7), true, Some(7)));
         // Not covering anything: never take focus.
-        assert!(!should_hold_key(false, false));
-        assert!(!should_hold_key(false, true));
+        assert!(!should_hold_key(None, false, Some(7)));
+        assert!(!should_hold_key(None, false, None));
     }
 
     fn payload_for(tag: &str, data: Option<serde_json::Value>) -> ShieldPayload {
