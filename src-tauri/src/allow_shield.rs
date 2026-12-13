@@ -19,6 +19,12 @@
 //! app is no longer a non-allowed full-screen one, or the allow session ends
 //! or pauses, the cover is hidden so it can never stay stuck on screen.
 //!
+//! The cover also keeps the keyboard. It is a panel that takes key focus
+//! without activating Blocker, so the covered app stays the active one and
+//! macOS hands key focus back to it after, say, one of its menus closes.
+//! Typing would then reach an app the user cannot see. The cover takes key
+//! focus back when it loses it and on every sweep while it is up.
+//!
 //! Product invariant: the cover exposes no pause, stop, unblock or
 //! app-launching controls.
 
@@ -100,6 +106,12 @@ impl ShieldTracker {
     pub(crate) fn is_covering(&self, pid: u32) -> bool {
         self.active_pid == Some(pid)
     }
+}
+
+/// Whether the cover should take key focus back after losing it: only while
+/// it is up, and not while "Return to desktop" is handing focus to Finder.
+fn should_hold_key(covering: bool, returning_to_desktop: bool) -> bool {
+    covering && !returning_to_desktop
 }
 
 #[derive(Default)]
@@ -208,9 +220,45 @@ pub fn note_fullscreen_non_allowed(app: Option<&AppHandle>, pid: u32, app_name: 
                 }
             }
         }
-    } else if let Ok(mut g) = runtime().lock() {
-        g.missing_sweeps = 0;
+    } else {
+        if let Ok(mut g) = runtime().lock() {
+            g.missing_sweeps = 0;
+        }
+        // The covered app may have taken key focus back (see module docs).
+        hold_key(app);
     }
+}
+
+/// Give the cover key focus again if it should have it.
+fn hold_key(app: &AppHandle) {
+    use tauri_nspanel::ManagerExt;
+
+    let wanted = runtime()
+        .lock()
+        .map(|g| should_hold_key(g.tracker.is_active(), g.hold_until.is_some()))
+        .unwrap_or(false);
+    if !wanted {
+        return;
+    }
+    let handle = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        if let Ok(panel) = handle.get_webview_panel(SHIELD_LABEL) {
+            if panel.is_visible() {
+                panel.make_key_window();
+            }
+        }
+    });
+}
+
+/// Take key focus back the moment the cover loses it, without waiting for
+/// the next sweep.
+fn keep_key_focus(window: &tauri::WebviewWindow) {
+    let app = window.app_handle().clone();
+    window.on_window_event(move |event| {
+        if let tauri::WindowEvent::Focused(false) = event {
+            hold_key(&app);
+        }
+    });
 }
 
 /// True when the primary cover window exists and is on screen.
@@ -386,6 +434,7 @@ fn create_shield_windows(app: &AppHandle, show_immediately: bool) -> tauri::Resu
 
     let window = builder.build()?;
     refuse_to_close(&window);
+    keep_key_focus(&window);
     if let Some(pos) = primary_pos {
         let _ = window.set_position(PhysicalPosition::new(pos.x, pos.y));
     }
@@ -579,6 +628,17 @@ mod tests {
         tracker.on_show_failed();
         assert!(!tracker.is_active());
         assert_eq!(tracker.on_fullscreen_frontmost(7), ShieldDecision::Show);
+    }
+
+    #[test]
+    fn the_cover_keeps_the_keyboard_only_while_it_is_up() {
+        // Up, and the covered app took key focus back: take it again.
+        assert!(should_hold_key(true, false));
+        // "Return to desktop" is handing focus to Finder: let it go.
+        assert!(!should_hold_key(true, true));
+        // Not covering anything: never take focus.
+        assert!(!should_hold_key(false, false));
+        assert!(!should_hold_key(false, true));
     }
 
     fn payload_for(tag: &str, data: Option<serde_json::Value>) -> ShieldPayload {
