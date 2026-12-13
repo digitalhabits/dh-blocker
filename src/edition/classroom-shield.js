@@ -1,19 +1,22 @@
 // What the full-screen cover says when a classroom, not the student's own
 // focus space, is why an app is hidden. It speaks about the lesson, like the
-// blocked page for websites: which classroom, and when it ends.
+// blocked page for websites, and is laid out like it: the same heading, the
+// same sentence about the classroom, the same "Classroom ends" row.
 
 const COPY = {
     en: {
         heading: 'Blocked during class',
         notAllowed: (app, room) => `${app} isn't one of the apps that work in ${room}.`,
         blocked: (app, room) => `${app} is blocked in ${room}.`,
-        ends: (time, n) => `Classroom ends ${time}${n > 0 ? ` · ${n === 1 ? '1 minute' : `${n} minutes`} left` : ''}`,
+        endsLabel: 'Classroom ends',
+        left: (n) => `${n} ${n === 1 ? 'minute' : 'minutes'} left`,
     },
     da: {
         heading: 'Blokeret i timen',
         notAllowed: (app, room) => `${app} er ikke en af de apps, der virker i ${room}.`,
         blocked: (app, room) => `${app} er blokeret i ${room}.`,
-        ends: (time, n) => `Klasserummet slutter ${time}${n > 0 ? ` · ${n === 1 ? '1 minut' : `${n} minutter`} tilbage` : ''}`,
+        endsLabel: 'Klasserummet slutter',
+        left: (n) => `${n} ${n === 1 ? 'minut' : 'minutter'} tilbage`,
     },
 };
 
@@ -35,8 +38,10 @@ export function renderEditionShield(payload, lang) {
     document.getElementById('pill-wrap').hidden = true;
 
     const time = new Date(room.ends_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    document.getElementById('ends-label').textContent = copy.endsLabel;
     const showEnds = () => {
-        endsEl.textContent = copy.ends(time, Math.ceil((room.ends_at - Date.now()) / 60_000));
+        const minutes = Math.ceil((room.ends_at - Date.now()) / 60_000);
+        document.getElementById('ends-value').textContent = minutes > 0 ? `${time} · ${copy.left(minutes)}` : time;
     };
     showEnds();
     endsEl.hidden = false;

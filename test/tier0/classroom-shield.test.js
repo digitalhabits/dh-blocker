@@ -2,7 +2,7 @@ import { beforeEach, expect, it } from 'vitest';
 import { renderEditionShield } from '../../src/edition/classroom-shield.js';
 
 beforeEach(() => {
-    document.body.innerHTML = '<h1 id="heading">Blocked</h1><p id="body"></p><div id="pill-wrap"></div><p id="ends" hidden></p>';
+    document.body.innerHTML = '<h1 id="heading">Blocked</h1><p id="body"></p><div id="pill-wrap"></div><div id="ends" hidden><span id="ends-label"></span><span id="ends-value"></span></div>';
 });
 
 it('speaks about the lesson when a classroom allows only some apps', () => {
@@ -14,7 +14,9 @@ it('speaks about the lesson when a classroom allows only some apps', () => {
     expect(document.getElementById('heading').textContent).toBe('Blocked during class');
     expect(document.getElementById('body').textContent).toBe("Google Chrome isn't one of the apps that work in Maths.");
     expect(document.getElementById('pill-wrap').hidden).toBe(true);
-    expect(document.getElementById('ends').textContent).toMatch(/^Classroom ends \S.* · 12 minutes left$/);
+    // The same row as the website block page for a classroom.
+    expect(document.getElementById('ends-label').textContent).toBe('Classroom ends');
+    expect(document.getElementById('ends-value').textContent).toMatch(/^\S.* · 12 minutes left$/);
     expect(document.getElementById('ends').hidden).toBe(false);
 });
 

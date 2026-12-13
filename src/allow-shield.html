@@ -128,10 +128,23 @@
             text-overflow: ellipsis;
             white-space: nowrap;
         }
+        /* The Classroom edition's "Classroom ends" row, laid out like the
+           detail rows on the website block page. */
         #ends {
-            margin: -12px 0 24px;
+            display: flex;
+            justify-content: space-between;
+            align-items: baseline;
+            gap: 12px;
+            margin: 0 0 24px;
+            padding-top: 18px;
+            border-top: 1px solid var(--card-border);
             font-size: 14px;
-            opacity: 0.75;
+            text-align: left;
+        }
+        #ends-label { opacity: 0.75; }
+        #ends-value {
+            font-weight: 500;
+            font-variant-numeric: tabular-nums;
         }
         #desktop-btn {
             display: block;
@@ -161,7 +174,10 @@
                 <span id="pill-name"></span>
             </span>
         </div>
-        <p id="ends" hidden></p>
+        <div id="ends" hidden>
+            <span id="ends-label"></span>
+            <span id="ends-value"></span>
+        </div>
         <button id="desktop-btn" type="button"></button>
     </main>
     <script type="module" src="./allow-shield.js"></script>
