@@ -1937,10 +1937,14 @@ fn leave_full_screen(pid: sysinfo::Pid, name: &str, is_frontmost: bool) -> bool 
             // its full-screen Space. Unhide it once and ask on the next
             // sweep. Once only per app, so an app that then still reports
             // nothing is hidden as usual instead of being flipped forever.
+            // The app is remembered only when it really was unhidden: an
+            // app seen windowed right after leaving full screen must not
+            // count, or its next full-screen window would be skipped.
             if is_frontmost
-                && LAST_UNHIDDEN.swap(pid.as_u32(), Ordering::SeqCst) != pid.as_u32()
+                && LAST_UNHIDDEN.load(Ordering::SeqCst) != pid.as_u32()
                 && unhide_if_hidden(pid)
             {
+                LAST_UNHIDDEN.store(pid.as_u32(), Ordering::SeqCst);
                 log::info!(
                     "app_watcher: allowlist unhid pid={pid} name='{name}' to look for a full-screen window"
                 );
