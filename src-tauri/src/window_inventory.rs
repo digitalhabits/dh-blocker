@@ -66,6 +66,12 @@ pub(crate) fn fullscreen_window_pids() -> HashSet<u32> {
         kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements,
         kCGNullWindowID,
     ) else {
+        // Failure direction: with no window list, no app looks full screen,
+        // so a full-screen non-allowed app gets no cover this sweep and stays
+        // usable. The next sweep asks again.
+        log::warn!(
+            "window_inventory: window list unavailable; full-screen apps go uncovered this sweep"
+        );
         return HashSet::new();
     };
     let displays = active_display_rects();
@@ -77,6 +83,9 @@ fn active_display_rects() -> Vec<(f64, f64, f64, f64)> {
     let mut count = 0u32;
     let err = unsafe { CGGetActiveDisplayList(ids.len() as u32, ids.as_mut_ptr(), &mut count) };
     if err != 0 {
+        // Failure direction: borderless full-screen windows are then not
+        // recognised (native full-screen Spaces still are, by their layer).
+        log::warn!("window_inventory: display list unavailable (error {err})");
         return Vec::new();
     }
     ids[..(count as usize).min(ids.len())]

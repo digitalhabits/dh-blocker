@@ -1215,6 +1215,9 @@ fn run(
         // process list more often than the timed sweep does.
         #[cfg(target_os = "windows")]
         crate::window_events::set_listening(allow_on);
+        // Likewise a Space change only matters to the full-screen cover.
+        #[cfg(target_os = "macos")]
+        crate::workspace_events::set_space_wakes(allow_on);
         let evented = evented_safety_net();
         // While the full-screen cover is up, stay on the fast cadence so it is
         // re-checked and comes down promptly.
@@ -2280,6 +2283,12 @@ fn visible_regular_running_apps() -> Vec<(sysinfo::Pid, String, String, Option<s
         out.push((pid, proc_name, display_name, proc_path));
     }
     out
+}
+
+/// The frontmost app's pid, for the cover's key-focus decision.
+#[cfg(target_os = "macos")]
+pub(crate) fn frontmost_pid() -> Option<u32> {
+    frontmost_app_pid_and_name().map(|(pid, ..)| pid.as_u32())
 }
 
 #[cfg(target_os = "macos")]
