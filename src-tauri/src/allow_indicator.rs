@@ -54,7 +54,11 @@ fn snapshot(path: &Path) -> Option<Indicator> {
                 names.extend(block.name.iter().cloned());
             }
             websites.extend(block.domains.iter().cloned());
-            apps.extend(block.apps.iter().cloned());
+            // A classroom's block carries every name its apps run under, for
+            // matching. Its apps are added below as the teacher named them.
+            if block.source != "classroom" {
+                apps.extend(block.apps.iter().cloned());
+            }
         } else {
             blocked_apps.extend(block.apps.iter().map(|a| a.to_ascii_lowercase()));
         }
