@@ -204,6 +204,9 @@ fn firefox_policies_json_path() -> PathBuf {
 /// running it on every app launch keeps the hints in place and
 /// re-creates them if the user removed any manually.
 pub fn install() -> std::io::Result<()> {
+    if classroom_leaves_extension_setup_alone() {
+        return Ok(());
+    }
     // macOS installs no hints at all: the Firefox extension is set up by hand
     // and the Chromium browsers are driven by Automation, not the extension.
     // (A `cfg(macos)` Firefox-policy block used to sit at the end of this
@@ -244,6 +247,9 @@ pub fn install() -> std::io::Result<()> {
 /// Remove the install hint for every supported browser. Safe to call
 /// even if the hint was never written.
 pub fn uninstall() -> std::io::Result<()> {
+    if classroom_leaves_extension_setup_alone() {
+        return Ok(());
+    }
     for browser in BrowserTarget::all() {
         if let Err(e) = uninstall_chromium(browser) {
             log::warn!("extension-uninstall hint for {browser:?} failed: {e}");
@@ -262,8 +268,19 @@ pub fn uninstall() -> std::io::Result<()> {
 
 // ---- Chromium-family (Chrome / Brave / Edge) -------------------------------
 
+/// Classroom never uses the extension, so it neither suggests it to browsers
+/// nor removes those suggestions: they belong to the ordinary Blocker, which
+/// may be installed alongside. Without this, uninstalling Classroom took the
+/// ordinary Blocker's extension setup with it.
+fn classroom_leaves_extension_setup_alone() -> bool {
+    cfg!(feature = "classroom")
+}
+
 /// Drop the External Extensions install hint for one Chromium browser.
 pub fn install_chromium_hint(browser: BrowserTarget) -> std::io::Result<()> {
+    if classroom_leaves_extension_setup_alone() {
+        return Ok(());
+    }
     #[cfg(not(target_os = "windows"))]
     {
         maybe_scrub_external_uninstalls_once();

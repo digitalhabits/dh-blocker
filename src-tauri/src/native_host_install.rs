@@ -670,7 +670,7 @@ pub fn sync_extension_mode_native_hosts(
 /// unless `force` is true (explicit user refresh).
 #[cfg(target_os = "macos")]
 pub fn sync_firefox_native_host(force: bool) -> std::io::Result<()> {
-    if !crate::profile_scan::firefox_app_installed() {
+    if classroom_leaves_native_host_alone() || !crate::profile_scan::firefox_app_installed() {
         return Ok(());
     }
     let binary =
