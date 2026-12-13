@@ -829,7 +829,12 @@ pub fn run() {
             }
 
             // Preserve the existing one-time extension setup hint on Windows.
-            #[cfg(all(target_os = "windows", not(feature = "system-test")))]
+            // Classroom never uses the extension, so it does not suggest it.
+            #[cfg(all(
+                target_os = "windows",
+                not(feature = "system-test"),
+                not(feature = "classroom")
+            ))]
             if !extension_install::startup_install_already_done() {
                 if let Err(e) = extension_install::install() {
                     log::warn!("extension-install hint on startup failed: {e}");

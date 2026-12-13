@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest';
-import { AUTOMATION_DEFAULT } from '@app-edition';
+import { AUTOMATION_ONLY } from '@app-edition';
 
 // Firefox on macOS can block through its extension (the default) or through
 // the Accessibility API. This resolver is the UI's copy of
@@ -13,7 +13,7 @@ vi.mock('@tauri-apps/api/window', () => ({
 vi.mock('@tauri-apps/plugin-dialog', () => ({ ask: vi.fn() }));
 
 // Classroom needs no extension, so there Firefox starts on Accessibility.
-const FIREFOX_DEFAULT = AUTOMATION_DEFAULT ? 'accessibility' : 'extension';
+const FIREFOX_DEFAULT = AUTOMATION_ONLY ? 'accessibility' : 'extension';
 
 const load = async ({ mac = true, methods = {} } = {}) => {
     const { state } = await import('../../src/state.js');
@@ -44,7 +44,7 @@ describe('Firefox blocking method', () => {
     test('defaults to the extension, so existing installs are untouched (Accessibility in Classroom)', async () => {
         const e = await load();
         expect(e.browserBlockingMethod('firefox')).toBe(FIREFOX_DEFAULT);
-        expect(e.browserUsesAccessibility('firefox')).toBe(AUTOMATION_DEFAULT);
+        expect(e.browserUsesAccessibility('firefox')).toBe(AUTOMATION_ONLY);
     });
 
     test('can be switched to accessibility', async () => {
