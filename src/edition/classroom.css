@@ -38,7 +38,7 @@
 }
 
 .classroom-tab.active {
-    background: var(--card-bg, var(--surface-primary, #fff));
+    background: var(--panel-bg, #fff);
     color: var(--text-primary);
     box-shadow: 0 1px 3px rgba(var(--ink-rgb, 27, 61, 74), 0.15);
 }
@@ -56,7 +56,7 @@
 
 /* Cards: the running lesson and the end notice. */
 .classroom-card {
-    background: var(--card-bg, var(--surface-primary, #fff));
+    background: var(--panel-bg, #fff);
     border-radius: 14px;
     padding: 24px 28px;
     box-shadow: 0 1px 3px rgba(var(--ink-rgb, 27, 61, 74), 0.08);
@@ -207,7 +207,7 @@
     height: 64px;
     border: 1px solid var(--input-border);
     border-radius: 10px;
-    background: var(--card-bg, var(--surface-primary, #fff));
+    background: var(--panel-bg, #fff);
     cursor: text;
 }
 
