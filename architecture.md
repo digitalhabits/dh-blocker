@@ -569,23 +569,24 @@ non-destructively (`sweep_allowlist`) rather than quit:
   wake the watcher while allow mode is active; outside it the timed sweep is
   unchanged. If the hooks cannot be installed the watcher polls every 350 ms
   as a fallback.
-- **Failure direction & Calm Shield fallback (`allow_shield.rs`):** `PROTECTED`
-  apps, `ALLOW_MODE_NEVER_CLOSE` installers / disk / assistive utilities, and
-  Windows `ApplicationFrameHost.exe` stay unhidden rather than risking system
-  breakage. If a non-allowed app cannot be hidden — immediately (0 ms) when
-  macOS detects an on-screen native full-screen Space (`window_inventory::fullscreen_window_pids`),
-  or after a 150 ms settle window if another app ignores hide/minimize (e.g.
-  elevated Windows apps) — a pre-warmed full-screen Calm Shield
-  (`AllowShieldPanel` with `MoveToActiveSpace | FullScreenAuxiliary` on macOS,
-  topmost borderless window on Windows) covers the display(s) with the
-  same card as the website block page and a single "Return to desktop"
-  button. Nothing optional may stop it appearing: its text falls back to a
-  plain sentence when no allow space can be named, and each sweep checks the
-  window is really on screen and shows it again if not. It auto-dismisses
-  when focus leaves (or staying parked on the inactive full-screen Space on
-  macOS until the allow session pauses/ends so it never flashes on the desktop)
-  — never escalating to `SIGKILL`. Normal hides emit a brief notice to the
-  floating indicator so hiding feels intentional.
+- **Failure direction and the full-screen cover (`allow_shield.rs`, macOS only):**
+  `PROTECTED` apps, `ALLOW_MODE_NEVER_CLOSE` installers / disk / assistive
+  utilities, and Windows `ApplicationFrameHost.exe` stay unhidden rather than
+  risking system breakage. One case cannot be hidden at all: a frontmost app
+  in a native macOS full-screen Space (`window_inventory::fullscreen_window_pids`).
+  It gets a pre-warmed cover (`AllowShieldPanel`, `MoveToActiveSpace |
+  FullScreenAuxiliary`) over the display(s), with the same card as the website
+  block page and a single "Return to desktop" button. Nothing optional may
+  stop it appearing: its text falls back to a plain sentence when no allow
+  space can be named, and each sweep checks the window is really on screen
+  and shows it again if not. It comes down when the frontmost app is no
+  longer a non-allowed full-screen one, or the allow session pauses or ends.
+  Nothing is escalated to `SIGKILL`. Deliberately left usable: an app that
+  ignores a hide request without being full screen (asked again each sweep),
+  a full-screen app on a display that does not have focus, and on Windows an
+  elevated app, which cannot be minimised and has no cover. Normal hides
+  emit a brief notice to the floating indicator, once per app while it stays
+  frontmost, so hiding feels intentional.
 
 Same enforcement model on macOS and Windows; only process enumeration and
 hide/quit primitives differ. Linux has no app watcher (no-op).

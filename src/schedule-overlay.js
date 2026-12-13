@@ -950,7 +950,9 @@ export async function renderScheduleOverlayCustomisePreview(blocklist, draft) {
         overlay: normalized,
         blocklistName: blocklist.name,
         blocklistEmoji: blocklist.emoji || '🎯',
-        appNames: previewNames,
+        // Allow mode hides other apps and warns about none, so the preview
+        // must not name any as about to be closed.
+        appNames: isAllowlistPreview ? [] : previewNames,
         allowedAppNames: isAllowlistPreview ? previewNames : [],
         isAllowlistWarning: isAllowlistPreview,
         headingEl: document.getElementById('schedule-overlay-preview-heading'),

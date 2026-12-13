@@ -141,7 +141,7 @@ tauri_nspanel::tauri_panel! {
 
 #[cfg(not(target_os = "ios"))]
 pub mod allow_indicator;
-#[cfg(not(target_os = "ios"))]
+#[cfg(target_os = "macos")]
 pub mod allow_shield;
 #[cfg(target_os = "macos")]
 pub mod app_group;
@@ -1072,8 +1072,6 @@ fn all_commands() -> impl Fn(tauri::ipc::Invoke) -> bool {
         commands::list_installed_apps,
         commands::set_blocked_apps,
         commands::clear_blocked_apps,
-        allow_shield::get_allow_shield_state,
-        allow_shield::return_to_desktop_from_shield,
         commands::app_blocking_bring_forward_then_quit_again,
         commands::lets_go_acknowledge,
         commands::snooze_blocking_warning,
@@ -1157,13 +1155,16 @@ mod command_registration_tests {
                 handler.contains("commands::set_blocked_apps,"),
                 "{platform} is missing set_blocked_apps"
             );
+            // The full-screen cover exists only on macOS.
+            let is_macos = platform.contains("macOS");
             for shield_cmd in [
                 "allow_shield::get_allow_shield_state,",
                 "allow_shield::return_to_desktop_from_shield,",
             ] {
-                assert!(
+                assert_eq!(
                     handler.contains(shield_cmd),
-                    "{platform} is missing {shield_cmd}"
+                    is_macos,
+                    "{platform}: {shield_cmd} registered on the wrong platform"
                 );
             }
         }

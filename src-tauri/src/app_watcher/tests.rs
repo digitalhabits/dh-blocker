@@ -853,3 +853,17 @@ fn named_hidden_apps_are_hidden_and_never_enter_the_quit_countdown() {
         &none, &none, false, "Discord", None
     ));
 }
+
+#[test]
+fn the_hidden_notice_is_sent_once_while_an_app_stays_frontmost() {
+    let last = std::sync::atomic::AtomicU32::new(0);
+    assert!(first_hide_notice_for(&last, 41));
+    // Still frontmost on the following sweeps: it did not hide.
+    assert!(!first_hide_notice_for(&last, 41));
+    assert!(!first_hide_notice_for(&last, 41));
+    // Another app, then the first one again once nothing non-allowed was
+    // frontmost in between.
+    assert!(first_hide_notice_for(&last, 42));
+    last.store(0, Ordering::SeqCst);
+    assert!(first_hide_notice_for(&last, 41));
+}

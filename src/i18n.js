@@ -1498,7 +1498,7 @@ export const SETTINGS_TRANSLATIONS = {
         allowIndicatorNoWebsitesLeft: 'Ingen. Et andet fokusrum blokerer de valgte hjemmesider.',
         allowIndicatorNoAppsLeft: 'Ingen. Et andet fokusrum blokerer de valgte apps.',
         allowIndicatorDismiss: 'Skjul indtil denne fokussession slutter',
-        allowIndicatorHiddenNotice: '{app} er sat på pause',
+        allowIndicatorHiddenNotice: '{app} er skjult',
         allowShieldHeading: 'Blokeret af Digital Habits: Blocker',
         allowShieldBody: '{app} er ikke en af de apps, du har givet dig selv lov til at bruge.',
         allowShieldReturnToDesktop: 'Tilbage til skrivebordet',

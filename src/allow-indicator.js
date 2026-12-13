@@ -7,7 +7,10 @@ const MAX_HEIGHT = 360;
 const NOTICE_DURATION_MS = 2600;
 
 let latestSummary = '';
-let latestTranslations = SETTINGS_TRANSLATIONS.en;
+// Until the first snapshot arrives, go by the system language.
+let latestTranslations = SETTINGS_TRANSLATIONS[
+    navigator.language.startsWith('zh') ? 'zh-CN' : navigator.language.startsWith('da') ? 'da' : 'en'
+];
 let noticeTimer = null;
 
 // Size the expanded window to its list instead of a fixed height, so a short

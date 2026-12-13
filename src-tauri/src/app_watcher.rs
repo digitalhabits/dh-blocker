@@ -1309,25 +1309,23 @@ fn run(
         // process list more often than the timed sweep does.
         #[cfg(target_os = "windows")]
         crate::window_events::set_listening(allow_on);
-        let shield_active = crate::allow_shield::is_shield_active();
-        let shield_pending = crate::allow_shield::is_shield_pending();
-        let interval = if allow_on && shield_pending {
-            // Wake just past SHIELD_TRIGGER_DELAY (150ms) so a full-screen
-            // Space gets covered on the very first follow-up tick.
-            Duration::from_millis(160)
+        // While the full-screen cover is up, stay on the fast cadence so it is
+        // re-checked and comes down promptly.
+        #[cfg(target_os = "macos")]
+        let burst = if crate::allow_shield::is_shield_active() {
+            allowlist_burst_remaining.max(1)
         } else {
-            next_poll_interval(
-                !entries.is_empty(),
-                allowlist_warn_pending.load(Ordering::SeqCst),
-                allow_on,
-                if shield_active {
-                    allowlist_burst_remaining.max(1)
-                } else {
-                    allowlist_burst_remaining
-                },
-                evented,
-            )
+            allowlist_burst_remaining
         };
+        #[cfg(not(target_os = "macos"))]
+        let burst = allowlist_burst_remaining;
+        let interval = next_poll_interval(
+            !entries.is_empty(),
+            allowlist_warn_pending.load(Ordering::SeqCst),
+            allow_on,
+            burst,
+            evented,
+        );
         if allow_on && allowlist_burst_remaining > 0 {
             allowlist_burst_remaining -= 1;
         }
@@ -1338,10 +1336,11 @@ fn run(
             allowlist_burst_remaining = 0;
         }
     }
-    // On stop: clear any in-flight warnings and Calm Shield so the UI doesn't
+    // On stop: clear any in-flight warnings and the cover so the UI doesn't
     // keep showing a stale modal after the watcher's gone. Mid-block PIDs
     // (warning_raised=false) never emitted a show, so they don't
     // emit a hide either — keeps the panel-mode refcount balanced.
+    #[cfg(target_os = "macos")]
     crate::allow_shield::clear_immediately(app.as_ref());
     for (pid, entry) in entries.drain() {
         if entry.warning_raised {
@@ -1415,6 +1414,7 @@ fn sweep(
         Err(_) => HashSet::new(),
     };
     if blocked.is_empty() && !allowlist_on && hidden.is_empty() {
+        #[cfg(target_os = "macos")]
         crate::allow_shield::clear_immediately(app);
         if !entries.is_empty() {
             for (pid, entry) in entries.drain() {
@@ -1628,6 +1628,7 @@ fn sweep(
             allowlist_window_pids.as_ref(),
         );
     } else {
+        #[cfg(target_os = "macos")]
         crate::allow_shield::clear_immediately(app);
     }
 
@@ -1702,8 +1703,8 @@ fn sweep_allowlist(
         raise_allowlist_intention_warning(app, entries);
         still_alive.insert(allowlist_intention_pid());
     }
+    #[cfg(target_os = "macos")]
     crate::allow_shield::prewarm(app);
-
     #[cfg(target_os = "macos")]
     let fullscreen_pids = crate::window_inventory::fullscreen_window_pids();
 
@@ -1731,7 +1732,9 @@ fn sweep_allowlist(
     }
 
     let mut hid_frontmost = false;
-    let mut frontmost_non_allowed: Option<(u32, String, bool, bool)> = None;
+    #[cfg(target_os = "macos")]
+    let mut fullscreen_frontmost: Option<(u32, String, bool)> = None;
+    let mut asked_frontmost_to_hide = false;
 
     for (pid, proc_name, display_name, app_exe, is_frontmost) in targets {
         if blocklist_matched.contains(&pid) || is_protected_process(&proc_name, pid) {
@@ -1767,33 +1770,31 @@ fn sweep_allowlist(
             continue;
         }
 
+        // A frontmost app in a native full-screen Space cannot be hidden by
+        // AppKit: cover it instead. Anything else is asked to hide.
         #[cfg(target_os = "macos")]
-        let is_fullscreen = fullscreen_pids.contains(&pid.as_u32());
-        #[cfg(not(target_os = "macos"))]
-        let is_fullscreen = false;
-
-        if is_frontmost {
+        if is_frontmost && fullscreen_pids.contains(&pid.as_u32()) {
             let named = rule.names(&proc_name, proc_exe.as_deref())
                 || rule.names(&proc_name, app_exe.as_deref());
-            frontmost_non_allowed =
-                Some((pid.as_u32(), display_name.clone(), is_fullscreen, named));
-            // Native full-screen apps on macOS cannot be hidden by AppKit; raise
-            // the pre-warmed Calm Shield immediately with zero delay. Also skip
-            // redundant hide/handoff churn when the shield already covers this PID.
-            if is_fullscreen || crate::allow_shield::is_shield_active_for_pid(pid.as_u32()) {
-                continue;
-            }
+            fullscreen_frontmost = Some((pid.as_u32(), display_name, named));
+            continue;
         }
 
         let hid = hide_allowlist_app(pid, &proc_name);
         if is_frontmost {
+            asked_frontmost_to_hide = true;
             // AppKit reports NO when hiding the active app even though the hide
             // goes through, so the notice cannot wait on `hid`.
-            if let Some(a) = app {
-                crate::allow_indicator::notify_app_hidden(a, &display_name);
+            if first_hide_notice_for(&LAST_HIDE_NOTICE_PID, pid.as_u32()) {
+                if let Some(a) = app {
+                    crate::allow_indicator::notify_app_hidden(a, &display_name);
+                }
             }
             hid_frontmost |= hid;
         }
+    }
+    if !asked_frontmost_to_hide {
+        LAST_HIDE_NOTICE_PID.store(0, Ordering::SeqCst);
     }
 
     #[cfg(target_os = "macos")]
@@ -1805,38 +1806,23 @@ fn sweep_allowlist(
     #[cfg(not(target_os = "macos"))]
     let _ = hid_frontmost;
 
-    if let Some((pid, display_name, immediate, named)) = frontmost_non_allowed {
-        crate::allow_shield::note_frontmost_non_allowed(app, pid, &display_name, immediate, named);
-    } else if !frontmost_window_is_allow_shield(app) {
-        crate::allow_shield::clear(app);
+    #[cfg(target_os = "macos")]
+    match fullscreen_frontmost {
+        Some((pid, name, named)) => {
+            crate::allow_shield::note_fullscreen_non_allowed(app, pid, &name, named)
+        }
+        None => crate::allow_shield::clear(app),
     }
 }
 
-/// True on Windows when the Calm Shield window itself currently holds Win32
-/// foreground focus — prevents clicking the shield's own dark backdrop from
-/// clearing it and exposing an elevated app underneath. On macOS the shield is
-/// a non-activating NSPanel so it never takes foreground focus.
-#[cfg(target_os = "windows")]
-fn frontmost_window_is_allow_shield(app: Option<&AppHandle>) -> bool {
-    use tauri::Manager;
-    use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
+/// The app the "hidden" notice was last shown for, 0 for none.
+static LAST_HIDE_NOTICE_PID: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
-    let Some(app) = app else {
-        return false;
-    };
-    // Every cover window counts, not only the primary one: clicking the cover
-    // on a second monitor must not take the cover down everywhere.
-    let foreground = unsafe { GetForegroundWindow() };
-    crate::allow_shield::shield_window_labels()
-        .iter()
-        .filter_map(|label| app.get_webview_window(label))
-        .filter_map(|win| win.hwnd().ok())
-        .any(|hwnd| hwnd == foreground)
-}
-
-#[cfg(not(target_os = "windows"))]
-fn frontmost_window_is_allow_shield(_app: Option<&AppHandle>) -> bool {
-    false
+/// True the first time `pid` is asked to hide while it stays frontmost. An
+/// app that will not hide (an elevated one on Windows, say) is asked again on
+/// every sweep; saying "hidden" each time would be both noisy and untrue.
+fn first_hide_notice_for(last: &std::sync::atomic::AtomicU32, pid: u32) -> bool {
+    last.swap(pid, Ordering::SeqCst) != pid
 }
 
 #[cfg(target_os = "macos")]
