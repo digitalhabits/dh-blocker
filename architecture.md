@@ -568,8 +568,11 @@ non-destructively (`sweep_allowlist`) rather than quit:
   or after a 150 ms settle window if another app ignores hide/minimize (e.g.
   elevated Windows apps) — a pre-warmed full-screen Calm Shield
   (`AllowShieldPanel` with `MoveToActiveSpace | FullScreenAuxiliary` on macOS,
-  topmost borderless window on Windows) covers the display(s) with read-only
-  allowed-app chips and a single "Return to desktop" button, auto-dismissing
+  topmost borderless window on Windows) covers the display(s) with the
+  same card as the website block page and a single "Return to desktop"
+  button. Nothing optional may stop it appearing: its text falls back to a
+  plain sentence when no allow space can be named, and each sweep checks the
+  window is really on screen and shows it again if not. It auto-dismisses
   when focus leaves (or staying parked on the inactive full-screen Space on
   macOS until the allow session pauses/ends so it never flashes on the desktop)
   — never escalating to `SIGKILL`. Normal hides emit a brief notice to the

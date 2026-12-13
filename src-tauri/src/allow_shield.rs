@@ -4,14 +4,19 @@
 //! without showing any full-screen surface. When an app cannot be hidden
 //! (macOS native full-screen Spaces, Windows elevated/UIPI apps, or a stubborn
 //! window that keeps re-activating) and remains frontmost past
-//! [`SHIELD_TRIGGER_DELAY`], this module raises a calm dark shield over the
-//! display(s) listing the allowed apps as a read-only reminder plus a single
-//! "Return to desktop" button.
+//! [`SHIELD_TRIGGER_DELAY`], this module raises a cover over the display(s)
+//! that says the app is blocked, styled like the website block page, with a
+//! single "Return to desktop" button.
 //!
-//! Failure direction: if the shield window cannot be created, enforcement does
-//! not escalate to `SIGKILL`; hiding keeps retrying. When focus leaves the
-//! non-allowed app or the allow session ends/pauses, the shield is hidden
-//! unconditionally so it can never stay stuck on screen.
+//! Failure direction: the cover is the only thing standing between the user
+//! and an app that cannot be hidden, so nothing optional may stop it from
+//! appearing. Its text falls back to a plain sentence when the saved data
+//! cannot be read, and a show that did not take is retried on every sweep
+//! instead of being remembered as done. If the window cannot be created at
+//! all, enforcement does not escalate to `SIGKILL`; hiding and showing keep
+//! retrying. When focus leaves the non-allowed app or the allow session
+//! ends/pauses, the shield is hidden unconditionally so it can never stay
+//! stuck on screen.
 //!
 //! Product invariant: neither the shield nor the floating indicator exposes
 //! pause, stop, unblock, or arbitrary app-launching controls.
@@ -43,7 +48,6 @@ pub struct ShieldPayload {
     pub app_name: String,
     pub space_names: Vec<String>,
     pub emoji: Option<String>,
-    pub allowed_apps: Vec<String>,
     pub language: Option<String>,
     pub theme: Option<String>,
     /// Set when a classroom, not the user's own focus space, hides the app.
@@ -54,6 +58,9 @@ pub struct ShieldPayload {
 pub struct ShieldClassroom {
     pub name: String,
     pub ends_at: u64,
+    /// True when the classroom blocks this app by name; false when it allows
+    /// only some apps and this is not one of them.
+    pub blocks_app: bool,
 }
 
 /// Pure trigger state machine for deciding when a frontmost non-allowed app
@@ -114,6 +121,13 @@ impl ShieldTracker {
         }
     }
 
+    /// The show that `Show` asked for did not happen. Forget it, so the next
+    /// sweep asks again instead of answering `Keep` for a cover nobody sees.
+    pub(crate) fn on_show_failed(&mut self) {
+        self.pending = None;
+        self.active_pid = None;
+    }
+
     pub(crate) fn on_clear(&mut self) -> ShieldDecision {
         let was_active = self.active_pid.is_some();
         self.pending = None;
@@ -148,6 +162,9 @@ struct ShieldRuntime {
     /// transition (otherwise `didActivateApplication(Finder)` hides the shield
     /// mid-slide and briefly flashes the disallowed app underneath).
     hold_until: Option<Instant>,
+    /// Consecutive sweeps that found the cover wanted but not on screen;
+    /// only there to keep the warning from repeating three times a second.
+    missing_sweeps: u32,
 }
 
 static SHIELD_STATE: OnceLock<Mutex<ShieldRuntime>> = OnceLock::new();
@@ -209,6 +226,7 @@ pub fn note_frontmost_non_allowed(
     pid: u32,
     app_name: &str,
     immediate: bool,
+    named: bool,
 ) {
     if cfg!(feature = "e2e-webdriver") {
         return;
@@ -222,12 +240,37 @@ pub fn note_frontmost_non_allowed(
             .on_frontmost_non_allowed(pid, Instant::now(), immediate),
         Err(_) => return,
     };
-    if decision == ShieldDecision::Show {
+    // `Keep` means the tracker believes the cover is up. Believing is not
+    // enough: check the window, and show it again if it is not there.
+    let missing = decision == ShieldDecision::Keep && !shield_window_visible(app);
+    if decision == ShieldDecision::Show || missing {
         let path = crate::commands::canonical_data_path_static();
-        if let Some(payload) = build_shield_payload(&path, app_name) {
-            show_or_update_shield(app, payload);
+        let shown = show_or_update_shield(app, build_shield_payload(&path, app_name, named));
+        if let Ok(mut g) = runtime().lock() {
+            if !shown {
+                g.tracker.on_show_failed();
+            }
+            if missing || !shown {
+                g.missing_sweeps += 1;
+                if g.missing_sweeps % 20 == 1 {
+                    log::warn!(
+                        "allow_shield: cover for '{app_name}' was not on screen; showing it again (attempt {})",
+                        g.missing_sweeps
+                    );
+                }
+            }
+        }
+    } else if decision == ShieldDecision::Keep {
+        if let Ok(mut g) = runtime().lock() {
+            g.missing_sweeps = 0;
         }
     }
+}
+
+/// True when the primary cover window exists and is on screen.
+fn shield_window_visible(app: &AppHandle) -> bool {
+    app.get_webview_window(SHIELD_LABEL)
+        .is_some_and(|win| win.is_visible().unwrap_or(false))
 }
 
 /// Clear pending/active shield state and hide any visible shield windows.
@@ -252,6 +295,7 @@ fn clear_inner(app: Option<&AppHandle>, force_hide_all_spaces: bool) {
             }
             g.hold_until = None;
             g.last_payload = None;
+            g.missing_sweeps = 0;
             g.tracker.on_clear()
         }
         Err(_) => return,
@@ -263,118 +307,67 @@ fn clear_inner(app: Option<&AppHandle>, force_hide_all_spaces: bool) {
     }
 }
 
-pub(crate) struct AllowlistSnapshot {
-    pub names: Vec<String>,
-    pub emoji: Option<String>,
-    pub apps: Vec<String>,
-    pub language: Option<String>,
-    pub theme: Option<String>,
-    pub classroom: Option<ShieldClassroom>,
-}
-
-/// Pure snapshot of effective allowed apps + active allow-space metadata for
-/// the shield UI.
-pub(crate) fn effective_allowlist_apps(path: &Path) -> Option<AllowlistSnapshot> {
-    let data = crate::data_cache::read(path)?;
+/// What the cover says: the app's name, plus the allow spaces behind the
+/// block and the user's language and theme when the saved data gives them.
+/// Never fails — unreadable data leaves those empty and the page falls back
+/// to a plain sentence, because a cover without detail still covers.
+///
+/// `named` is true when the app is hidden because something names it. Only
+/// a classroom names apps to hide, so with a classroom running that makes
+/// the classroom the reason.
+pub(crate) fn build_shield_payload(path: &Path, app_name: &str, named: bool) -> ShieldPayload {
+    let mut payload = ShieldPayload {
+        app_name: app_name.to_string(),
+        space_names: Vec::new(),
+        emoji: None,
+        language: None,
+        theme: None,
+        classroom: None,
+    };
+    let Some(data) = crate::data_cache::read(path) else {
+        return payload;
+    };
     let settings = &data["settings"];
+    payload.language = settings["language"].as_str().map(String::from);
+    payload.theme = settings["themeMode"].as_str().map(String::from);
+
     // A classroom that allows only some apps replaces the user's own app
-    // lists while it runs (`native_host::desired_classroom_apps`), so the
-    // shield names the room and its apps, whether or not it lists websites.
+    // lists while it runs (`native_host::desired_classroom_apps`), and one
+    // that blocks apps hides the ones it names. Either way the cover speaks
+    // about the lesson, not about a focus space.
     #[cfg(feature = "classroom")]
     if let Some(room) =
         crate::classroom_policy::active_room(path, crate::classroom_policy::clock_ms())
-            .filter(|room| room.is_allowlist() && !room.apps.is_empty())
+            .filter(|room| named || (room.is_allowlist() && !room.apps.is_empty()))
     {
-        return Some(AllowlistSnapshot {
-            names: vec![room.name.clone()],
-            emoji: None,
-            apps: room.app_names().cloned().collect(),
-            language: settings["language"].as_str().map(String::from),
-            theme: settings["themeMode"].as_str().map(String::from),
-            classroom: Some(ShieldClassroom {
-                name: room.name,
-                ends_at: room.ends_at,
-            }),
+        payload.classroom = Some(ShieldClassroom {
+            name: room.name,
+            ends_at: room.ends_at,
+            blocks_app: named,
         });
+        return payload;
     }
+    #[cfg(not(feature = "classroom"))]
+    let _ = named;
+
     let (_blocked_sites, blocks) = native_host::derive_payload(path);
     let mut names = BTreeSet::new();
-    let mut emoji: Option<String> = None;
-    let mut apps = BTreeSet::new();
-    let mut blocked_apps = BTreeSet::new();
     for block in &blocks {
-        if native_host::blocklist_mode_is_allowlist(&block.mode) {
-            if !block.apps.is_empty() {
-                names.extend(block.name.iter().cloned());
-                if emoji.is_none() {
-                    emoji = block
-                        .emoji
-                        .as_deref()
-                        .map(str::trim)
-                        .filter(|s| !s.is_empty())
-                        .map(String::from);
-                }
-                apps.extend(block.apps.iter().cloned());
-            }
-        } else {
-            blocked_apps.extend(block.apps.iter().map(|a| a.to_ascii_lowercase()));
+        if !native_host::blocklist_mode_is_allowlist(&block.mode) || block.apps.is_empty() {
+            continue;
+        }
+        names.extend(block.name.iter().cloned());
+        if payload.emoji.is_none() {
+            payload.emoji = block
+                .emoji
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(String::from);
         }
     }
-    if apps.is_empty() {
-        return None;
-    }
-    apps.retain(|app| !blocked_apps.contains(&app.to_ascii_lowercase()));
-    Some(AllowlistSnapshot {
-        names: names.into_iter().collect(),
-        emoji,
-        apps: apps.into_iter().collect(),
-        language: settings["language"].as_str().map(String::from),
-        theme: settings["themeMode"].as_str().map(String::from),
-        classroom: None,
-    })
-}
-
-fn build_shield_payload(path: &Path, app_name: &str) -> Option<ShieldPayload> {
-    let snap = effective_allowlist_apps(path)?;
-    let allowed_apps = snap
-        .apps
-        .into_iter()
-        .map(|label| display_name_for_app_label(&label))
-        .collect();
-    Some(ShieldPayload {
-        app_name: app_name.to_string(),
-        space_names: snap.names,
-        emoji: snap.emoji,
-        allowed_apps,
-        language: snap.language,
-        theme: snap.theme,
-        classroom: snap.classroom,
-    })
-}
-
-#[cfg(target_os = "macos")]
-fn display_name_for_app_label(label: &str) -> String {
-    use std::collections::HashMap;
-    static CACHE: OnceLock<Mutex<HashMap<String, String>>> = OnceLock::new();
-    let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
-    let key = label.to_ascii_lowercase();
-    if let Ok(guard) = cache.lock() {
-        if let Some(cached) = guard.get(&key) {
-            return cached.clone();
-        }
-    }
-    let resolved = find_macos_app_bundle(label)
-        .and_then(|path| path.file_stem().map(|s| s.to_string_lossy().into_owned()))
-        .unwrap_or_else(|| label.to_string());
-    if let Ok(mut guard) = cache.lock() {
-        guard.insert(key, resolved.clone());
-    }
-    resolved
-}
-
-#[cfg(not(target_os = "macos"))]
-fn display_name_for_app_label(label: &str) -> String {
-    label.to_string()
+    payload.space_names = names.into_iter().collect();
+    payload
 }
 
 fn monitor_logical_size(monitor: &tauri::Monitor) -> LogicalSize<f64> {
@@ -383,12 +376,14 @@ fn monitor_logical_size(monitor: &tauri::Monitor) -> LogicalSize<f64> {
     LogicalSize::new(size.width as f64 / scale, size.height as f64 / scale)
 }
 
-fn show_or_update_shield(app: &AppHandle, payload: ShieldPayload) {
+/// Returns false when there is no cover window to show, so the caller can
+/// tell the tracker the show did not happen.
+fn show_or_update_shield(app: &AppHandle, payload: ShieldPayload) -> bool {
     let exists = app.get_webview_window(SHIELD_LABEL).is_some();
     if !exists {
         if let Err(e) = create_shield_windows(app, true) {
             log::warn!("allow_shield: failed to create shield window: {e}");
-            return;
+            return false;
         }
     }
     if let Ok(mut g) = runtime().lock() {
@@ -400,6 +395,7 @@ fn show_or_update_shield(app: &AppHandle, payload: ShieldPayload) {
     if exists {
         show_shield_windows(app);
     }
+    true
 }
 
 fn create_shield_windows(app: &AppHandle, show_immediately: bool) -> tauri::Result<()> {
@@ -624,45 +620,6 @@ pub fn return_to_desktop_from_shield(_app: AppHandle) -> Result<(), String> {
 }
 
 #[cfg(target_os = "macos")]
-fn find_macos_app_bundle(label: &str) -> Option<std::path::PathBuf> {
-    let mut dirs = vec![
-        std::path::PathBuf::from("/Applications"),
-        std::path::PathBuf::from("/System/Applications"),
-        std::path::PathBuf::from("/System/Applications/Utilities"),
-    ];
-    if let Some(home) = dirs::home_dir() {
-        dirs.push(home.join("Applications"));
-    }
-    for dir in dirs {
-        let Ok(entries) = std::fs::read_dir(&dir) else {
-            continue;
-        };
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if path.extension().and_then(|e| e.to_str()) != Some("app") {
-                continue;
-            }
-            let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("");
-            if stem.eq_ignore_ascii_case(label) {
-                return Some(path);
-            }
-            if let Ok(plist::Value::Dictionary(dict)) =
-                plist::Value::from_file(path.join("Contents/Info.plist"))
-            {
-                if dict
-                    .get("CFBundleExecutable")
-                    .and_then(|v| v.as_string())
-                    .is_some_and(|exec| exec.eq_ignore_ascii_case(label))
-                {
-                    return Some(path);
-                }
-            }
-        }
-    }
-    None
-}
-
-#[cfg(target_os = "macos")]
 fn focus_desktop_platform() {
     // LaunchServices `open -b com.apple.finder` reliably switches macOS off a
     // full-screen Space onto the desktop Space even from a non-activating panel.
@@ -774,27 +731,77 @@ mod tests {
     }
 
     #[test]
-    fn effective_allowlist_apps_subtracts_overlapping_blocklist_entries() {
-        let path = std::env::temp_dir().join(format!("allow-shield-{}.json", std::process::id()));
-        let data = json!({
-            "settings": {"eulaAcceptedRevision": 1, "language": "en"},
-            "blocklists": [
-                {"id": "a", "name": "Planner", "mode": "allowlist", "apps": ["digital-habits-planner", "Notes", "Slack"]},
-                {"id": "b", "name": "No Chat", "mode": "blocklist", "apps": ["slack"]}
-            ],
-            "activeBlocks": [
-                {"blocklistId": "a", "endTime": 9999999999999u64},
-                {"blocklistId": "b", "endTime": 9999999999999u64}
-            ]
-        });
-        std::fs::write(&path, data.to_string()).unwrap();
+    fn a_show_that_did_not_happen_is_asked_for_again() {
+        let mut tracker = ShieldTracker::default();
+        let t0 = Instant::now();
+        assert_eq!(
+            tracker.on_frontmost_non_allowed(7, t0, true),
+            ShieldDecision::Show
+        );
+        // The window could not be shown. Without this the tracker answers
+        // `Keep` from here on and the app stays uncovered.
+        tracker.on_show_failed();
+        assert!(!tracker.is_active());
+        assert_eq!(
+            tracker.on_frontmost_non_allowed(7, t0 + Duration::from_millis(350), true),
+            ShieldDecision::Show
+        );
+    }
+
+    fn payload_for(tag: &str, data: Option<serde_json::Value>) -> ShieldPayload {
+        let path =
+            std::env::temp_dir().join(format!("allow-shield-{tag}-{}.json", std::process::id()));
+        match &data {
+            Some(data) => std::fs::write(&path, data.to_string()).unwrap(),
+            None => {
+                let _ = std::fs::remove_file(&path);
+            }
+        }
         crate::data_cache::invalidate(&path);
+        let payload = build_shield_payload(&path, "Chess", false);
+        let _ = std::fs::remove_file(&path);
+        payload
+    }
 
-        let snap = effective_allowlist_apps(&path).unwrap();
-        assert_eq!(snap.names, vec!["Planner"]);
-        assert_eq!(snap.apps, vec!["Notes", "digital-habits-planner"]);
-        assert_eq!(snap.language.as_deref(), Some("en"));
+    #[test]
+    fn the_cover_names_the_allow_spaces_behind_it() {
+        let payload = payload_for(
+            "spaces",
+            Some(json!({
+                "settings": {"eulaAcceptedRevision": 1, "language": "da", "themeMode": "dark"},
+                "blocklists": [
+                    {"id": "a", "name": "Planner", "emoji": " 📚 ", "mode": "allowlist", "apps": ["Notes"]},
+                    {"id": "b", "name": "No Chat", "mode": "blocklist", "apps": ["slack"]},
+                    {"id": "c", "name": "Sites only", "mode": "allowlist", "apps": []}
+                ],
+                "activeBlocks": [
+                    {"blocklistId": "a", "endTime": 9999999999999u64},
+                    {"blocklistId": "b", "endTime": 9999999999999u64},
+                    {"blocklistId": "c", "endTime": 9999999999999u64}
+                ]
+            })),
+        );
+        assert_eq!(payload.app_name, "Chess");
+        // Only allow spaces that list apps hide apps, so only they are named.
+        assert_eq!(payload.space_names, vec!["Planner"]);
+        assert_eq!(payload.emoji.as_deref(), Some("📚"));
+        assert_eq!(payload.language.as_deref(), Some("da"));
+        assert_eq!(payload.theme.as_deref(), Some("dark"));
+    }
 
-        std::fs::remove_file(path).unwrap();
+    #[test]
+    fn the_cover_still_has_something_to_show_when_no_space_can_be_named() {
+        // Nothing saved that explains the block: the cover used to give up.
+        let unexplained = payload_for(
+            "unexplained",
+            Some(json!({"settings": {"language": "en"}, "blocklists": [], "activeBlocks": []})),
+        );
+        assert_eq!(unexplained.app_name, "Chess");
+        assert!(unexplained.space_names.is_empty());
+
+        // The saved data cannot be read at all.
+        let unreadable = payload_for("unreadable", None);
+        assert_eq!(unreadable.app_name, "Chess");
+        assert!(unreadable.space_names.is_empty() && unreadable.language.is_none());
     }
 }

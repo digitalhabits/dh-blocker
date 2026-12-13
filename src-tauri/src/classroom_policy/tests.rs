@@ -345,21 +345,33 @@ fn a_classroom_hides_the_apps_it_blocks_and_quits_only_what_the_student_blocked(
 }
 
 #[test]
-fn the_full_screen_cover_lists_the_rooms_apps_not_the_students_own() {
+fn the_full_screen_cover_speaks_about_the_lesson_when_the_classroom_is_the_reason() {
+    use crate::allow_shield::build_shield_payload;
+
+    // A room that allows only some apps is the reason for every hidden app.
     let fixture = Fixture::new();
     fixture.join(&fixture.room(Mode::Allowlist, &[], &["Lesson Tool"]));
-    let cover = crate::allow_shield::effective_allowlist_apps(&fixture.path).unwrap();
-    assert_eq!(cover.names, vec!["Lesson"]);
-    assert_eq!(cover.apps, vec!["Lesson Tool"]);
-    assert_eq!(
-        cover.classroom.unwrap().ends_at,
-        fixture.started_at + 60_000
+    let cover = build_shield_payload(&fixture.path, "Chess", false);
+    let room = cover.classroom.expect("the classroom is the reason");
+    assert_eq!(room.name, "Lesson");
+    assert_eq!(room.ends_at, fixture.started_at + 60_000);
+    assert!(!room.blocks_app);
+    assert!(cover.space_names.is_empty());
+
+    // A room that blocks apps is the reason for the apps it names. It has no
+    // allowed list, which is where the cover used to give up and show nothing.
+    let fixture = Fixture::new();
+    fixture.join(&fixture.room(Mode::Blocklist, &[], &["Room Tool"]));
+    let cover = build_shield_payload(&fixture.path, "Room Tool", true);
+    assert!(
+        cover
+            .classroom
+            .expect("the classroom is the reason")
+            .blocks_app
     );
 
-    // A room that only blocks leaves the student's own focus space in charge.
-    let fixture = Fixture::new();
-    fixture.join(&fixture.room(Mode::Blocklist, &["lesson.example"], &[]));
-    let cover = crate::allow_shield::effective_allowlist_apps(&fixture.path).unwrap();
-    assert_eq!(cover.apps, vec!["Personal Tool"]);
+    // An app that room does not name is hidden by the student's own focus space.
+    let cover = build_shield_payload(&fixture.path, "Chess", false);
     assert_eq!(cover.classroom, None);
+    assert_eq!(cover.app_name, "Chess");
 }

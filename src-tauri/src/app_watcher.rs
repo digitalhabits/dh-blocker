@@ -585,11 +585,17 @@ impl<'a> HideRule<'a> {
         self.allow_on || !self.hidden.is_empty()
     }
 
-    /// A named app is hidden even where allow mode would let it through.
-    fn hides(&self, proc_name: &str, proc_exe: Option<&std::path::Path>) -> bool {
+    /// True when the app is hidden because it is named, not because allow
+    /// mode leaves it out. The cover uses this to say why.
+    fn names(&self, proc_name: &str, proc_exe: Option<&std::path::Path>) -> bool {
         self.hidden
             .iter()
             .any(|label| process_matches_blocked(label, proc_name, proc_exe))
+    }
+
+    /// A named app is hidden even where allow mode would let it through.
+    fn hides(&self, proc_name: &str, proc_exe: Option<&std::path::Path>) -> bool {
+        self.names(proc_name, proc_exe)
             || (self.allow_on
                 && !process_is_allowed(self.allowed, proc_name, proc_exe)
                 && !is_allow_mode_exempt(proc_name, proc_exe))
@@ -1700,7 +1706,7 @@ fn sweep_allowlist(
     }
 
     let mut hid_frontmost = false;
-    let mut frontmost_non_allowed: Option<(u32, String, bool)> = None;
+    let mut frontmost_non_allowed: Option<(u32, String, bool, bool)> = None;
 
     for (pid, proc_name, display_name, app_exe, is_frontmost) in targets {
         if blocklist_matched.contains(&pid) || is_protected_process(&proc_name, pid) {
@@ -1742,7 +1748,10 @@ fn sweep_allowlist(
         let is_fullscreen = false;
 
         if is_frontmost {
-            frontmost_non_allowed = Some((pid.as_u32(), display_name.clone(), is_fullscreen));
+            let named = rule.names(&proc_name, proc_exe.as_deref())
+                || rule.names(&proc_name, app_exe.as_deref());
+            frontmost_non_allowed =
+                Some((pid.as_u32(), display_name.clone(), is_fullscreen, named));
             // Native full-screen apps on macOS cannot be hidden by AppKit; raise
             // the pre-warmed Calm Shield immediately with zero delay. Also skip
             // redundant hide/handoff churn when the shield already covers this PID.
@@ -1771,8 +1780,8 @@ fn sweep_allowlist(
     #[cfg(not(target_os = "macos"))]
     let _ = hid_frontmost;
 
-    if let Some((pid, display_name, immediate)) = frontmost_non_allowed {
-        crate::allow_shield::note_frontmost_non_allowed(app, pid, &display_name, immediate);
+    if let Some((pid, display_name, immediate, named)) = frontmost_non_allowed {
+        crate::allow_shield::note_frontmost_non_allowed(app, pid, &display_name, immediate, named);
     } else if !frontmost_window_is_allow_shield(app) {
         crate::allow_shield::clear(app);
     }

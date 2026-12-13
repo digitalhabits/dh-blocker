@@ -1,43 +1,25 @@
 // What the full-screen cover says when a classroom, not the student's own
 // focus space, is why an app is hidden. It speaks about the lesson, like the
-// blocked page for websites: which classroom, which apps work, when it ends.
-import { appIconUrl } from './classroom-icons.js';
+// blocked page for websites: which classroom, and when it ends.
 
 const COPY = {
     en: {
         heading: 'Blocked during class',
-        body: (app, room) => `${app} isn't one of the apps that work in ${room}.`,
-        apps: 'Apps that work in this classroom',
+        notAllowed: (app, room) => `${app} isn't one of the apps that work in ${room}.`,
+        blocked: (app, room) => `${app} is blocked in ${room}.`,
         ends: (time, n) => `Classroom ends ${time}${n > 0 ? ` · ${n === 1 ? '1 minute' : `${n} minutes`} left` : ''}`,
     },
     da: {
         heading: 'Blokeret i timen',
-        body: (app, room) => `${app} er ikke en af de apps, der virker i ${room}.`,
-        apps: 'Apps, der virker i klasserummet',
+        notAllowed: (app, room) => `${app} er ikke en af de apps, der virker i ${room}.`,
+        blocked: (app, room) => `${app} er blokeret i ${room}.`,
         ends: (time, n) => `Klasserummet slutter ${time}${n > 0 ? ` · ${n === 1 ? '1 minut' : `${n} minutter`} tilbage` : ''}`,
     },
 };
 
 let endsTimer = null;
 
-function appPill(name) {
-    const pill = document.createElement('span');
-    pill.className = 'pill';
-    const url = appIconUrl(name);
-    if (url) {
-        const logo = document.createElement('img');
-        logo.className = 'pill-logo';
-        logo.src = url;
-        logo.alt = '';
-        pill.append(logo);
-    }
-    const text = document.createElement('span');
-    text.textContent = name;
-    pill.append(text);
-    return pill;
-}
-
-/** Fill the cover for a classroom. Returns false when no classroom is the reason, leaving the cover to the caller. */
+/** Reword the cover for a classroom. Returns false when no classroom is the reason, leaving the cover as it is. */
 export function renderEditionShield(payload, lang) {
     const endsEl = document.getElementById('ends');
     clearInterval(endsTimer);
@@ -47,15 +29,10 @@ export function renderEditionShield(payload, lang) {
         return false;
     }
     const copy = COPY[lang === 'da' ? 'da' : 'en'];
-    document.getElementById('emoji').hidden = true;
+    const sentence = room.blocks_app ? copy.blocked : copy.notAllowed;
     document.getElementById('heading').textContent = copy.heading;
-    document.getElementById('body').textContent = copy.body(payload.app_name || '', room.name);
-
-    const appsEl = document.getElementById('apps');
-    const apps = Array.isArray(payload.allowed_apps) ? payload.allowed_apps : [];
-    appsEl.replaceChildren(...apps.map(appPill));
-    appsEl.setAttribute('aria-label', copy.apps);
-    appsEl.hidden = apps.length === 0;
+    document.getElementById('body').textContent = sentence(payload.app_name || '', room.name);
+    document.getElementById('pill-wrap').hidden = true;
 
     const time = new Date(room.ends_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     const showEnds = () => {
