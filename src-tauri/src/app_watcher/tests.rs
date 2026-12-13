@@ -814,3 +814,19 @@ fn windows_upgrade_installer_and_accessibility_tools_are_exempt_in_allow_mode() 
         );
     }
 }
+
+#[cfg(target_os = "macos")]
+#[test]
+fn hiding_waits_only_when_an_app_was_asked_to_leave_full_screen() {
+    use crate::accessibility::ExitFullScreen;
+
+    // A window is on its way out of full screen: the hide comes next sweep.
+    assert!(ExitFullScreen::Asked(1).wait_before_hiding());
+    assert!(ExitFullScreen::Asked(3).wait_before_hiding());
+    // Nothing in full screen: hide now, as before.
+    assert!(!ExitFullScreen::NoneFullScreen.wait_before_hiding());
+    // No permission: nothing was asked, so there is nothing to wait for. The
+    // hide is still sent, even though it cannot work on a full-screen app.
+    assert!(!ExitFullScreen::NotTrusted.wait_before_hiding());
+    assert!(!ExitFullScreen::Asked(0).wait_before_hiding());
+}

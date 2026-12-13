@@ -1227,6 +1227,8 @@ fn run(
             allowlist_burst_remaining -= 1;
         }
         let woken = wait_for_wake(&wake, interval);
+        #[cfg(target_os = "macos")]
+        let woken = woken || FOLLOW_UP_WANTED.swap(false, Ordering::SeqCst);
         if woken && allowlist_active.load(Ordering::SeqCst) {
             allowlist_burst_remaining = ALLOWLIST_BURST_TICKS;
         } else if !allowlist_active.load(Ordering::SeqCst) {
@@ -1643,6 +1645,14 @@ fn sweep_allowlist(
             continue;
         }
 
+        // An app in a full-screen Space cannot be hidden. Take it out of
+        // full screen first; the hide lands on a following sweep, once macOS
+        // has finished the animation.
+        #[cfg(target_os = "macos")]
+        if is_frontmost && leave_full_screen(pid, &proc_name) {
+            continue;
+        }
+
         if hide_allowlist_app(pid, &proc_name) && is_frontmost {
             hid_frontmost = true;
         }
@@ -1683,6 +1693,43 @@ fn hide_allowlist_app(pid: sysinfo::Pid, name: &str) -> bool {
             false
         }
     }
+}
+
+/// Set when a sweep asked an app to leave full screen, so the loop keeps its
+/// fast cadence until the hide that follows has had a chance to land. Leaving
+/// full screen raises no event that would wake the watcher by itself.
+#[cfg(target_os = "macos")]
+static FOLLOW_UP_WANTED: AtomicBool = AtomicBool::new(false);
+
+/// Ask the frontmost non-allowed app to leave full screen. Returns true when
+/// it was asked, in which case hiding it has to wait for a later sweep.
+///
+/// Failure direction: this needs the Accessibility permission. Without it
+/// the app is left in full screen, where hiding does nothing, so it stays
+/// usable. That is logged, and it is the reason the permission is asked for.
+#[cfg(target_os = "macos")]
+fn leave_full_screen(pid: sysinfo::Pid, name: &str) -> bool {
+    use crate::accessibility::ExitFullScreen;
+
+    static WARNED: AtomicBool = AtomicBool::new(false);
+    let outcome = crate::accessibility::exit_full_screen(pid.as_u32() as i32);
+    match outcome {
+        ExitFullScreen::Asked(windows) => {
+            log::info!(
+                "app_watcher: allowlist took pid={pid} name='{name}' out of full screen ({windows} window(s))"
+            );
+            FOLLOW_UP_WANTED.store(true, Ordering::SeqCst);
+        }
+        ExitFullScreen::NotTrusted => {
+            if !WARNED.swap(true, Ordering::SeqCst) {
+                log::warn!(
+                    "app_watcher: no Accessibility permission; a non-allowed app in full screen cannot be taken out of it and stays usable"
+                );
+            }
+        }
+        ExitFullScreen::NoneFullScreen => {}
+    }
+    outcome.wait_before_hiding()
 }
 
 /// After hiding the frontmost non-allowed app on macOS, hand focus to an
