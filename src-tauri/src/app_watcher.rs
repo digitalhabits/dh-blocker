@@ -1653,7 +1653,7 @@ fn sweep_allowlist(
         // beside an allowed one and stays in view without ever being
         // frontmost.
         #[cfg(target_os = "macos")]
-        if leave_full_screen(pid, &proc_name) {
+        if leave_full_screen(pid, &proc_name, is_frontmost) {
             continue;
         }
 
@@ -1712,7 +1712,7 @@ static FOLLOW_UP_WANTED: AtomicBool = AtomicBool::new(false);
 /// the app is left in full screen, where hiding does nothing, so it stays
 /// usable. That is logged, and it is the reason the permission is asked for.
 #[cfg(target_os = "macos")]
-fn leave_full_screen(pid: sysinfo::Pid, name: &str) -> bool {
+fn leave_full_screen(pid: sysinfo::Pid, name: &str, is_frontmost: bool) -> bool {
     use crate::accessibility::ExitFullScreen;
 
     static WARNED: AtomicBool = AtomicBool::new(false);
@@ -1731,9 +1731,59 @@ fn leave_full_screen(pid: sysinfo::Pid, name: &str) -> bool {
                 );
             }
         }
-        ExitFullScreen::NoneFullScreen => {}
+        ExitFullScreen::NoneFullScreen => {
+            // A hidden app reports no windows at all, so a full-screen one
+            // looks like it has none. An app that is both frontmost and
+            // hidden is exactly that case: hiding does not take an app off
+            // its full-screen Space. Unhide it once and ask on the next
+            // sweep. Once only per app, so an app that then still reports
+            // nothing is hidden as usual instead of being flipped forever.
+            if is_frontmost
+                && LAST_UNHIDDEN.swap(pid.as_u32(), Ordering::SeqCst) != pid.as_u32()
+                && unhide_if_hidden(pid)
+            {
+                log::info!(
+                    "app_watcher: allowlist unhid pid={pid} name='{name}' to look for a full-screen window"
+                );
+                FOLLOW_UP_WANTED.store(true, Ordering::SeqCst);
+                return true;
+            }
+        }
+    }
+    if outcome.wait_before_hiding() {
+        LAST_UNHIDDEN.store(0, Ordering::SeqCst);
     }
     outcome.wait_before_hiding()
+}
+
+/// The app most recently unhidden to look for a full-screen window.
+#[cfg(target_os = "macos")]
+static LAST_UNHIDDEN: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+/// Unhide `pid` if AppKit says it is hidden. Returns whether it was.
+#[cfg(target_os = "macos")]
+#[allow(deprecated)] // cocoa crate; objc2 migration is separate work
+fn unhide_if_hidden(pid: sysinfo::Pid) -> bool {
+    use cocoa::base::{id, BOOL, YES};
+    use objc::runtime::Class;
+    use objc::{msg_send, sel, sel_impl};
+
+    unsafe {
+        let Some(class) = Class::get("NSRunningApplication") else {
+            return false;
+        };
+        let app: id =
+            msg_send![class, runningApplicationWithProcessIdentifier: pid.as_u32() as i32];
+        if app.is_null() {
+            return false;
+        }
+        let hidden: BOOL = msg_send![app, isHidden];
+        if hidden != YES {
+            return false;
+        }
+        let _: BOOL = msg_send![app, unhide];
+        true
+    }
 }
 
 /// After hiding the frontmost non-allowed app on macOS, hand focus to an
