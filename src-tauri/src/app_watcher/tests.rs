@@ -878,3 +878,14 @@ fn a_covered_app_stays_covered_when_it_stops_looking_full_screen() {
     // An ordinary app that was never covered is only hidden.
     assert!(!keep_or_start_cover(false, false));
 }
+
+#[test]
+fn a_classroom_allow_room_starts_without_the_block_start_card() {
+    // A personal allow space starting shows the card, as before.
+    assert!(start_card_due(false, true));
+    // A room's allow list does not: the student just joined on purpose.
+    assert!(!start_card_due(true, true));
+    // Nothing started, nothing shown.
+    assert!(!start_card_due(false, false));
+    assert!(!start_card_due(true, false));
+}

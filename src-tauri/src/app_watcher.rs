@@ -646,7 +646,7 @@ pub struct Handle {
     /// rather than a block-start transition (see `allowlist_block_started`).
     policy_seen: AtomicBool,
     #[cfg(feature = "classroom")]
-    classroom_allowlist_epoch: Option<String>,
+    classroom_allow_room: bool,
     allowlist_warn_pending: Arc<AtomicBool>,
     pending_warning_apps: PendingWarningApps,
     stop: Arc<AtomicBool>,
@@ -655,13 +655,14 @@ pub struct Handle {
 }
 
 impl Handle {
+    /// Say whether allow mode currently comes from a classroom room. While it
+    /// does, the block-start card is not shown: the student has just joined
+    /// on purpose and the join panel already lists the room's rules, and the
+    /// card speaks of apps "you've allowed yourself". Hiding starts all the
+    /// same; the card never gated it.
     #[cfg(feature = "classroom")]
-    pub(crate) fn track_classroom_allowlist(&mut self, epoch: Option<&str>) -> bool {
-        let started = epoch.is_some()
-            && epoch != self.classroom_allowlist_epoch.as_deref()
-            && self.policy_seen.load(Ordering::SeqCst);
-        self.classroom_allowlist_epoch = epoch.map(String::from);
-        started
+    pub(crate) fn set_classroom_allow_room(&mut self, in_allow_room: bool) {
+        self.classroom_allow_room = in_allow_room;
     }
 
     /// Replace the apps that are hidden rather than quit (a classroom's block
@@ -722,11 +723,18 @@ impl Handle {
         if was_active != allowlist_active {
             changed = true;
         }
-        if allowlist_block_started(
-            first_policy,
-            was_active,
-            allowlist_active,
-            allowlist_newly_started,
+        #[cfg(feature = "classroom")]
+        let room_allow_list = self.classroom_allow_room;
+        #[cfg(not(feature = "classroom"))]
+        let room_allow_list = false;
+        if start_card_due(
+            room_allow_list,
+            allowlist_block_started(
+                first_policy,
+                was_active,
+                allowlist_active,
+                allowlist_newly_started,
+            ),
         ) {
             self.allowlist_warn_pending.store(true, Ordering::SeqCst);
             changed = true;
@@ -857,7 +865,7 @@ pub fn start(app: Option<AppHandle>) -> Handle {
         allowlist_active,
         policy_seen: AtomicBool::new(false),
         #[cfg(feature = "classroom")]
-        classroom_allowlist_epoch: None,
+        classroom_allow_room: false,
         allowlist_warn_pending,
         pending_warning_apps,
         stop,
@@ -1174,6 +1182,12 @@ fn should_keep_quit_entry(
 /// active→active never counts, whatever the allowed set did: the disk sync
 /// pushes the same policy every 2 s, and re-arming on it would raise the
 /// overlay on every sync for as long as the block runs.
+/// Whether an allow-mode start raises the block-start card. A classroom room's
+/// allow list never does; see `Handle::set_classroom_allow_room`.
+fn start_card_due(room_allow_list: bool, allow_mode_started: bool) -> bool {
+    allow_mode_started && !room_allow_list
+}
+
 fn allowlist_block_started(
     first_policy: bool,
     was_active: bool,

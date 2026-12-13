@@ -215,11 +215,8 @@ fn apply_disk_policy(
 fn apply_classroom_policy(handle: &mut Handle, path: &std::path::Path) -> bool {
     let room = crate::classroom_policy::active_room(path, crate::classroom_policy::clock_ms())
         .filter(|room| !room.apps.is_empty());
-    let allowlist_started = handle.track_classroom_allowlist(
-        room.as_ref()
-            .filter(|room| room.is_allowlist())
-            .map(|room| room.join_epoch.as_str()),
-    );
+    // A room's allow list starts hiding apps without the block-start card.
+    handle.set_classroom_allow_room(room.as_ref().is_some_and(|room| room.is_allowlist()));
     let Some(room) = room else {
         // No classroom apps to enforce: nothing stays hidden on its account.
         handle.set_hidden_apps(Vec::new());
@@ -228,13 +225,7 @@ fn apply_classroom_policy(handle: &mut Handle, path: &std::path::Path) -> bool {
     let (blocked, hidden, allowed, allowlist_active) =
         crate::native_host::classroom_watcher_apps(path, &room);
     handle.set_hidden_apps(hidden);
-    apply_disk_policy(
-        handle,
-        blocked,
-        allowed,
-        allowlist_active,
-        allowlist_started,
-    );
+    apply_disk_policy(handle, blocked, allowed, allowlist_active, false);
     true
 }
 
