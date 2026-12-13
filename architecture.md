@@ -567,11 +567,22 @@ non-destructively (`sweep_allowlist`) rather than quit:
   hooks do not report a process starting or a window shown behind the
   foreground one, so the net stays at the ordinary idle cadence. If the hooks
   cannot be installed the watcher polls every 350 ms as a fallback.
-- **Failure direction:** `PROTECTED` apps, `ALLOW_MODE_NEVER_CLOSE` installers /
-  disk / assistive utilities, and Windows `ApplicationFrameHost.exe` stay
-  unhidden rather than risking system breakage. Apps that ignore hide/minimize
-  (macOS native full-screen Spaces, elevated Windows apps) are not escalated to
-  `SIGKILL` — a follow-up Calm Shield overlay covers them instead.
+- **Failure direction & Calm Shield fallback (`allow_shield.rs`):** `PROTECTED`
+  apps, `ALLOW_MODE_NEVER_CLOSE` installers / disk / assistive utilities, and
+  Windows `ApplicationFrameHost.exe` stay unhidden rather than risking system
+  breakage. If a non-allowed app cannot be hidden — immediately (0 ms) when
+  macOS detects an on-screen native full-screen Space (`window_inventory::fullscreen_window_pids`),
+  or after a 150 ms settle window if another app ignores hide/minimize (e.g.
+  elevated Windows apps) — a pre-warmed full-screen Calm Shield
+  (`AllowShieldPanel` with `MoveToActiveSpace | FullScreenAuxiliary` on macOS,
+  topmost borderless window on Windows) covers the display(s) with the
+  same card as the website block page and a single "Return to desktop"
+  button. Nothing optional may stop it appearing: its text falls back to a
+  plain sentence when no allow space can be named, and each sweep checks the
+  window is really on screen and shows it again if not. It auto-dismisses
+  when focus leaves (or staying parked on the inactive full-screen Space on
+  macOS until the allow session pauses/ends so it never flashes on the desktop)
+  — never escalating to `SIGKILL`.
 
 Same enforcement model on macOS and Windows; only process enumeration and
 hide/quit primitives differ. Linux has no app watcher (no-op).

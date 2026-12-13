@@ -1,0 +1,10 @@
+{
+  "identifier": "allow-shield",
+  "windows": ["allow-shield"],
+  "platforms": ["macOS", "windows", "linux"],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:window:allow-show",
+    "core:window:allow-hide"
+  ]
+}
