@@ -4,6 +4,11 @@ import { SETTINGS_TRANSLATIONS } from './i18n.js';
 const WIDTH = 300;
 const HEADER_HEIGHT = 40;
 const MAX_HEIGHT = 360;
+const NOTICE_DURATION_MS = 2600;
+
+let latestSummary = '';
+let latestTranslations = SETTINGS_TRANSLATIONS.en;
+let noticeTimer = null;
 
 // Size the expanded window to its list instead of a fixed height, so a short
 // list leaves no blank space and a long one scrolls inside MAX_HEIGHT.
@@ -31,8 +36,13 @@ function renderIndicator(payload) {
         : payload.apps.length === 1 ? t.allowIndicatorCountAppOne
             : t.allowIndicatorCountApps.replace('{n}', payload.apps.length);
     const label = document.getElementById('toggle-label');
-    label.textContent = title + ' · ' + t.allowIndicatorSummary.replace('{websites}', sites).replace('{apps}', apps);
-    toggle.title = label.textContent;
+    latestTranslations = t;
+    latestSummary = title + ' · ' + t.allowIndicatorSummary.replace('{websites}', sites).replace('{apps}', apps);
+    if (!noticeTimer) {
+        label.textContent = latestSummary;
+        label.classList.remove('is-notice');
+    }
+    toggle.title = latestSummary;
     document.getElementById('dismiss').setAttribute('aria-label', t.allowIndicatorDismiss);
     const list = document.getElementById('list');
     list.replaceChildren();
@@ -77,6 +87,21 @@ function chip(text, className) {
     return el;
 }
 
+function showHiddenNotice(appName) {
+    const name = String(appName || '').trim();
+    if (!name) return;
+    const label = document.getElementById('toggle-label');
+    if (!label) return;
+    label.textContent = latestTranslations.allowIndicatorHiddenNotice.replace('{app}', name);
+    label.classList.add('is-notice');
+    if (noticeTimer) clearTimeout(noticeTimer);
+    noticeTimer = setTimeout(() => {
+        noticeTimer = null;
+        label.textContent = latestSummary;
+        label.classList.remove('is-notice');
+    }, NOTICE_DURATION_MS);
+}
+
 // Tabler "world" and "apps" outline icons, inlined so the window needs no font.
 const ICON_WEBSITES = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 18 0a9 9 0 0 0-18 0M3.6 9h16.8M3.6 15h16.8M11.5 3a17 17 0 0 0 0 18M12.5 3a17 17 0 0 1 0 18"/></svg>';
 const ICON_APPS = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1zM4 15a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1zM14 15a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1zM14 7h6M17 4v6"/></svg>';
@@ -105,6 +130,9 @@ async function init() {
         if (!list.hidden) await win.setSize(new LogicalSize(WIDTH, expandedHeight()));
         if (previous === undefined) await win.show();
         previous = key;
+    });
+    await win.listen('allow-indicator-notice', ({ payload }) => {
+        showHiddenNotice(payload);
     });
 }
 

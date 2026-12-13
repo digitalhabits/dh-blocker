@@ -15872,6 +15872,8 @@ body.app-blocking-warning-window-mode #app-blocking-warning-overlay.hidden{
 .app-blocking-warning-card{
     width: 100%;
     max-width: 640px;
+    /* Same thin rendering as the Calm Shield (allow-shield.html). */
+    -webkit-font-smoothing: antialiased;
     box-sizing: border-box;
     overflow: hidden;
     background: var(--element-bg);
@@ -15942,7 +15944,7 @@ body.app-blocking-warning-window-mode #app-blocking-warning-overlay.hidden{
 }
 
 .app-blocking-warning-heading strong{
-    font-weight: 800;
+    font-weight: inherit;
 }
 
 .app-blocking-warning-summary{
@@ -16037,6 +16039,7 @@ body.app-blocking-warning-window-mode #app-blocking-warning-overlay.hidden{
 }
 
 .app-blocking-warning-actions .modal-btn{
+    font-family: var(--font-body);
     flex: 1 1 0;
     min-width: 0;
     max-width: 100%;

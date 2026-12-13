@@ -7,6 +7,17 @@ use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
 
 const LABEL: &str = "allow-indicator";
 
+/// Show a brief calm notice in the floating allow-mode indicator (if open)
+/// when a non-allowed app is tucked away, so the hide feels intentional.
+pub fn notify_app_hidden(app: &AppHandle, app_name: &str) {
+    if cfg!(feature = "e2e-webdriver") || app_name.trim().is_empty() {
+        return;
+    }
+    if let Some(window) = app.get_webview_window(LABEL) {
+        let _ = window.emit_to(LABEL, "allow-indicator-notice", app_name);
+    }
+}
+
 #[derive(Serialize, Clone)]
 struct Indicator {
     names: BTreeSet<String>,

@@ -582,7 +582,8 @@ non-destructively (`sweep_allowlist`) rather than quit:
   window is really on screen and shows it again if not. It auto-dismisses
   when focus leaves (or staying parked on the inactive full-screen Space on
   macOS until the allow session pauses/ends so it never flashes on the desktop)
-  — never escalating to `SIGKILL`.
+  — never escalating to `SIGKILL`. Normal hides emit a brief notice to the
+  floating indicator so hiding feels intentional.
 
 Same enforcement model on macOS and Windows; only process enumeration and
 hide/quit primitives differ. Linux has no app watcher (no-op).
