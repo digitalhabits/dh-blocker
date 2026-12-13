@@ -1648,8 +1648,12 @@ fn sweep_allowlist(
         // An app in a full-screen Space cannot be hidden. Take it out of
         // full screen first; the hide lands on a following sweep, once macOS
         // has finished the animation.
+        //
+        // Not only the frontmost app: in Split View a non-allowed app sits
+        // beside an allowed one and stays in view without ever being
+        // frontmost.
         #[cfg(target_os = "macos")]
-        if is_frontmost && leave_full_screen(pid, &proc_name) {
+        if leave_full_screen(pid, &proc_name) {
             continue;
         }
 
@@ -1701,7 +1705,7 @@ fn hide_allowlist_app(pid: sysinfo::Pid, name: &str) -> bool {
 #[cfg(target_os = "macos")]
 static FOLLOW_UP_WANTED: AtomicBool = AtomicBool::new(false);
 
-/// Ask the frontmost non-allowed app to leave full screen. Returns true when
+/// Ask a non-allowed app that is in view to leave full screen. Returns true when
 /// it was asked, in which case hiding it has to wait for a later sweep.
 ///
 /// Failure direction: this needs the Accessibility permission. Without it
