@@ -23,7 +23,9 @@
 //! without activating Blocker, so the covered app stays the active one and
 //! macOS hands key focus back to it after, say, one of its menus closes.
 //! Typing would then reach an app the user cannot see. The cover takes key
-//! focus back when it loses it and on every sweep while it is up.
+//! focus back on every sweep that finds the covered app still in front. It
+//! does not grab it back the instant it is lost: that also fired when the
+//! user switched to an allowed app, and swallowed what they typed there.
 //!
 //! Product invariant: the cover exposes no pause, stop, unblock or
 //! app-launching controls.
@@ -250,17 +252,6 @@ fn hold_key(app: &AppHandle) {
     });
 }
 
-/// Take key focus back the moment the cover loses it, without waiting for
-/// the next sweep.
-fn keep_key_focus(window: &tauri::WebviewWindow) {
-    let app = window.app_handle().clone();
-    window.on_window_event(move |event| {
-        if let tauri::WindowEvent::Focused(false) = event {
-            hold_key(&app);
-        }
-    });
-}
-
 /// True when the primary cover window exists and is on screen.
 fn shield_window_visible(app: &AppHandle) -> bool {
     app.get_webview_window(SHIELD_LABEL)
@@ -434,7 +425,6 @@ fn create_shield_windows(app: &AppHandle, show_immediately: bool) -> tauri::Resu
 
     let window = builder.build()?;
     refuse_to_close(&window);
-    keep_key_focus(&window);
     if let Some(pos) = primary_pos {
         let _ = window.set_position(PhysicalPosition::new(pos.x, pos.y));
     }
