@@ -1604,7 +1604,7 @@ fn sweep_allowlist(
     #[cfg(target_os = "macos")]
     crate::allow_shield::prewarm(app);
     #[cfg(target_os = "macos")]
-    let fullscreen_pids = crate::window_inventory::fullscreen_window_pids();
+    let fullscreen_displays = crate::window_inventory::fullscreen_window_displays();
 
     let frontmost = frontmost_non_allowed_app(allowed);
     let frontmost_pid = frontmost.first().map(|(pid, _, _, _)| *pid);
@@ -1679,7 +1679,7 @@ fn sweep_allowlist(
         // AppKit: cover it instead. Anything else is asked to hide.
         #[cfg(target_os = "macos")]
         if is_frontmost {
-            let full_screen = fullscreen_pids.contains(&pid.as_u32());
+            let full_screen = fullscreen_displays.contains_key(&pid.as_u32());
             if keep_or_start_cover(full_screen, crate::allow_shield::is_covering(pid.as_u32())) {
                 fullscreen_frontmost = Some((pid.as_u32(), display_name.clone()));
             }
@@ -1705,8 +1705,12 @@ fn sweep_allowlist(
     let _ = hid_frontmost;
 
     #[cfg(target_os = "macos")]
+    let display = |pid: &u32| fullscreen_displays.get(pid).copied().flatten();
+    #[cfg(target_os = "macos")]
     match fullscreen_frontmost {
-        Some((pid, name)) => crate::allow_shield::note_fullscreen_non_allowed(app, pid, &name),
+        Some((pid, name)) => {
+            crate::allow_shield::note_fullscreen_non_allowed(app, pid, &name, display(&pid))
+        }
         None => crate::allow_shield::clear(app),
     }
 }

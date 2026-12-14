@@ -575,7 +575,8 @@ non-destructively (`sweep_allowlist`) rather than quit:
   risking system breakage. One case cannot be hidden at all: a frontmost app
   in a native macOS full-screen Space (`window_inventory::fullscreen_window_pids`).
   It gets a pre-warmed cover (`AllowShieldPanel`, `MoveToActiveSpace |
-  FullScreenAuxiliary`) over the display(s), with the same card as the website
+  FullScreenAuxiliary`) over the display that app is on, and no other
+  display, with the same card as the website
   block page and a single "Return to desktop" button. Nothing optional may
   stop it appearing: its text falls back to a plain sentence when no allow
   space can be named, and each sweep checks the window is really on screen

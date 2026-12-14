@@ -1,5 +1,5 @@
-use super::{filter_fullscreen_window_pids, filter_user_facing_window_pids, WindowRecord};
-use std::collections::HashSet;
+use super::{filter_fullscreen_window_displays, filter_user_facing_window_pids, WindowRecord};
+use std::collections::{HashMap, HashSet};
 
 fn record(owner_pid: u32, layer: i64, width: f64, height: f64) -> WindowRecord {
     WindowRecord {
@@ -91,8 +91,10 @@ fn filter_user_facing_window_pids_keeps_pid_with_one_real_window_among_noise() {
 }
 
 #[test]
-fn filter_fullscreen_window_pids_detects_native_fullscreen_and_ignores_maximized_desktop() {
-    let displays = [(0.0, 0.0, 1728.0, 1117.0)];
+fn full_screen_apps_are_found_with_the_display_they_are_on() {
+    let laptop = (0.0, 0.0, 1728.0, 1117.0);
+    let projector = (1728.0, 0.0, 1920.0, 1080.0);
+    let displays = [laptop, projector];
     let records = vec![
         // Maximized desktop window below the 34px menu bar -> NOT full-screen.
         WindowRecord {
@@ -125,6 +127,31 @@ fn filter_fullscreen_window_pids_detects_native_fullscreen_and_ignores_maximized
             alpha: 1.0,
         },
     ];
-    let actual = filter_fullscreen_window_pids(&records, &displays);
-    assert_eq!(actual, HashSet::from([202, 303]));
+    let actual = filter_fullscreen_window_displays(&records, &displays);
+    assert_eq!(
+        actual,
+        HashMap::from([(202, Some(laptop)), (303, Some(laptop))])
+    );
+
+    // A full-screen app on the second display is placed there, so the cover
+    // goes on that display and leaves the first alone.
+    let on_projector = vec![WindowRecord {
+        owner_pid: 404,
+        layer: 26,
+        x: 1728.0,
+        y: 0.0,
+        width: 1920.0,
+        height: 33.0,
+        alpha: 0.0,
+    }];
+    assert_eq!(
+        filter_fullscreen_window_displays(&on_projector, &displays),
+        HashMap::from([(404, Some(projector))])
+    );
+    // With no display list the app still counts as full screen; the cover
+    // then stays where it last was.
+    assert_eq!(
+        filter_fullscreen_window_displays(&on_projector, &[]),
+        HashMap::from([(404, None)])
+    );
 }

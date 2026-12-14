@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use core_foundation::array::CFArray;
 use core_foundation::base::{CFType, TCFType};
@@ -56,12 +56,19 @@ pub(crate) fn user_facing_window_pids() -> HashSet<u32> {
     filter_user_facing_window_pids(window_records_from_cf_array(&window_info))
 }
 
-/// Return PIDs that currently own an on-screen native macOS full-screen Space
-/// (or a borderless display-filling full-screen surface) on the active Space.
+/// A display's bounds in global points, origin at the top left of the main
+/// display: `(x, y, width, height)`.
+pub(crate) type DisplayRect = (f64, f64, f64, f64);
+
+/// The apps that currently own an on-screen native macOS full-screen Space
+/// (or a borderless display-filling window), each with the display that
+/// window is on, so the cover can go on that display and no other. `None`
+/// when the display could not be worked out.
+///
 /// Uses `kCGWindowListOptionOnScreenOnly` so an app with both a full-screen
 /// Space and a normal Desktop window only counts as full-screen while the user
 /// is actually viewing its full-screen Space.
-pub(crate) fn fullscreen_window_pids() -> HashSet<u32> {
+pub(crate) fn fullscreen_window_displays() -> HashMap<u32, Option<DisplayRect>> {
     let Some(window_info) = copy_window_info(
         kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements,
         kCGNullWindowID,
@@ -72,13 +79,13 @@ pub(crate) fn fullscreen_window_pids() -> HashSet<u32> {
         log::warn!(
             "window_inventory: window list unavailable; full-screen apps go uncovered this sweep"
         );
-        return HashSet::new();
+        return HashMap::new();
     };
     let displays = active_display_rects();
-    filter_fullscreen_window_pids(&window_records_from_cf_array(&window_info), &displays)
+    filter_fullscreen_window_displays(&window_records_from_cf_array(&window_info), &displays)
 }
 
-fn active_display_rects() -> Vec<(f64, f64, f64, f64)> {
+fn active_display_rects() -> Vec<DisplayRect> {
     let mut ids = [0u32; 16];
     let mut count = 0u32;
     let err = unsafe { CGGetActiveDisplayList(ids.len() as u32, ids.as_mut_ptr(), &mut count) };
@@ -97,26 +104,40 @@ fn active_display_rects() -> Vec<(f64, f64, f64, f64)> {
         .collect()
 }
 
-fn filter_fullscreen_window_pids(
+fn filter_fullscreen_window_displays(
     records: &[WindowRecord],
-    displays: &[(f64, f64, f64, f64)],
-) -> HashSet<u32> {
-    records
-        .iter()
-        .filter(|r| r.owner_pid > 0)
-        .filter(|r| {
-            r.layer == FULLSCREEN_MENUBAR_LAYER
-                || (r.layer == 0
-                    && r.alpha > 0.0
-                    && displays.iter().any(|&(dx, dy, dw, dh)| {
-                        (r.x - dx).abs() <= 1.0
-                            && (r.y - dy).abs() <= 1.0
-                            && (r.width - dw).abs() <= 1.0
-                            && (r.height - dh).abs() <= 1.0
-                    }))
-        })
-        .map(|r| r.owner_pid)
-        .collect()
+    displays: &[DisplayRect],
+) -> HashMap<u32, Option<DisplayRect>> {
+    let mut out = HashMap::new();
+    for r in records.iter().filter(|r| r.owner_pid > 0) {
+        let fills = |&&(dx, dy, dw, dh): &&DisplayRect| {
+            (r.x - dx).abs() <= 1.0
+                && (r.y - dy).abs() <= 1.0
+                && (r.width - dw).abs() <= 1.0
+                && (r.height - dh).abs() <= 1.0
+        };
+        // The menu-bar host of a full-screen Space sits at the top left of
+        // its display.
+        let holds = |&&(dx, dy, dw, dh): &&DisplayRect| {
+            r.x >= dx - 1.0 && r.x < dx + dw && r.y >= dy - 1.0 && r.y < dy + dh
+        };
+        let display = if r.layer == FULLSCREEN_MENUBAR_LAYER {
+            Some(displays.iter().find(holds).copied())
+        } else if r.layer == 0 && r.alpha > 0.0 {
+            displays.iter().find(fills).copied().map(Some)
+        } else {
+            None
+        };
+        if let Some(display) = display {
+            // An app full screen on two displays keeps the first one found
+            // that could be placed.
+            let slot = out.entry(r.owner_pid).or_insert(display);
+            if slot.is_none() {
+                *slot = display;
+            }
+        }
+    }
+    out
 }
 
 fn window_records_from_cf_array(window_info: &CFArray) -> Vec<WindowRecord> {

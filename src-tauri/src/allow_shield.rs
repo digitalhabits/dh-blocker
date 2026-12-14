@@ -3,8 +3,10 @@
 //! Allow mode hides non-allowed apps. One case cannot be hidden: an app in a
 //! native macOS full-screen Space, which `-[NSRunningApplication hide]` leaves
 //! on screen. When such an app is frontmost this module raises a cover over
-//! the display(s) that says the app is blocked, styled like the website block
-//! page, with a single "Return to desktop" button.
+//! the display that app is on, saying the app is blocked, styled like the
+//! website block page, with a single "Return to desktop" button. Other
+//! displays are left alone: with a projector or a second monitor they may be
+//! showing an allowed app.
 //!
 //! Nothing else is covered. An app that merely ignores a hide request is asked
 //! again on the next sweep, and Windows has no cover at all: the only windows
@@ -49,13 +51,15 @@ use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use tauri::{
-    AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, WebviewUrl, WebviewWindowBuilder,
+    AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, PhysicalPosition, WebviewUrl,
+    WebviewWindowBuilder,
 };
+
+use crate::window_inventory::DisplayRect;
 
 use crate::native_host;
 
 pub const SHIELD_LABEL: &str = "allow-shield";
-const AUX_PREFIX: &str = "allow-shield-aux-";
 
 #[derive(Serialize, Clone, Debug, PartialEq, Eq)]
 pub struct ShieldPayload {
@@ -127,7 +131,8 @@ fn should_hold_key(
 #[derive(Default)]
 struct ShieldRuntime {
     tracker: ShieldTracker,
-    aux_labels: Vec<String>,
+    /// The display the cover was last placed on.
+    display: Option<DisplayRect>,
     last_payload: Option<ShieldPayload>,
     /// Short hold set by "Return to desktop" so the cover stays over the
     /// sliding full-screen Space until macOS finishes its ~400 ms Space
@@ -173,7 +178,7 @@ pub fn is_covering(pid: u32) -> bool {
         .unwrap_or(false)
 }
 
-/// Pre-create the hidden cover window(s) as soon as allow mode is active so
+/// Pre-create the hidden cover window as soon as allow mode is active so
 /// the first swipe into a full-screen Space raises the panel with no WebView
 /// cold-start lag. Safe and idempotent to call repeatedly.
 pub fn prewarm(app: Option<&AppHandle>) {
@@ -186,14 +191,21 @@ pub fn prewarm(app: Option<&AppHandle>) {
     if app.get_webview_window(SHIELD_LABEL).is_some() {
         return;
     }
-    if let Err(e) = create_shield_windows(app, false) {
+    if let Err(e) = create_shield_window(app, false) {
         log::warn!("allow_shield: prewarm failed: {e}");
     }
 }
 
 /// The frontmost app is non-allowed and in a full-screen Space, where it
 /// cannot be hidden: cover it.
-pub fn note_fullscreen_non_allowed(app: Option<&AppHandle>, pid: u32, app_name: &str) {
+/// `display` is the display that app's full-screen window is on. The cover
+/// goes there and nowhere else: other displays may be showing allowed apps.
+pub fn note_fullscreen_non_allowed(
+    app: Option<&AppHandle>,
+    pid: u32,
+    app_name: &str,
+    display: Option<DisplayRect>,
+) {
     if cfg!(feature = "e2e-webdriver") {
         return;
     }
@@ -223,7 +235,7 @@ pub fn note_fullscreen_non_allowed(app: Option<&AppHandle>, pid: u32, app_name: 
     let missing = decision == ShieldDecision::Keep && !shield_window_visible(app);
     if decision == ShieldDecision::Show || missing {
         let path = crate::commands::canonical_data_path_static();
-        let shown = show_or_update_shield(app, build_shield_payload(&path, app_name));
+        let shown = show_or_update_shield(app, build_shield_payload(&path, app_name), display);
         if let Ok(mut g) = runtime().lock() {
             if !shown {
                 g.tracker.on_show_failed();
@@ -242,7 +254,9 @@ pub fn note_fullscreen_non_allowed(app: Option<&AppHandle>, pid: u32, app_name: 
         if let Ok(mut g) = runtime().lock() {
             g.missing_sweeps = 0;
         }
-        // In front again, on this Space, with the keyboard (see module docs).
+        // In front again, on this Space and display, with the keyboard (see
+        // module docs).
+        place_shield(app, display);
         show_shield_windows(app);
     }
 }
@@ -344,7 +358,11 @@ fn monitor_logical_size(monitor: &tauri::Monitor) -> LogicalSize<f64> {
 
 /// Returns false when there is no cover window to show, so the caller can
 /// tell the tracker the show did not happen.
-fn show_or_update_shield(app: &AppHandle, payload: ShieldPayload) -> bool {
+fn show_or_update_shield(
+    app: &AppHandle,
+    payload: ShieldPayload,
+    display: Option<DisplayRect>,
+) -> bool {
     let exists = app.get_webview_window(SHIELD_LABEL).is_some();
     // Stored before the window can exist: a page that loads the moment it is
     // created asks for this, and must not find it empty.
@@ -353,7 +371,7 @@ fn show_or_update_shield(app: &AppHandle, payload: ShieldPayload) -> bool {
         g.maybe_shown = true;
     }
     if !exists {
-        if let Err(e) = create_shield_windows(app, true) {
+        if let Err(e) = create_shield_window(app, true) {
             log::warn!("allow_shield: failed to create shield window: {e}");
             return false;
         }
@@ -361,15 +379,14 @@ fn show_or_update_shield(app: &AppHandle, payload: ShieldPayload) -> bool {
     if let Some(win) = app.get_webview_window(SHIELD_LABEL) {
         let _ = win.emit_to(SHIELD_LABEL, "allow-shield", payload);
     }
+    place_shield(app, display);
     if exists {
-        // The windows were made for the displays attached at the time.
-        fit_shield_to_displays(app);
         show_shield_windows(app);
     }
     true
 }
 
-fn create_shield_windows(app: &AppHandle, show_immediately: bool) -> tauri::Result<()> {
+fn create_shield_window(app: &AppHandle, show_immediately: bool) -> tauri::Result<()> {
     let primary = app.primary_monitor()?;
     let mut builder = WebviewWindowBuilder::new(
         app,
@@ -404,100 +421,32 @@ fn create_shield_windows(app: &AppHandle, show_immediately: bool) -> tauri::Resu
 
     configure_shield_panel(&window, show_immediately);
 
-    cover_other_displays(app, &window, show_immediately);
-
     Ok(())
 }
 
-/// Size the cover for the displays attached now. A display can be plugged
-/// in, unplugged or woken after the windows were first made; without this a
-/// new display had no cover at all, and the blank cover of a display that
-/// was unplugged landed on top of the card and its button.
-fn fit_shield_to_displays(app: &AppHandle) {
+/// Put the cover over `display`, the one the covered app is full screen on.
+/// Displays can be plugged in or rearranged at any time, so this is asked on
+/// every sweep and acts only when the display has changed.
+///
+/// Failure direction: with no display to go by the cover stays where it last
+/// was, which is the main display until it has been placed once.
+fn place_shield(app: &AppHandle, display: Option<DisplayRect>) {
+    let Some(display) = display else {
+        return;
+    };
+    let changed = runtime()
+        .lock()
+        .map(|mut g| g.display.replace(display) != Some(display))
+        .unwrap_or(false);
+    if !changed {
+        return;
+    }
     let Some(window) = app.get_webview_window(SHIELD_LABEL) else {
         return;
     };
-    match app.primary_monitor() {
-        Ok(Some(monitor)) => {
-            let _ = window.set_size(monitor_logical_size(&monitor));
-            let pos = monitor.position();
-            let _ = window.set_position(PhysicalPosition::new(pos.x, pos.y));
-        }
-        // Failure direction: the cover keeps its old size, which may leave
-        // part of a larger display uncovered.
-        _ => log::warn!("allow_shield: no primary display reported; cover keeps its old size"),
-    }
-    cover_other_displays(app, &window, false);
-}
-
-/// Give every display other than the primary one a blank cover, reusing the
-/// windows that exist and hiding those whose display is gone.
-fn cover_other_displays(app: &AppHandle, window: &tauri::WebviewWindow, show_immediately: bool) {
-    use tauri_nspanel::ManagerExt;
-
-    let primary_pos = app.primary_monitor().ok().flatten().map(|m| *m.position());
-    let mut aux_labels = Vec::new();
-    if let Ok(monitors) = window.available_monitors() {
-        for (idx, monitor) in monitors.iter().enumerate() {
-            let pos = monitor.position();
-            if primary_pos.is_some_and(|p| p.x == pos.x && p.y == pos.y) {
-                continue;
-            }
-            let label = format!("{AUX_PREFIX}{idx}");
-            let size = monitor_logical_size(monitor);
-            if let Some(aux_win) = app.get_webview_window(&label) {
-                let _ = aux_win.set_size(size);
-                let _ = aux_win.set_position(PhysicalPosition::new(pos.x, pos.y));
-                aux_labels.push(label);
-                continue;
-            }
-            let url = WebviewUrl::External("about:blank".parse().unwrap());
-            let aux_builder = WebviewWindowBuilder::new(app, &label, url)
-                .title("")
-                .decorations(false)
-                .resizable(false)
-                .visible(false)
-                .focused(false)
-                .always_on_top(true)
-                .skip_taskbar(true)
-                .inner_size(size.width, size.height)
-                .position(pos.x as f64, pos.y as f64)
-                .initialization_script(
-                    "window.addEventListener('DOMContentLoaded', () => { const dark = window.matchMedia('(prefers-color-scheme: dark)').matches; const bg = dark ? '#14202c' : '#f5f1ea'; document.documentElement.style.background = bg; document.body.style.margin = '0'; document.body.style.background = bg; });",
-                );
-            match aux_builder.build() {
-                Ok(aux_win) => {
-                    refuse_to_close(&aux_win);
-                    let _ = aux_win.set_position(PhysicalPosition::new(pos.x, pos.y));
-                    configure_shield_panel(&aux_win, show_immediately);
-                    aux_labels.push(label);
-                }
-                // Failure direction: that display stays uncovered. Tried
-                // again the next time the cover is shown.
-                Err(e) => log::warn!("allow_shield: no cover for display {idx}: {e}"),
-            }
-        }
-    }
-
-    let gone: Vec<String> = match runtime().lock() {
-        Ok(mut g) => {
-            let old = std::mem::replace(&mut g.aux_labels, aux_labels.clone());
-            old.into_iter()
-                .filter(|l| !aux_labels.contains(l))
-                .collect()
-        }
-        Err(_) => Vec::new(),
-    };
-    if !gone.is_empty() {
-        let handle = app.clone();
-        let _ = app.run_on_main_thread(move || {
-            for label in gone {
-                if let Ok(panel) = handle.get_webview_panel(&label) {
-                    panel.hide();
-                }
-            }
-        });
-    }
+    let (x, y, width, height) = display;
+    let _ = window.set_size(LogicalSize::new(width, height));
+    let _ = window.set_position(LogicalPosition::new(x, y));
 }
 
 /// Convert the shield window into a non-activating NSPanel scoped to the
@@ -537,18 +486,9 @@ fn configure_shield_panel(window: &tauri::WebviewWindow, show_immediately: bool)
     });
 }
 
-fn shield_window_labels() -> Vec<String> {
-    let mut labels = vec![SHIELD_LABEL.to_string()];
-    if let Ok(g) = runtime().lock() {
-        labels.extend(g.aux_labels.iter().cloned());
-    }
-    labels
-}
-
 fn show_shield_windows(app: &AppHandle) {
     use tauri_nspanel::ManagerExt;
 
-    let labels = shield_window_labels();
     let handle = app.clone();
     let _ = app.run_on_main_thread(move || {
         // Decided here, not on the watcher thread that asked: by now the user
@@ -563,38 +503,33 @@ fn show_shield_windows(app: &AppHandle) {
                 )
             })
             .unwrap_or(false);
-        for label in labels {
-            if let Ok(panel) = handle.get_webview_panel(&label) {
-                panel.order_front_regardless();
-                if label == SHIELD_LABEL && take_key {
-                    panel.make_key_window();
-                }
-            } else if let Some(win) = handle.get_webview_window(&label) {
-                let _ = win.show();
+        if let Ok(panel) = handle.get_webview_panel(SHIELD_LABEL) {
+            panel.order_front_regardless();
+            if take_key {
+                panel.make_key_window();
             }
+        } else if let Some(win) = handle.get_webview_window(SHIELD_LABEL) {
+            let _ = win.show();
         }
     });
 }
 
-/// Hide (never destroy) the cover windows on every Space, so the shield
+/// Hide (never destroy) the cover window, so the shield
 /// never lingers on a full-screen Space you left or in Mission Control.
 /// Destroying a window swizzled into an `NSPanel` via `tauri_nspanel::to_panel`
 /// triggers an uncaught AppKit/ObjC exception during event-loop teardown.
 fn hide_shield_windows(app: &AppHandle) {
     use tauri_nspanel::ManagerExt;
 
-    let labels = shield_window_labels();
     if let Ok(mut g) = runtime().lock() {
         g.maybe_shown = false;
     }
     let handle = app.clone();
     let _ = app.run_on_main_thread(move || {
-        for label in labels {
-            if let Ok(panel) = handle.get_webview_panel(&label) {
-                panel.hide();
-            } else if let Some(win) = handle.get_webview_window(&label) {
-                let _ = win.hide();
-            }
+        if let Ok(panel) = handle.get_webview_panel(SHIELD_LABEL) {
+            panel.hide();
+        } else if let Some(win) = handle.get_webview_window(SHIELD_LABEL) {
+            let _ = win.hide();
         }
     });
 }
