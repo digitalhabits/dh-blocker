@@ -116,8 +116,6 @@ export default defineConfig(async ({ mode }) => ({
         rollupOptions: {
             input: {
                 main: fileURLToPath(new URL('./src/index.html', import.meta.url)),
-                // The floating allow-mode indicator window (desktop only).
-                allowIndicator: fileURLToPath(new URL('./src/allow-indicator.html', import.meta.url)),
                 // The full-screen allow-mode Calm Shield fallback (desktop only).
                 allowShield: fileURLToPath(new URL('./src/allow-shield.html', import.meta.url)),
             },

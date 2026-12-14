@@ -137,14 +137,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     setupUiZoomShortcuts();
     setupHelpMenuLinks();
     setupUsagePingToggle();
-    const indicator = document.getElementById('settings-allow-indicator-input');
-    if (!state.isIOS && indicator) {
-        indicator.checked = state.appData.settings?.showAllowIndicator !== false;
-        indicator.addEventListener('change', () => {
-            state.appData.settings.showAllowIndicator = indicator.checked;
-            void saveData();
-        });
-    }
     setupStartWarningsToggle();
     setupStartWarningsOnboarding();
     setupSettingsHelpButtons();
@@ -1667,8 +1659,6 @@ export function applySettingsLanguage() {
     setText('settings-blocklists-io-hint', tSettings('settingsBlocklistsIoHint'));
     setText('settings-usage-ping-label', tSettings('settingsUsagePingLabel'));
     setText('settings-usage-ping-hint', tSettings('settingsUsagePingHint'));
-    setText('settings-allow-indicator-label', tSettings('settingsAllowIndicatorLabel'));
-    setText('settings-allow-indicator-hint', tSettings('settingsAllowIndicatorHint'));
     applyStoreReviewPromptCopy();
     setText('settings-export-blocklists-btn-label', tSettings('settingsExportBlocklistsBtn'));
     setText('settings-import-blocklists-btn-label', tSettings('settingsImportBlocklistsBtn'));

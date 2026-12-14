@@ -1751,7 +1751,6 @@ fn sweep_allowlist(
     let mut hid_frontmost = false;
     #[cfg(target_os = "macos")]
     let mut fullscreen_frontmost: Option<(u32, String, bool)> = None;
-    let mut asked_frontmost_to_hide = false;
 
     for (pid, proc_name, display_name, app_exe, is_frontmost) in targets {
         if blocklist_matched.contains(&pid) || is_protected_process(&proc_name, pid) {
@@ -1804,19 +1803,8 @@ fn sweep_allowlist(
 
         let hid = hide_allowlist_app(pid, &proc_name);
         if is_frontmost {
-            asked_frontmost_to_hide = true;
-            // AppKit reports NO when hiding the active app even though the hide
-            // goes through, so the notice cannot wait on `hid`.
-            if first_hide_notice_for(&LAST_HIDE_NOTICE_PID, pid.as_u32()) {
-                if let Some(a) = app {
-                    crate::allow_indicator::notify_app_hidden(a, &display_name);
-                }
-            }
             hid_frontmost |= hid;
         }
-    }
-    if !asked_frontmost_to_hide {
-        LAST_HIDE_NOTICE_PID.store(0, Ordering::SeqCst);
     }
 
     #[cfg(target_os = "macos")]
@@ -1837,16 +1825,6 @@ fn sweep_allowlist(
         }
         None => crate::allow_shield::clear(app),
     }
-}
-
-/// The app the "hidden" notice was last shown for, 0 for none.
-static LAST_HIDE_NOTICE_PID: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-
-/// True the first time `pid` is asked to hide while it stays frontmost. An
-/// app that will not hide (an elevated one on Windows, say) is asked again on
-/// every sweep; saying "hidden" each time would be both noisy and untrue.
-fn first_hide_notice_for(last: &std::sync::atomic::AtomicU32, pid: u32) -> bool {
-    last.swap(pid, Ordering::SeqCst) != pid
 }
 
 /// Whether the frontmost non-allowed app gets the cover on this sweep.

@@ -195,22 +195,6 @@ impl Room {
         self.mode == Mode::Allowlist
     }
 
-    /// The room's apps as a student should read them: the teacher's names,
-    /// without the other names each runs under.
-    pub(crate) fn display_apps(&self) -> Vec<String> {
-        let labels: Vec<String> = self
-            .app_labels
-            .iter()
-            .filter(|n| !crate::app_watcher::is_protected_app_name(n))
-            .cloned()
-            .collect();
-        if labels.is_empty() {
-            self.app_names().cloned().collect()
-        } else {
-            labels
-        }
-    }
-
     pub(crate) fn app_names(&self) -> impl Iterator<Item = &String> {
         self.apps
             .iter()
