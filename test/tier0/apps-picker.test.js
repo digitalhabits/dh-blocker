@@ -9,6 +9,7 @@ vi.mock('../../src/blocking-platform.js', () => ({ ensureInstalledAppsCache: vi.
 
 const { state } = await import('../../src/state.js');
 const { canOfferTypedAppName, openInstalledAppsPicker } = await import('../../src/apps-picker.js');
+const { setBlocklistModalMode } = await import('../../src/list-mode.js');
 
 const modal = () => document.getElementById('app-picker-modal');
 const row = (name) => document.querySelector(`#app-picker-list input[data-process="${name}"]`);
@@ -18,6 +19,7 @@ beforeEach(() => {
     state.isIOS = false;
     document.body.innerHTML = `
         <div id="app-picker-modal" class="hidden">
+            <h3 id="app-picker-title">Select Apps to Block</h3>
             <input id="app-picker-search">
             <div id="app-picker-list"></div>
             <button id="app-picker-browse-btn"></button>
@@ -183,4 +185,17 @@ test.each(['isAndroid', 'isIOS'])('typed entries are unavailable on %s', async (
     expect(document.querySelector('.app-picker-add-typed')).toBeNull();
     search.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
     expect(document.getElementById('app-picker-add-btn').disabled).toBe(true);
+});
+
+test('the title says allow in an allow space and block in a block space', async () => {
+    const title = () => document.getElementById('app-picker-title').textContent;
+
+    setBlocklistModalMode('allowlist');
+    await openInstalledAppsPicker();
+    expect(title()).toBe('Select Apps to Allow');
+
+    // The same picker element is reused, so the wording must switch back.
+    setBlocklistModalMode('blocklist');
+    await openInstalledAppsPicker();
+    expect(title()).toBe('Select Apps to Block');
 });
