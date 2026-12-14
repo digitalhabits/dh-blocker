@@ -343,8 +343,22 @@ fn a_classroom_hides_the_apps_it_blocks_and_quits_only_what_the_student_blocked(
     let allow_room = fixture.room(Mode::Allowlist, &[], &["Room Tool"]);
     let (quit, hidden, allowed, allow_on) = classroom_watcher_apps(&fixture.path, &allow_room);
     assert!(quit.is_empty() && hidden.is_empty());
-    assert_eq!(allowed, ["Room Tool"]);
+    // System Settings is never hidden by a room's allow list.
+    assert_eq!(
+        allowed,
+        ["Room Tool", "System Settings", "System Preferences"]
+    );
     assert!(allow_on);
+}
+
+#[test]
+fn a_students_own_allow_space_still_hides_system_settings_in_a_room_that_only_blocks() {
+    let fixture = Fixture::new();
+    let room = fixture.room(Mode::Blocklist, &[], &["Room Tool"]);
+    fixture.join(&room);
+    let (_, _, allowed, allow_on) = classroom_watcher_apps(&fixture.path, &room);
+    assert!(allow_on);
+    assert_eq!(allowed, ["Personal Tool"]);
 }
 
 #[test]

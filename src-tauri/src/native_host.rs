@@ -909,6 +909,11 @@ pub(crate) fn desired_classroom_apps(
     (blocked, allowed, allowlist_active)
 }
 
+/// Apps a classroom's allow list never hides, whatever the teacher listed:
+/// macOS System Settings, under its current and its older name.
+#[cfg(feature = "classroom")]
+const ROOM_ALWAYS_ALLOWED: &[&str] = &["System Settings", "System Preferences"];
+
 /// What the app watcher enforces during a classroom, as (quit, hidden,
 /// allowed, allow mode on). The room's own blocked apps are hidden, never
 /// quit: the teacher chose them, and a quit can cost a student unsaved work.
@@ -919,8 +924,18 @@ pub(crate) fn classroom_watcher_apps(
     data_path: &std::path::Path,
     room: &crate::classroom_policy::Room,
 ) -> (Vec<String>, Vec<String>, Vec<String>, bool) {
-    let (blocked, allowed, allowlist_active) = desired_classroom_apps(data_path, room);
+    let (blocked, mut allowed, allowlist_active) = desired_classroom_apps(data_path, room);
     if room.is_allowlist() {
+        // A student needs Wi-Fi, sound and display settings in class, and a
+        // teacher's list will never think to name them. A student's own allow
+        // space still hides System Settings: that choice was theirs.
+        //
+        // Failure direction: this leaves the place where website blocking can
+        // be switched off within reach. The teacher's page shows that as
+        // "Websites not blocked", so it is seen rather than prevented.
+        if allowlist_active {
+            allowed.extend(ROOM_ALWAYS_ALLOWED.iter().map(|app| app.to_string()));
+        }
         return (blocked, Vec::new(), allowed, allowlist_active);
     }
     let personal = derive_personal_blocked_apps(data_path);
