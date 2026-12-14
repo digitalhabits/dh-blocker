@@ -1,0 +1,12 @@
+{
+  "identifier": "allow-indicator",
+  "windows": ["allow-indicator"],
+  "platforms": ["macOS", "windows", "linux"],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:window:allow-show",
+    "core:window:allow-destroy",
+    "core:window:allow-set-size",
+    "core:window:allow-start-dragging"
+  ]
+}
