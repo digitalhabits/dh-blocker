@@ -130,16 +130,6 @@ impl AxElement {
         }
     }
 
-    fn attr_bool(&self, name: &str) -> Option<bool> {
-        let value = self.attr(name)?;
-        unsafe {
-            if CFGetTypeID(value.0) != CFBoolean::type_id() {
-                return None;
-            }
-            Some(CFBoolean::wrap_under_get_rule(value.0 as _) == CFBoolean::true_value())
-        }
-    }
-
     fn attr_element(&self, name: &str) -> Option<AxElement> {
         let value = self.attr(name)?;
         let raw = value.0 as AXUIElementRef;
@@ -332,12 +322,7 @@ fn web_area_size(element: &AxElement) -> f64 {
 }
 
 fn children(element: &AxElement) -> Vec<AxElement> {
-    element_list(element, "AXChildren")
-}
-
-/// The elements in a list-valued attribute, such as an app's `AXWindows`.
-fn element_list(element: &AxElement, name: &str) -> Vec<AxElement> {
-    let Some(value) = element.attr(name) else {
+    let Some(value) = element.attr("AXChildren") else {
         return Vec::new();
     };
     let array = unsafe {
@@ -355,62 +340,6 @@ fn element_list(element: &AxElement, name: &str) -> Vec<AxElement> {
         out.push(AxElement(raw));
     }
     out
-}
-
-/// What happened when an app was asked to leave full screen.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ExitFullScreen {
-    /// Blocker does not have the Accessibility permission, so it cannot ask.
-    NotTrusted,
-    /// None of the app's windows is in full screen.
-    NoneFullScreen,
-    /// This many windows were told to leave full screen. macOS animates the
-    /// change, so the windows are still on their way out when this returns.
-    Asked(usize),
-}
-
-impl ExitFullScreen {
-    /// Whether the caller should wait for the animation before hiding the
-    /// app: a hide sent while a window is leaving full screen does nothing.
-    pub fn wait_before_hiding(self) -> bool {
-        matches!(self, ExitFullScreen::Asked(n) if n > 0)
-    }
-}
-
-/// Take every full-screen window of `pid` out of full screen, the same way
-/// the green button does. Allow mode uses this because an app in a
-/// full-screen Space cannot be hidden.
-///
-/// Failure direction: without the Accessibility permission, or for an app
-/// that exposes no windows to it, nothing changes and the app stays usable
-/// in full screen. The caller decides what to do about that.
-pub fn exit_full_screen(pid: i32) -> ExitFullScreen {
-    if !is_trusted() {
-        return ExitFullScreen::NotTrusted;
-    }
-    let app = AxElement::for_pid(pid);
-    let key = CFString::new("AXFullScreen");
-    let mut asked = 0;
-    for window in element_list(&app, "AXWindows") {
-        if window.attr_bool("AXFullScreen") != Some(true) {
-            continue;
-        }
-        let err = unsafe {
-            AXUIElementSetAttributeValue(
-                window.0,
-                key.as_concrete_TypeRef(),
-                CFBoolean::false_value().as_CFTypeRef(),
-            )
-        };
-        if err == AX_SUCCESS {
-            asked += 1;
-        }
-    }
-    if asked > 0 {
-        ExitFullScreen::Asked(asked)
-    } else {
-        ExitFullScreen::NoneFullScreen
-    }
 }
 
 /// Maximum `AXParent` hops when checking whether a focused control lives

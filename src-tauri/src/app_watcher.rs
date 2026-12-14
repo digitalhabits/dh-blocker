@@ -1323,11 +1323,18 @@ fn run(
         // process list more often than the timed sweep does.
         #[cfg(target_os = "windows")]
         crate::window_events::set_listening(allow_on);
-        // Likewise a Space change only matters while apps are being hidden:
-        // swiping into a full-screen Space is how a hidden app comes back
-        // into view.
+        // Likewise a Space change only matters to the full-screen cover.
         #[cfg(target_os = "macos")]
         crate::workspace_events::set_space_wakes(allow_on);
+        // While the full-screen cover is up, stay on the fast cadence so it is
+        // re-checked and comes down promptly.
+        #[cfg(target_os = "macos")]
+        let burst = if crate::allow_shield::is_shield_active() {
+            allowlist_burst_remaining.max(1)
+        } else {
+            allowlist_burst_remaining
+        };
+        #[cfg(not(target_os = "macos"))]
         let burst = allowlist_burst_remaining;
         let interval = next_poll_interval(
             !entries.is_empty(),
@@ -1340,18 +1347,18 @@ fn run(
             allowlist_burst_remaining -= 1;
         }
         let woken = wait_for_wake(&wake, interval);
-        #[cfg(target_os = "macos")]
-        let woken = woken || FOLLOW_UP_WANTED.swap(false, Ordering::SeqCst);
         if woken && hide_on() {
             allowlist_burst_remaining = ALLOWLIST_BURST_TICKS;
         } else if !hide_on() {
             allowlist_burst_remaining = 0;
         }
     }
-    // On stop: clear any in-flight warnings so the UI doesn't
+    // On stop: clear any in-flight warnings and the cover so the UI doesn't
     // keep showing a stale modal after the watcher's gone. Mid-block PIDs
     // (warning_raised=false) never emitted a show, so they don't
     // emit a hide either — keeps the panel-mode refcount balanced.
+    #[cfg(target_os = "macos")]
+    crate::allow_shield::clear_immediately(app.as_ref());
     for (pid, entry) in entries.drain() {
         if entry.warning_raised {
             emit_warning_hide(
@@ -1424,6 +1431,8 @@ fn sweep(
         Err(_) => HashSet::new(),
     };
     if blocked.is_empty() && !allowlist_on && hidden.is_empty() {
+        #[cfg(target_os = "macos")]
+        crate::allow_shield::clear_immediately(app);
         if !entries.is_empty() {
             for (pid, entry) in entries.drain() {
                 if entry.warning_raised {
@@ -1635,6 +1644,9 @@ fn sweep(
             &mut still_alive,
             allowlist_window_pids.as_ref(),
         );
+    } else {
+        #[cfg(target_os = "macos")]
+        crate::allow_shield::clear_immediately(app);
     }
 
     // Allowlist block-start uses a sentinel PID for its optional intention card,
@@ -1708,6 +1720,10 @@ fn sweep_allowlist(
         raise_allowlist_intention_warning(app, entries);
         still_alive.insert(allowlist_intention_pid());
     }
+    #[cfg(target_os = "macos")]
+    crate::allow_shield::prewarm(app);
+    #[cfg(target_os = "macos")]
+    let fullscreen_displays = crate::window_inventory::fullscreen_window_displays();
 
     let frontmost = frontmost_app_unless_protected();
     let frontmost_pid = frontmost.first().map(|(pid, _, _, _)| *pid);
@@ -1733,6 +1749,8 @@ fn sweep_allowlist(
     }
 
     let mut hid_frontmost = false;
+    #[cfg(target_os = "macos")]
+    let mut fullscreen_frontmost: Option<(u32, String, bool)> = None;
     let mut asked_frontmost_to_hide = false;
 
     for (pid, proc_name, display_name, app_exe, is_frontmost) in targets {
@@ -1769,16 +1787,19 @@ fn sweep_allowlist(
             continue;
         }
 
-        // An app in a full-screen Space cannot be hidden. Take it out of
-        // full screen first; the hide lands on a following sweep, once macOS
-        // has finished the animation.
-        //
-        // Failure direction: this needs the Accessibility permission.
-        // Without it the app is asked to hide, which does nothing to a
-        // full-screen app, so it stays usable.
+        // A frontmost app in a native full-screen Space cannot be hidden by
+        // AppKit: cover it instead. Anything else is asked to hide.
         #[cfg(target_os = "macos")]
-        if leave_full_screen(pid, &proc_name, is_frontmost) {
-            continue;
+        if is_frontmost {
+            let full_screen = fullscreen_displays.contains_key(&pid.as_u32());
+            if keep_or_start_cover(full_screen, crate::allow_shield::is_covering(pid.as_u32())) {
+                let named = rule.names(&proc_name, proc_exe.as_deref())
+                    || rule.names(&proc_name, app_exe.as_deref());
+                fullscreen_frontmost = Some((pid.as_u32(), display_name.clone(), named));
+            }
+            if full_screen {
+                continue;
+            }
         }
 
         let hid = hide_allowlist_app(pid, &proc_name);
@@ -1806,6 +1827,16 @@ fn sweep_allowlist(
     }
     #[cfg(not(target_os = "macos"))]
     let _ = hid_frontmost;
+
+    #[cfg(target_os = "macos")]
+    let display = |pid: &u32| fullscreen_displays.get(pid).copied().flatten();
+    #[cfg(target_os = "macos")]
+    match fullscreen_frontmost {
+        Some((pid, name, named)) => {
+            crate::allow_shield::note_fullscreen_non_allowed(app, pid, &name, named, display(&pid))
+        }
+        None => crate::allow_shield::clear(app),
+    }
 }
 
 /// The app the "hidden" notice was last shown for, 0 for none.
@@ -1816,6 +1847,18 @@ static LAST_HIDE_NOTICE_PID: std::sync::atomic::AtomicU32 = std::sync::atomic::A
 /// every sweep; saying "hidden" each time would be both noisy and untrue.
 fn first_hide_notice_for(last: &std::sync::atomic::AtomicU32, pid: u32) -> bool {
     last.swap(pid, Ordering::SeqCst) != pid
+}
+
+/// Whether the frontmost non-allowed app gets the cover on this sweep.
+///
+/// An app that looks full screen does. So does one the cover is already up
+/// for, whatever it looks like now: revealing its menu bar changes the window
+/// geometry the full-screen check reads, and dropping the cover then left the
+/// app usable until the next slow sweep. Such an app is still asked to hide,
+/// so if it has really left full screen it goes away and the cover with it.
+#[cfg(any(target_os = "macos", test))]
+fn keep_or_start_cover(looks_full_screen: bool, already_covered: bool) -> bool {
+    looks_full_screen || already_covered
 }
 
 #[cfg(target_os = "macos")]
@@ -1844,97 +1887,6 @@ fn hide_allowlist_app(pid: sysinfo::Pid, name: &str) -> bool {
             );
             false
         }
-    }
-}
-
-/// Set when a sweep asked an app to leave full screen, so the loop keeps its
-/// fast cadence until the hide that follows has had a chance to land. Leaving
-/// full screen raises no event that would wake the watcher by itself.
-#[cfg(target_os = "macos")]
-static FOLLOW_UP_WANTED: AtomicBool = AtomicBool::new(false);
-
-/// Ask a non-allowed app that is in view to leave full screen. Returns true when
-/// it was asked, in which case hiding it has to wait for a later sweep.
-///
-/// Failure direction: this needs the Accessibility permission. Without it
-/// the app is left in full screen, where hiding does nothing, so it stays
-/// usable. That is logged, and it is the reason the permission is asked for.
-#[cfg(target_os = "macos")]
-fn leave_full_screen(pid: sysinfo::Pid, name: &str, is_frontmost: bool) -> bool {
-    use crate::accessibility::ExitFullScreen;
-
-    static WARNED: AtomicBool = AtomicBool::new(false);
-    let outcome = crate::accessibility::exit_full_screen(pid.as_u32() as i32);
-    match outcome {
-        ExitFullScreen::Asked(windows) => {
-            log::info!(
-                "app_watcher: allowlist took pid={pid} name='{name}' out of full screen ({windows} window(s))"
-            );
-            FOLLOW_UP_WANTED.store(true, Ordering::SeqCst);
-        }
-        ExitFullScreen::NotTrusted => {
-            if !WARNED.swap(true, Ordering::SeqCst) {
-                log::warn!(
-                    "app_watcher: no Accessibility permission; a non-allowed app in full screen cannot be taken out of it and stays usable"
-                );
-            }
-        }
-        ExitFullScreen::NoneFullScreen => {
-            // A hidden app reports no windows at all, so a full-screen one
-            // looks like it has none. An app that is both frontmost and
-            // hidden is exactly that case: hiding does not take an app off
-            // its full-screen Space. Unhide it once and ask on the next
-            // sweep. Once only per app, so an app that then still reports
-            // nothing is hidden as usual instead of being flipped forever.
-            // The app is remembered only when it really was unhidden: an
-            // app seen windowed right after leaving full screen must not
-            // count, or its next full-screen window would be skipped.
-            if is_frontmost
-                && LAST_UNHIDDEN.load(Ordering::SeqCst) != pid.as_u32()
-                && unhide_if_hidden(pid)
-            {
-                LAST_UNHIDDEN.store(pid.as_u32(), Ordering::SeqCst);
-                log::info!(
-                    "app_watcher: allowlist unhid pid={pid} name='{name}' to look for a full-screen window"
-                );
-                FOLLOW_UP_WANTED.store(true, Ordering::SeqCst);
-                return true;
-            }
-        }
-    }
-    if outcome.wait_before_hiding() {
-        LAST_UNHIDDEN.store(0, Ordering::SeqCst);
-    }
-    outcome.wait_before_hiding()
-}
-
-/// The app most recently unhidden to look for a full-screen window.
-#[cfg(target_os = "macos")]
-static LAST_UNHIDDEN: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-
-/// Unhide `pid` if AppKit says it is hidden. Returns whether it was.
-#[cfg(target_os = "macos")]
-#[allow(deprecated)] // cocoa crate; objc2 migration is separate work
-fn unhide_if_hidden(pid: sysinfo::Pid) -> bool {
-    use cocoa::base::{id, BOOL, YES};
-    use objc::runtime::Class;
-    use objc::{msg_send, sel, sel_impl};
-
-    unsafe {
-        let Some(class) = Class::get("NSRunningApplication") else {
-            return false;
-        };
-        let app: id =
-            msg_send![class, runningApplicationWithProcessIdentifier: pid.as_u32() as i32];
-        if app.is_null() {
-            return false;
-        }
-        let hidden: BOOL = msg_send![app, isHidden];
-        if hidden != YES {
-            return false;
-        }
-        let _: BOOL = msg_send![app, unhide];
-        true
     }
 }
 
@@ -2465,6 +2417,12 @@ fn visible_regular_running_apps() -> Vec<(sysinfo::Pid, String, String, Option<s
         out.push((pid, proc_name, display_name, proc_path));
     }
     out
+}
+
+/// The frontmost app's pid, for the cover's key-focus decision.
+#[cfg(target_os = "macos")]
+pub(crate) fn frontmost_pid() -> Option<u32> {
+    frontmost_app_pid_and_name().map(|(pid, ..)| pid.as_u32())
 }
 
 #[cfg(target_os = "macos")]
