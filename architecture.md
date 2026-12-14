@@ -569,24 +569,21 @@ non-destructively (`sweep_allowlist`) rather than quit:
   wake the watcher while allow mode is active; outside it the timed sweep is
   unchanged. If the hooks cannot be installed the watcher polls every 350 ms
   as a fallback.
-- **Failure direction and the full-screen cover (`allow_shield.rs`, macOS only):**
+- **Failure direction and full-screen apps (macOS):**
   `PROTECTED` apps, `ALLOW_MODE_NEVER_CLOSE` installers / disk / assistive
   utilities, and Windows `ApplicationFrameHost.exe` stay unhidden rather than
-  risking system breakage. One case cannot be hidden at all: a frontmost app
-  in a native macOS full-screen Space (`window_inventory::fullscreen_window_pids`).
-  It gets a pre-warmed cover (`AllowShieldPanel`, `MoveToActiveSpace |
-  FullScreenAuxiliary`) over the display(s), with the same card as the website
-  block page and a single "Return to desktop" button. Nothing optional may
-  stop it appearing: its text falls back to a plain sentence when no allow
-  space can be named, and each sweep checks the window is really on screen
-  and shows it again if not. It comes down when the frontmost app is no
-  longer a non-allowed full-screen one, or the allow session pauses or ends.
-  Nothing is escalated to `SIGKILL`. Deliberately left usable: an app that
-  ignores a hide request without being full screen (asked again each sweep),
-  a full-screen app on a display that does not have focus, and on Windows an
-  elevated app, which cannot be minimised and has no cover. Normal hides
-  emit a brief notice to the floating indicator, once per app while it stays
-  frontmost, so hiding feels intentional.
+  risking system breakage. An app in a native macOS full-screen Space cannot
+  be hidden, so the watcher first sets `AXFullScreen` to false on its
+  full-screen windows through the Accessibility API
+  (`accessibility::exit_full_screen`) and hides it on a following sweep. A
+  hidden app reports no windows, so one that is frontmost and hidden is
+  unhidden once before being asked. This needs the Accessibility permission:
+  without it the app stays usable in full screen. Nothing is escalated to
+  `SIGKILL`. Deliberately left usable: an app that ignores a hide request
+  (asked again each sweep), the non-allowed half of a Split View while the
+  allowed half has focus, and on Windows an elevated app, which cannot be
+  minimised. Normal hides emit a brief notice to the floating indicator,
+  once per app while it stays frontmost, so hiding feels intentional.
 
 Same enforcement model on macOS and Windows; only process enumeration and
 hide/quit primitives differ. Linux has no app watcher (no-op).

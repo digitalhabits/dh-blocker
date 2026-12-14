@@ -869,17 +869,6 @@ fn the_hidden_notice_is_sent_once_while_an_app_stays_frontmost() {
 }
 
 #[test]
-fn a_covered_app_stays_covered_when_it_stops_looking_full_screen() {
-    // Opening a menu in a full-screen app shifts its window, so the
-    // full-screen check blinks. The cover must not come down for that.
-    assert!(keep_or_start_cover(false, true));
-    assert!(keep_or_start_cover(true, false));
-    assert!(keep_or_start_cover(true, true));
-    // An ordinary app that was never covered is only hidden.
-    assert!(!keep_or_start_cover(false, false));
-}
-
-#[test]
 fn a_classroom_allow_room_starts_without_the_block_start_card() {
     // A personal allow space starting shows the card, as before.
     assert!(start_card_due(false, true));

@@ -348,38 +348,6 @@ fn a_classroom_hides_the_apps_it_blocks_and_quits_only_what_the_student_blocked(
 }
 
 #[test]
-fn the_full_screen_cover_speaks_about_the_lesson_when_the_classroom_is_the_reason() {
-    use crate::allow_shield::build_shield_payload;
-
-    // A room that allows only some apps is the reason for every hidden app.
-    let fixture = Fixture::new();
-    fixture.join(&fixture.room(Mode::Allowlist, &[], &["Lesson Tool"]));
-    let cover = build_shield_payload(&fixture.path, "Chess", false);
-    let room = cover.classroom.expect("the classroom is the reason");
-    assert_eq!(room.name, "Lesson");
-    assert_eq!(room.ends_at, fixture.started_at + 60_000);
-    assert!(!room.blocks_app);
-    assert!(cover.space_names.is_empty());
-
-    // A room that blocks apps is the reason for the apps it names. It has no
-    // allowed list, which is where the cover used to give up and show nothing.
-    let fixture = Fixture::new();
-    fixture.join(&fixture.room(Mode::Blocklist, &[], &["Room Tool"]));
-    let cover = build_shield_payload(&fixture.path, "Room Tool", true);
-    assert!(
-        cover
-            .classroom
-            .expect("the classroom is the reason")
-            .blocks_app
-    );
-
-    // An app that room does not name is hidden by the student's own focus space.
-    let cover = build_shield_payload(&fixture.path, "Chess", false);
-    assert_eq!(cover.classroom, None);
-    assert_eq!(cover.app_name, "Chess");
-}
-
-#[test]
 fn a_room_shows_the_teachers_app_names_not_the_names_they_run_under() {
     let fixture = Fixture::new();
     // As the student app saves it on joining: `apps` expanded for matching,
