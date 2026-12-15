@@ -1252,6 +1252,8 @@ fn run(
     // emit a hide either — keeps the panel-mode refcount balanced.
     #[cfg(target_os = "macos")]
     crate::allow_shield::clear_immediately(app.as_ref());
+    #[cfg(target_os = "macos")]
+    crate::workspace_events::set_space_wakes(false);
     for (pid, entry) in entries.drain() {
         if entry.warning_raised {
             emit_warning_hide(
