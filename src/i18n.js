@@ -391,6 +391,7 @@ export const SETTINGS_TRANSLATIONS = {
         settingsEnforcementRowHintMacAutomation: 'If Automation is switched off mid-block.',
         settingsEnforcementRowHintMacFirefox: 'If Automation is switched off — or Digital Habits: Focus is disabled in Firefox — mid-block.',
         settingsEnforcementRowHintExtension: 'If Digital Habits: Focus is disabled mid-block.',
+        enforcementExtensionOnlyNote: 'Only applies to browsers using the extension blocking mechanism.',
         settingsEnforcementLockedTooltip: 'To change this setting, first stop all active blocks.',
         settingsDiagnosticsLabel: 'Something not working?',
         onboardingOpenSourceFootnote:
@@ -1376,6 +1377,7 @@ export const SETTINGS_TRANSLATIONS = {
         settingsEnforcementRowHintMacAutomation: 'Hvis Automatisering slås fra midt i en blokering.',
         settingsEnforcementRowHintMacFirefox: 'Hvis Automatisering slås fra — eller Digital Habits: Focus deaktiveres i Firefox — midt i en blokering.',
         settingsEnforcementRowHintExtension: 'Hvis Digital Habits: Focus deaktiveres midt i en blokering.',
+        enforcementExtensionOnlyNote: 'Gælder kun browsere, der bruger udvidelsen som blokeringsmekanisme.',
         settingsEnforcementLockedTooltip: 'For at ændre denne indstilling skal du først stoppe alle aktive blokeringer.',
         settingsDiagnosticsLabel: 'Virker noget ikke?',
         onboardingOpenSourceFootnote:
@@ -2348,6 +2350,7 @@ export const SETTINGS_TRANSLATIONS = {
         settingsEnforcementRowHintMacAutomation: '如果阻止期间自动化被关闭。',
         settingsEnforcementRowHintMacFirefox: '如果阻止期间自动化或 Digital Habits: Focus 被关闭。',
         settingsEnforcementRowHintExtension: '如果阻止期间 Digital Habits: Focus 被关闭。',
+        enforcementExtensionOnlyNote: '仅适用于使用扩展作为阻止机制的浏览器。',
         settingsEnforcementLockedTooltip: '有阻止正在运行时无法关闭。',
         settingsDiagnosticsLabel: '哪里不工作？',
         onboardingOpenSourceFootnote: '由 Centre for Digital Habits 开发，并与牛津大学和马斯特里赫特大学的研究人员合作。Centre for Digital Habits 是一个非营利项目，致力于创建开源数字专注工具。',

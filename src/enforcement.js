@@ -127,7 +127,8 @@ export function syncEnforcementToggleSectionVisual() {
         migrationSection.classList.toggle('enforcement-on', on);
         migrationSection.classList.toggle('enforcement-off', !on);
     }
-    syncGraceSettingVisibility(getEnforcementToggleInputs().some((t) => t.checked));
+    syncGraceSettingVisibility(getEnforcementToggleInputs().some((t) => t.checked)
+        && !windowsBrowserSetupIsAutomatic(lastOnboardingState?.browsers));
 }
 
 export function getEnforcementToggleInputs() {
@@ -2216,6 +2217,7 @@ export async function updateBehaviourChangeBanner(state) {
     }
 
     lastOnboardingState = state;
+    void applyEnforcementDescCopy(state);
 
     if (appState.isMacOSDesktop) await refreshAutomationPermissionStatus({ force: true, launchProbe: false });
 
