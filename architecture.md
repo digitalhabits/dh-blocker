@@ -378,9 +378,10 @@ Policy read failures retain Extension; Firefox has no supported policy fallback.
   `BraveOmniboxViewViews`. Firefox requires a direct-child `nav-bar` toolbar
   with a `urlbar-input` combo box, never a matching input in page content.
 - Redirect/restore decisions use `block_page`; navigation uses UIA SetValue
-  then SendInput, guarded by foreground and address-bar focus checks.
-- Failures allow that tick: missing controls, unparseable text or a held
-  Shift, Ctrl, Alt or Win key cause no input. No broad input-box fallback exists.
+  then SendInput, guarded by foreground and address-bar focus checks. Shift and
+  Ctrl are released before Enter, which they would turn into a new window.
+- Failures allow that tick: missing controls or unparseable text cause no
+  input. No broad input-box fallback exists.
 - While the address bar has focus its text is never judged. A block waits two
   ticks, then acts on the last address the window showed or was sent to;
   restores wait until focus leaves.

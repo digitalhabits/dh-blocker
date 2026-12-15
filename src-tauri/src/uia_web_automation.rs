@@ -20,10 +20,9 @@
 // address bar found or text that is not a URL means we do nothing that tick.
 // While the user is typing in the bar a live block waits two ticks, then
 // redirects from the last URL the bar showed; restores wait as long as it
-// takes. Both wait, unlogged, while Shift, Ctrl, Alt or Win is held. The
-// alternative, guessing which text box is the address bar or acting on
-// half-typed text, risks typing a URL into a web page's own form and
-// submitting it, which is worse than a missed block on a browser the
+// takes. The alternative, guessing which text box is the address bar or
+// acting on half-typed text, risks typing a URL into a web page's own form
+// and submitting it, which is worse than a missed block on a browser the
 // extension cannot reach anyway.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -53,8 +52,9 @@ use windows::Win32::UI::Accessibility::{
     UIA_ValuePatternId,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetAsyncKeyState, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS,
-    KEYEVENTF_KEYUP, VK_CONTROL, VK_LWIN, VK_MENU, VK_RETURN, VK_RWIN, VK_SHIFT,
+    SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS,
+    KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, VK_LCONTROL, VK_LSHIFT, VK_RCONTROL, VK_RETURN,
+    VK_RSHIFT,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     GetClassNameW, GetForegroundWindow, GetWindowThreadProcessId,
@@ -380,9 +380,6 @@ impl Watcher {
                 return;
             }
         };
-        if modifier_held() {
-            return;
-        }
         self.last_action
             .retain(|_, t| now.duration_since(*t) < ACTION_COOLDOWN);
         self.last_action.insert(key, now);
@@ -564,15 +561,6 @@ fn read_address_bar(omnibox: &IUIAutomationElement) -> windows::core::Result<Add
     }
 }
 
-/// Our Enter would combine with a key the user is holding: Shift+Enter opens
-/// a new window, as after Ctrl+Shift+T. Wait for the next tick instead, so a
-/// blocked page stays open for as long as the key is held.
-fn modifier_held() -> bool {
-    [VK_SHIFT, VK_CONTROL, VK_MENU, VK_LWIN, VK_RWIN]
-        .iter()
-        .any(|key| unsafe { GetAsyncKeyState(i32::from(key.0)) } < 0)
-}
-
 /// Put `url` in the address bar and press Enter.
 ///
 /// Enter is sent with `SendInput`, which goes to whichever window has
@@ -606,11 +594,11 @@ fn navigate(
         {
             return Err("address bar lost focus before Enter".into());
         }
-        let key = |flags| INPUT {
+        let key = |vk, flags| INPUT {
             r#type: INPUT_KEYBOARD,
             Anonymous: INPUT_0 {
                 ki: KEYBDINPUT {
-                    wVk: VK_RETURN,
+                    wVk: vk,
                     wScan: 0,
                     dwFlags: flags,
                     time: 0,
@@ -618,7 +606,17 @@ fn navigate(
                 },
             },
         };
-        let inputs = [key(KEYBD_EVENT_FLAGS(0)), key(KEYEVENTF_KEYUP)];
+        // Release Shift and Ctrl in case the user holds them, as after
+        // Ctrl+Shift+T: Shift+Enter would open a new window. Not Alt or Win,
+        // whose release can open a menu.
+        let inputs = [
+            key(VK_LSHIFT, KEYEVENTF_KEYUP),
+            key(VK_RSHIFT, KEYEVENTF_KEYUP),
+            key(VK_LCONTROL, KEYEVENTF_KEYUP),
+            key(VK_RCONTROL, KEYEVENTF_EXTENDEDKEY | KEYEVENTF_KEYUP),
+            key(VK_RETURN, KEYBD_EVENT_FLAGS(0)),
+            key(VK_RETURN, KEYEVENTF_KEYUP),
+        ];
         if activity.suspended() {
             return Err("desktop suspended before Enter".into());
         }
