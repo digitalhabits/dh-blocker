@@ -253,7 +253,6 @@ pub fn start(app: AppHandle, block_page_url: String) {
             omnibox: None,
             last_action: HashMap::new(),
             missing_omnibox_logged: HashSet::new(),
-            last_shown: HashMap::new(),
             deferrals: HashMap::new(),
         };
         let mut wanted = automation_wanted(&path);
@@ -293,9 +292,7 @@ struct Watcher {
     /// Windows already logged as having no address bar we recognise, so a
     /// browser that renamed its class logs once rather than every second.
     missing_omnibox_logged: HashSet<isize>,
-    /// Last URL each window's address bar showed, and how many ticks a block
-    /// has waited on it while the bar had focus.
-    last_shown: HashMap<isize, String>,
+    /// How many ticks a block has waited while the window's bar had focus.
     deferrals: HashMap<isize, u32>,
 }
 
@@ -343,11 +340,11 @@ impl Watcher {
             return;
         };
         let target = match read_address_bar(&omnibox) {
-            // The bar holds the user's typing, so judge the URL it last showed.
             Ok(AddressBar::Editing) => {
-                let Some(target) = self.last_shown.get(&key).and_then(|shown| {
-                    block_page::plan_address_bar_action(shown, &blocks, &self.block_page_url)
-                }) else {
+                let Some(target) =
+                    self.pending
+                        .plan_while_editing(&restore_key, &blocks, &self.block_page_url)
+                else {
                     return;
                 };
                 let waited = self.deferrals.entry(key).or_default();
@@ -364,7 +361,6 @@ impl Watcher {
             }
             Ok(AddressBar::Showing(text)) => {
                 self.deferrals.remove(&key);
-                self.last_shown.insert(key, text.clone());
                 let Some(target) =
                     self.pending
                         .plan(&restore_key, &text, &blocks, &self.block_page_url)
