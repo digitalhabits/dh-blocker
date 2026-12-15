@@ -19,10 +19,12 @@
 // Which way failures fall: towards allowing, and each case is logged. No
 // address bar found or text that is not a URL means we do nothing that tick.
 // While the user is typing in the bar a live block waits two ticks, then
-// redirects from the last URL the bar showed; restores wait as long as it takes. The alternative, guessing which text box is the
-// address bar or acting on half-typed text, risks typing a URL into a web
-// page's own form and submitting it, which is worse than a missed block on
-// a browser the extension cannot reach anyway.
+// redirects from the last URL the bar showed; restores wait as long as it
+// takes. Both wait, unlogged, while Shift, Ctrl, Alt or Win is held. The
+// alternative, guessing which text box is the address bar or acting on
+// half-typed text, risks typing a URL into a web page's own form and
+// submitting it, which is worse than a missed block on a browser the
+// extension cannot reach anyway.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
@@ -51,8 +53,8 @@ use windows::Win32::UI::Accessibility::{
     UIA_ValuePatternId,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP,
-    VK_RETURN,
+    GetAsyncKeyState, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS,
+    KEYEVENTF_KEYUP, VK_CONTROL, VK_LWIN, VK_MENU, VK_RETURN, VK_RWIN, VK_SHIFT,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     GetClassNameW, GetForegroundWindow, GetWindowThreadProcessId,
@@ -378,6 +380,9 @@ impl Watcher {
                 return;
             }
         };
+        if modifier_held() {
+            return;
+        }
         self.last_action
             .retain(|_, t| now.duration_since(*t) < ACTION_COOLDOWN);
         self.last_action.insert(key, now);
@@ -557,6 +562,15 @@ fn read_address_bar(omnibox: &IUIAutomationElement) -> windows::core::Result<Add
         let value: IUIAutomationValuePattern = omnibox.GetCurrentPatternAs(UIA_ValuePatternId)?;
         Ok(AddressBar::Showing(value.CurrentValue()?.to_string()))
     }
+}
+
+/// Our Enter would combine with a key the user is holding: Shift+Enter opens
+/// a new window, as after Ctrl+Shift+T. Wait for the next tick instead, so a
+/// blocked page stays open for as long as the key is held.
+fn modifier_held() -> bool {
+    [VK_SHIFT, VK_CONTROL, VK_MENU, VK_LWIN, VK_RWIN]
+        .iter()
+        .any(|key| unsafe { GetAsyncKeyState(i32::from(key.0)) } < 0)
 }
 
 /// Put `url` in the address bar and press Enter.
