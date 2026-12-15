@@ -148,6 +148,40 @@ fn full_screen_apps_are_found_with_the_display_they_are_on() {
         filter_fullscreen_window_displays(&on_projector, &displays),
         HashMap::from([(404, Some(projector))])
     );
+    // A window a fraction of a point off the shared edge still belongs to
+    // the display it lies on, not the one its corner touches.
+    let mut nudged = on_projector.clone();
+    nudged[0].x = 1727.5;
+    assert_eq!(
+        filter_fullscreen_window_displays(&nudged, &displays),
+        HashMap::from([(404, Some(projector))])
+    );
+    // A window filling one display outranks a menu-bar strip that seems to
+    // be on another (a display stacked above, say), whichever comes first.
+    let disagreeing = vec![
+        WindowRecord {
+            owner_pid: 505,
+            layer: 26,
+            x: 0.0,
+            y: 1090.0,
+            width: 1728.0,
+            height: 20.0,
+            alpha: 0.0,
+        },
+        WindowRecord {
+            owner_pid: 505,
+            layer: 0,
+            x: 1728.0,
+            y: 0.0,
+            width: 1920.0,
+            height: 1080.0,
+            alpha: 1.0,
+        },
+    ];
+    assert_eq!(
+        filter_fullscreen_window_displays(&disagreeing, &displays),
+        HashMap::from([(505, Some(projector))])
+    );
     // With no display list the app still counts as full screen; the cover
     // then stays where it last was.
     assert_eq!(

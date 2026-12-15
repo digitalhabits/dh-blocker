@@ -573,7 +573,7 @@ non-destructively (`sweep_allowlist`) rather than quit:
   `PROTECTED` apps, `ALLOW_MODE_NEVER_CLOSE` installers / disk / assistive
   utilities, and Windows `ApplicationFrameHost.exe` stay unhidden rather than
   risking system breakage. One case cannot be hidden at all: a frontmost app
-  in a native macOS full-screen Space (`window_inventory::fullscreen_window_pids`).
+  in a native macOS full-screen Space (`window_inventory::fullscreen_window_displays`).
   It gets a pre-warmed cover (`AllowShieldPanel`, `MoveToActiveSpace |
   FullScreenAuxiliary`) over the display that app is on, and no other
   display, with the same card as the website

@@ -5,7 +5,7 @@ use core_foundation::base::{CFType, TCFType};
 use core_foundation::dictionary::CFDictionary;
 use core_foundation::number::CFNumber;
 use core_foundation::string::CFString;
-use core_graphics::display::{CGDisplayBounds, CGGetActiveDisplayList};
+use core_graphics::display::{CGDisplayBounds, CGGetActiveDisplayList, CGMainDisplayID};
 use core_graphics::geometry::CGRect;
 use core_graphics::window::{
     copy_window_info, kCGNullWindowID, kCGWindowAlpha, kCGWindowBounds, kCGWindowLayer,
@@ -104,40 +104,66 @@ fn active_display_rects() -> Vec<DisplayRect> {
         .collect()
 }
 
+/// Height of the main display in points, for turning these top-left
+/// coordinates into AppKit's bottom-left ones. `None` if it reads as empty.
+pub(crate) fn main_display_height() -> Option<f64> {
+    let height = unsafe { CGDisplayBounds(CGMainDisplayID()) }.size.height;
+    (height > 0.0).then_some(height)
+}
+
+fn overlap(r: &WindowRecord, &(dx, dy, dw, dh): &DisplayRect) -> f64 {
+    let w = (r.x + r.width).min(dx + dw) - r.x.max(dx);
+    let h = (r.y + r.height).min(dy + dh) - r.y.max(dy);
+    if w > 0.0 && h > 0.0 {
+        w * h
+    } else {
+        0.0
+    }
+}
+
 fn filter_fullscreen_window_displays(
     records: &[WindowRecord],
     displays: &[DisplayRect],
 ) -> HashMap<u32, Option<DisplayRect>> {
-    let mut out = HashMap::new();
+    // (display, whether a window filling that display said so)
+    let mut found: HashMap<u32, (Option<DisplayRect>, bool)> = HashMap::new();
     for r in records.iter().filter(|r| r.owner_pid > 0) {
-        let fills = |&&(dx, dy, dw, dh): &&DisplayRect| {
-            (r.x - dx).abs() <= 1.0
-                && (r.y - dy).abs() <= 1.0
-                && (r.width - dw).abs() <= 1.0
-                && (r.height - dh).abs() <= 1.0
-        };
-        // The menu-bar host of a full-screen Space sits at the top left of
-        // its display.
-        let holds = |&&(dx, dy, dw, dh): &&DisplayRect| {
-            r.x >= dx - 1.0 && r.x < dx + dw && r.y >= dy - 1.0 && r.y < dy + dh
-        };
-        let display = if r.layer == FULLSCREEN_MENUBAR_LAYER {
-            Some(displays.iter().find(holds).copied())
-        } else if r.layer == 0 && r.alpha > 0.0 {
-            displays.iter().find(fills).copied().map(Some)
+        let candidate = if r.layer == 0 && r.alpha > 0.0 {
+            // A window that fills a display exactly is the best evidence.
+            displays
+                .iter()
+                .find(|&&(dx, dy, dw, dh)| {
+                    (r.x - dx).abs() <= 1.0
+                        && (r.y - dy).abs() <= 1.0
+                        && (r.width - dw).abs() <= 1.0
+                        && (r.height - dh).abs() <= 1.0
+                })
+                .map(|d| (Some(*d), true))
+        } else if r.layer == FULLSCREEN_MENUBAR_LAYER {
+            // The menu-bar host of a full-screen Space lies along the top of
+            // its display: take the display it overlaps most. Going by one
+            // corner picked the neighbouring display at a shared edge.
+            let best = displays
+                .iter()
+                .map(|d| (overlap(r, d), d))
+                .filter(|(area, _)| *area > 0.0)
+                .max_by(|a, b| a.0.total_cmp(&b.0))
+                .map(|(_, d)| *d);
+            Some((best, false))
         } else {
             None
         };
-        if let Some(display) = display {
-            // An app full screen on two displays keeps the first one found
-            // that could be placed.
-            let slot = out.entry(r.owner_pid).or_insert(display);
-            if slot.is_none() {
-                *slot = display;
-            }
+        let Some((display, exact)) = candidate else {
+            continue;
+        };
+        // Windows come front to back, so the first answer stands unless a
+        // later one is better: any display over none, exact over a guess.
+        let slot = found.entry(r.owner_pid).or_insert((display, exact));
+        if (slot.0.is_none() && display.is_some()) || (!slot.1 && exact) {
+            *slot = (display, exact);
         }
     }
-    out
+    found.into_iter().map(|(pid, (d, _))| (pid, d)).collect()
 }
 
 fn window_records_from_cf_array(window_info: &CFArray) -> Vec<WindowRecord> {
