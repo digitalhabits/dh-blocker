@@ -6,6 +6,8 @@ import { escapeHtml } from './utils.js';
 import { pushModalUndo } from './app.js';
 import { ensureInstalledAppsCache } from './blocking-platform.js';
 import { isProtectedApp } from './blocklist-utils.js';
+import { tSettings } from './i18n.js';
+import { getSelectedBlocklistModalMode } from './list-mode.js';
 
 /** Should the picker offer to add `filter` as a typed name? Only when the search
  *  found nothing, and never for the blocker itself — blocking it would take
@@ -34,6 +36,14 @@ export async function openInstalledAppsPicker() {
     const browseBtn = document.getElementById('app-picker-browse-btn');
 
     if (!modal || !listEl) return;
+
+    // The picker serves both kinds of focus space, so its title says which.
+    const title = document.getElementById('app-picker-title');
+    if (title) {
+        title.textContent = tSettings(
+            getSelectedBlocklistModalMode() === 'allowlist' ? 'appPickerTitleAllow' : 'appPickerTitleBlock',
+        );
+    }
 
     // Show modal with loading state
     modal.classList.remove('hidden');
