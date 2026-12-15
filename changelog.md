@@ -21,7 +21,7 @@ This update comes with some useful new features, design improvements, and under-
   Sublime Text, are no longer closed in Allow mode.
 - [desktop] Installers, app updaters and essential accessibility tools now
   stay open in Allow mode.
-- A website address with a dot at the end, such as `reddit.com.`, is now
+- A website address with a dot at the end, such as reddit.com., is now
   blocked like the normal address.
 - [macos] Firefox on Accessibility no longer stops blocking when a page puts
   the cursor in a text box, such as a login form.
