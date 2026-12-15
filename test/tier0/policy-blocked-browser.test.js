@@ -206,6 +206,15 @@ describe('policy-blocked browsers on Windows', () => {
         expect(summary).toBe('Install in Chrome');
     });
 
+    test('the banner headline names Focus only while a browser still needs it', async () => {
+        const { bannerHeadlineKey } = await setUpWindows();
+        const { state } = await import('../../src/state.js');
+        const browsers = { edge: edge({ profiles: [] }), chrome: edge({ profiles: [] }) };
+        expect(bannerHeadlineKey(browsers, ['chrome', 'edge'])).toBe('setupBrowsersBannerHeadlineReady');
+        state.appData.settings.blockingMethods.chrome = 'extension';
+        expect(bannerHeadlineKey(browsers, ['chrome', 'edge'])).toBe('setupBrowsersBannerHeadline');
+    });
+
     test('macOS Firefox and mobile platforms retain extension semantics', async () => {
         const { browserBlockingMethod } = await setUp();
         const { state } = await import('../../src/state.js');
