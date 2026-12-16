@@ -116,11 +116,6 @@ export const tauriAPI = {
     /// watcher transitions every awaiting PID to the 30-second
     /// PreQuit phase before sending the polite Cmd-Q.
     letsGoAcknowledge: () => invoke('lets_go_acknowledge'),
-    /// Dismiss the warning overlay without starting the PreQuit countdown
-    /// (schedule-block snooze).
-    snoozeBlockingWarning: () => invoke('snooze_blocking_warning'),
-    /// Restore compact-window warning chrome after a snooze expires.
-    reshowBlockingWarning: (pids) => invoke('reshow_blocking_warning', { pids }),
     reconcileBlockingWarningShell: () => invoke('reconcile_blocking_warning_shell'),
     /// Seed Let's go rows for any PIDs still awaiting ack (covers events
     /// emitted before JS listeners attached on cold start).

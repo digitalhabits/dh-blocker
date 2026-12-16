@@ -9,7 +9,7 @@ import { isScheduleExpired, isNonRepeatingSchedule, isSchedulePausedNow, resolve
 import { saveData, syncBlockingState } from './persistence.js';
 import { isScheduleSegmentActiveNow } from './schedule-editor.js';
 import { autoSelectSoleBlocklist, isBlocklistEditFrictionRequired, isOneOffPauseActive, renderBlocklists } from './blocklists.js';
-import { updateBlockedApps, updateOnboardingVisibility, updateWindowHeight } from './blocking-platform.js';
+import { clearFinishedSnoozes, updateBlockedApps, updateOnboardingVisibility, updateWindowHeight } from './blocking-platform.js';
 import { handleBlocklistSelect, openOverrideModal, syncSchedulerChromeVisibility, refreshCalendarPreviews, handleTimeChange } from './confirm-modals.js';
 import { confirmDiscardEditorEdits, editorHasUnsavedEdits, getWhenToBlockKind, resyncEditorLockState, syncEditorFooter } from './focus-space-editor.js';
 import { updateOverrideAllButtonVisibility } from './settings.js';
@@ -887,6 +887,7 @@ export function startTickInterval() {
             shouldSyncControls = true;
         }
 
+        if (clearFinishedSnoozes(now)) await saveData();
         const scheduleStateSignature = getScheduleStateSignature(now);
         if (startTickInterval._lastScheduleStateSignature !== scheduleStateSignature) {
             startTickInterval._lastScheduleStateSignature = scheduleStateSignature;
