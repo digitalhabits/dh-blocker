@@ -533,6 +533,12 @@ Schedule and manual app lists merge in the frontend, which sends
 policy: `apps`, `newly_added`, `allowed_apps`, `allowlist_active`,
 `allowlist_newly_started`.
 
+**Snoozing a scheduled start** ("Snooze for 2 mins") saves `snoozedUntil` on the
+schedule. `match_schedule_now` and `isScheduleSegmentActiveNow` both treat the
+schedule as not running until then, so apps, websites and allow mode all wait and
+the normal start warning follows. It is kept until the segment ends, which is what
+limits it to once per start. It is not a pause, which would unlock editing.
+
 **Allow-mode app blocking** inverts the target set: while an allowlist with
 apps is active, any app **not** on the allowed union is a quit candidate
 (`sweep_allowlist`). Semantics differ from blocklist mode:

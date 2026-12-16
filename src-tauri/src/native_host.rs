@@ -847,6 +847,14 @@ fn match_schedule_now(schedule: &Value, now_ms: u64) -> Option<ScheduleMatch> {
             _ => return None,                // still paused, or switched off
         }
     }
+    // "Snooze for 2 mins" puts off this start; the schedule then runs as usual.
+    if schedule
+        .get("snoozedUntil")
+        .and_then(|v| v.as_u64())
+        .is_some_and(|until| until > now_ms)
+    {
+        return None;
+    }
     let segments = schedule
         .get("resolvedSegments")
         .and_then(|v| v.as_array())

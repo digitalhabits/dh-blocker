@@ -248,8 +248,9 @@ pub fn show_blocking_warning_shell_without_stealing_focus(app: &AppHandle) {
 #[cfg(target_os = "windows")]
 pub fn show_blocking_warning_shell_without_stealing_focus(app: &AppHandle) {
     use windows::Win32::UI::WindowsAndMessaging::{
-        SetWindowPos, ShowWindow, HWND_TOP, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW,
-        SW_SHOWNOACTIVATE,
+        GetWindowLongW, SetWindowPos, ShowWindow, GWL_EXSTYLE, HWND_NOTOPMOST, HWND_TOP,
+        HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW, SW_SHOWNOACTIVATE,
+        WS_EX_TOPMOST,
     };
 
     let Some(win) = app.get_webview_window("main") else {
@@ -261,6 +262,16 @@ pub fn show_blocking_warning_shell_without_stealing_focus(app: &AppHandle) {
             let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
             let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW | SWP_NOACTIVATE;
             let _ = SetWindowPos(hwnd, Some(HWND_TOP), 0, 0, 0, 0, flags);
+            // Windows can report success yet ignore the first always-on-top request
+            // after launch. Asking again does nothing; switching it off and on works.
+            if crate::app_watcher::blocking_warning_shell_active()
+                && !installer_zorder_yield_active()
+                && GetWindowLongW(hwnd, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0 == 0
+            {
+                // Not win.set_always_on_top: tao would hide a window it last saw in the tray.
+                let _ = SetWindowPos(hwnd, Some(HWND_NOTOPMOST), 0, 0, 0, 0, flags);
+                let _ = SetWindowPos(hwnd, Some(HWND_TOPMOST), 0, 0, 0, 0, flags);
+            }
         },
         Err(_) => {
             let _ = win.unminimize();
