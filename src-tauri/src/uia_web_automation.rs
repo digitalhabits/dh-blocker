@@ -47,8 +47,9 @@ use windows::Win32::System::Threading::{
 use windows::Win32::System::Variant::VARIANT;
 use windows::Win32::UI::Accessibility::{
     CUIAutomation, IUIAutomation, IUIAutomationElement, IUIAutomationValuePattern,
-    TreeScope_Children, TreeScope_Descendants, UIA_AutomationIdPropertyId, UIA_ClassNamePropertyId,
-    UIA_ComboBoxControlTypeId, UIA_ControlTypePropertyId, UIA_ToolBarControlTypeId,
+    TreeScope_Children, TreeScope_Descendants, UIA_AutomationIdPropertyId, UIA_ButtonControlTypeId,
+    UIA_ClassNamePropertyId, UIA_ComboBoxControlTypeId, UIA_ControlTypePropertyId,
+    UIA_DocumentControlTypeId, UIA_IsOffscreenPropertyId, UIA_ToolBarControlTypeId,
     UIA_ValuePatternId,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{
@@ -341,7 +342,7 @@ impl Watcher {
         let Some(omnibox) = self.omnibox_for(hwnd, browser) else {
             return;
         };
-        let target = match read_address_bar(&omnibox) {
+        let target = match read_address_bar(&self.automation, hwnd, browser, &omnibox) {
             Ok(AddressBar::Editing) => {
                 let Some(target) =
                     self.pending
@@ -546,18 +547,93 @@ fn find_omnibox(
 }
 
 enum AddressBar {
-    /// The user is typing; the text is their input, not the page's URL.
+    /// The user is typing, or left text they never entered: their input, not
+    /// the page's URL.
     Editing,
     Showing(String),
 }
 
-fn read_address_bar(omnibox: &IUIAutomationElement) -> windows::core::Result<AddressBar> {
+fn read_address_bar(
+    automation: &IUIAutomation,
+    hwnd: HWND,
+    browser: UiaBrowser,
+    omnibox: &IUIAutomationElement,
+) -> windows::core::Result<AddressBar> {
     unsafe {
         if omnibox.CurrentHasKeyboardFocus()?.as_bool() {
             return Ok(AddressBar::Editing);
         }
         let value: IUIAutomationValuePattern = omnibox.GetCurrentPatternAs(UIA_ValuePatternId)?;
-        Ok(AddressBar::Showing(value.CurrentValue()?.to_string()))
+        let text = value.CurrentValue()?.to_string();
+        // If either check cannot answer, trust the bar rather than miss a block.
+        if browser == UiaBrowser::Firefox {
+            let page = firefox_page_url(automation, hwnd).unwrap_or_default();
+            return Ok(AddressBar::Showing(firefox_address(text, page)));
+        }
+        if !text.is_empty() && has_unentered_text(automation, omnibox).unwrap_or(false) {
+            return Ok(AddressBar::Editing);
+        }
+        Ok(AddressBar::Showing(text))
+    }
+}
+
+/// Chromium's site information icon is a button only while the bar shows the
+/// page's own URL; over unentered text it becomes a plain search icon.
+fn has_unentered_text(
+    automation: &IUIAutomation,
+    omnibox: &IUIAutomationElement,
+) -> windows::core::Result<bool> {
+    unsafe {
+        let icon = automation
+            .CreatePropertyCondition(UIA_ClassNamePropertyId, &VARIANT::from("LocationIconView"))?;
+        let bar = automation.RawViewWalker()?.GetParentElement(omnibox)?;
+        let icon = bar.FindFirst(TreeScope_Children, &icon)?;
+        Ok(icon.CurrentControlType()? != UIA_ButtonControlTypeId)
+    }
+}
+
+/// The URL of the page in Firefox's active tab. Split view has two, so it
+/// gives none.
+fn firefox_page_url(automation: &IUIAutomation, hwnd: HWND) -> windows::core::Result<String> {
+    unsafe {
+        let panels = automation.CreatePropertyCondition(
+            UIA_AutomationIdPropertyId,
+            &VARIANT::from("tabbrowser-tabpanels"),
+        )?;
+        let panels = automation
+            .ElementFromHandle(hwnd)?
+            .FindFirst(TreeScope_Children, &panels)?;
+        // Background tabs are listed too, as offscreen.
+        let visible =
+            automation.CreatePropertyCondition(UIA_IsOffscreenPropertyId, &VARIANT::from(false))?;
+        let tabs = panels.FindAll(TreeScope_Children, &visible)?;
+        if tabs.Length()? != 1 {
+            return Ok(String::new());
+        }
+        let document = automation.CreatePropertyCondition(
+            UIA_ControlTypePropertyId,
+            &VARIANT::from(UIA_DocumentControlTypeId.0),
+        )?;
+        let page = tabs
+            .GetElement(0)?
+            .FindFirst(TreeScope_Descendants, &document)?;
+        let value: IUIAutomationValuePattern = page.GetCurrentPatternAs(UIA_ValuePatternId)?;
+        Ok(value.CurrentValue()?.to_string())
+    }
+}
+
+/// Prefer the page's URL, which typing cannot change. Reader view and error
+/// pages have their own `about:` URL, so there the bar names the site.
+fn firefox_address(bar: String, page: String) -> String {
+    // An extension can supply the new tab page.
+    let usable = ["http://", "https://", "file://", "moz-extension://"]
+        .iter()
+        .any(|scheme| page.starts_with(scheme))
+        || ["about:home", "about:newtab", "about:privatebrowsing"].contains(&page.as_str());
+    if usable {
+        page
+    } else {
+        bar
     }
 }
 
@@ -658,5 +734,21 @@ mod tests {
         assert_eq!(UiaBrowser::Brave.omnibox_class(), "BraveOmniboxViewViews");
         assert_eq!(UiaBrowser::Chrome.omnibox_class(), "OmniboxViewViews");
         assert_eq!(UiaBrowser::Edge.omnibox_class(), "OmniboxViewViews");
+    }
+
+    #[test]
+    fn firefox_judges_the_open_page_not_unentered_text() {
+        let address = |page: &str| firefox_address("blocked.example".into(), page.into());
+        for page in [
+            "https://example.com/",
+            "about:newtab",
+            "moz-extension://id/new-tab.html",
+        ] {
+            assert_eq!(address(page), page);
+        }
+        // Reader view must not hide a blocked site; nor may a failed read.
+        for page in ["about:reader?url=https%3A%2F%2Fblocked.example", ""] {
+            assert_eq!(address(page), "blocked.example");
+        }
     }
 }
