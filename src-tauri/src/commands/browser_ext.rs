@@ -248,8 +248,9 @@ pub fn show_blocking_warning_shell_without_stealing_focus(app: &AppHandle) {
 #[cfg(target_os = "windows")]
 pub fn show_blocking_warning_shell_without_stealing_focus(app: &AppHandle) {
     use windows::Win32::UI::WindowsAndMessaging::{
-        GetWindowLongW, SetWindowPos, ShowWindow, GWL_EXSTYLE, HWND_TOP, SWP_NOACTIVATE,
-        SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW, SW_SHOWNOACTIVATE, WS_EX_TOPMOST,
+        GetWindowLongW, SetWindowPos, ShowWindow, GWL_EXSTYLE, HWND_NOTOPMOST, HWND_TOP,
+        HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW, SW_SHOWNOACTIVATE,
+        WS_EX_TOPMOST,
     };
 
     let Some(win) = app.get_webview_window("main") else {
@@ -267,8 +268,9 @@ pub fn show_blocking_warning_shell_without_stealing_focus(app: &AppHandle) {
                 && !installer_zorder_yield_active()
                 && GetWindowLongW(hwnd, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0 == 0
             {
-                let _ = win.set_always_on_top(false);
-                let _ = win.set_always_on_top(true);
+                // Not win.set_always_on_top: tao would hide a window it last saw in the tray.
+                let _ = SetWindowPos(hwnd, Some(HWND_NOTOPMOST), 0, 0, 0, 0, flags);
+                let _ = SetWindowPos(hwnd, Some(HWND_TOPMOST), 0, 0, 0, 0, flags);
             }
         },
         Err(_) => {
