@@ -11920,6 +11920,14 @@ body.dark-mode .schedule-overlay-record-level-bar.is-active{
     margin-left: auto;
 }
 
+/* Keep the body scrolling inside the dialog, so it can't run over the footer. */
+@media (min-width: 719px) {
+    #schedule-overlay-customise-modal .mobile-modal-scroll-body{
+        display: flex;
+        flex-direction: column;
+    }
+}
+
 @media (max-width: 960px) {
     .schedule-overlay-customise-modal{
         padding-top: 22px;

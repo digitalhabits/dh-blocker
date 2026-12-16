@@ -140,8 +140,9 @@ pub fn resolve_overlay_asset_path(app: AppHandle, relative_path: String) -> Resu
 }
 
 /// Read arbitrary local file bytes (voice import from user-selected path).
+/// Sent raw: as JSON, a few MB of image takes seconds to open.
 #[tauri::command]
-pub fn read_overlay_source_bytes(source_path: String) -> Result<Vec<u8>, String> {
+pub fn read_overlay_source_bytes(source_path: String) -> Result<tauri::ipc::Response, String> {
     let path = PathBuf::from(&source_path);
     if !path.is_file() {
         return Err(format!("File not found: {source_path}"));
@@ -150,7 +151,8 @@ pub fn read_overlay_source_bytes(source_path: String) -> Result<Vec<u8>, String>
     if meta.len() > 10 * 1024 * 1024 {
         return Err("File is too large (max 10 MB)".into());
     }
-    fs::read(&path).map_err(|e| e.to_string())
+    let bytes = fs::read(&path).map_err(|e| e.to_string())?;
+    Ok(tauri::ipc::Response::new(bytes))
 }
 
 #[tauri::command]
