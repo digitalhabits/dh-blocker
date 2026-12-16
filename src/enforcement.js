@@ -36,6 +36,7 @@ import { reconcileBlockingWarningShell, showExclusiveOnboardingScreen } from './
 import {
     MIGRATION_POLL_MS, applyEnforcementDescCopy,
     hasAcceptedEula, showMigrationOnboarding, presentWelcomeOnboarding,
+    windowsBrowserSetupIsAutomatic,
 } from './onboarding.js';
 
 // ---- Enforcement opt-in toggle -------------------------------------------
@@ -126,7 +127,8 @@ export function syncEnforcementToggleSectionVisual() {
         migrationSection.classList.toggle('enforcement-on', on);
         migrationSection.classList.toggle('enforcement-off', !on);
     }
-    syncGraceSettingVisibility(getEnforcementToggleInputs().some((t) => t.checked));
+    syncGraceSettingVisibility(getEnforcementToggleInputs().some((t) => t.checked)
+        && !windowsBrowserSetupIsAutomatic(lastOnboardingState?.browsers));
 }
 
 export function getEnforcementToggleInputs() {
@@ -666,6 +668,8 @@ export async function onBlockingMethodChange(key, select) {
             if (key === 'firefox') await syncFirefoxAxSettingsRow();
         } else if (key === 'safari') {
             syncSafariFdaSettingsRow();
+        } else if (state.isWindowsDesktop) {
+            await updateBehaviourChangeBanner();
         }
         if (desired === 'accessibility') {
             // Choosing the method is not the same as being able to enforce
@@ -2213,6 +2217,7 @@ export async function updateBehaviourChangeBanner(state) {
     }
 
     lastOnboardingState = state;
+    void applyEnforcementDescCopy(state);
 
     if (appState.isMacOSDesktop) await refreshAutomationPermissionStatus({ force: true, launchProbe: false });
 
@@ -2231,7 +2236,9 @@ export async function updateBehaviourChangeBanner(state) {
         && detectedKeys.every(k => effectiveBrowserComplianceStatus(k, browsers) === 'compliant');
     const hasBrowserIssues = detectedKeys.length > 0 && !allCompliant;
 
+    // Enforcement skips Windows browsers on Automation, so there is nothing to ask for.
     const shouldShow = !behaviourBannerDismissedThisSession
+        && !windowsBrowserSetupIsAutomatic(browsers)
         && detectedKeys.length > 0
         && (hasBrowserIssues || !enforcementEnabled);
     if (!shouldShow) {
@@ -2279,9 +2286,11 @@ export async function updateBehaviourChangeBanner(state) {
 }
 
 export function bannerHeadlineKey(browsers, detectedKeys) {
-    if (!state.isMacOSDesktop) {
-        return 'setupBrowsersBannerHeadline';
+    // Every browser is set up, so only enforcement is left to turn on.
+    if (detectedKeys.every((key) => effectiveBrowserComplianceStatus(key, browsers) === 'compliant')) {
+        return 'setupBrowsersBannerHeadlineReady';
     }
+    if (!state.isMacOSDesktop) return 'setupBrowsersBannerHeadline';
 
     const extensionStatuses = new Set([
         'needs-install',
