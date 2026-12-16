@@ -17,9 +17,29 @@ pub(super) fn needs_address_bar(active_blocks: bool, pending_restores: usize) ->
     active_blocks || pending_restores != 0
 }
 
+/// Live blocks wait this many ticks for the user to leave the address bar,
+/// as on macOS; parking the cursor there must not keep a blocked page open.
+pub(super) const MAX_ADDRESS_BAR_DEFERRALS: u32 = 2;
+
+/// Whether to leave a window alone while its address bar has focus. Restores
+/// always wait: a page left parked a little longer costs nothing.
+pub(super) fn defer_while_editing(to_block_page: bool, deferrals: u32) -> bool {
+    !to_block_page || deferrals < MAX_ADDRESS_BAR_DEFERRALS
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn focused_address_bar_delays_a_block_two_ticks_but_a_restore_indefinitely() {
+        assert!(defer_while_editing(true, 0));
+        assert!(defer_while_editing(true, 1));
+        assert!(!defer_while_editing(true, 2));
+        assert!(!defer_while_editing(true, 9));
+        assert!(defer_while_editing(false, 0));
+        assert!(defer_while_editing(false, 1_000));
+    }
 
     #[test]
     fn idle_does_not_query_but_expired_blocks_still_restore() {
