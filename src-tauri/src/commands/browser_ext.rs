@@ -553,6 +553,17 @@ pub fn enter_blocking_warning_compact_window(app: &AppHandle) {
     let Some(w) = app.get_webview_window("main") else {
         return;
     };
+    // A minimised window reports Windows' off-screen parking spot and ignores
+    // resizing: restore it (without focus) before saving or changing its frame.
+    #[cfg(target_os = "windows")]
+    if let Ok(hwnd) = w.hwnd() {
+        use windows::Win32::UI::WindowsAndMessaging::{IsIconic, ShowWindow, SW_SHOWNOACTIVATE};
+        unsafe {
+            if IsIconic(hwnd).as_bool() {
+                let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+            }
+        }
+    }
 
     {
         let Ok(mut slot) = BLOCKING_WARNING_SAVED_GEOM.lock() else {

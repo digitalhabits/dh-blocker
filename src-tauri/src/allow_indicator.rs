@@ -83,7 +83,8 @@ fn open_window(app: &AppHandle) -> tauri::Result<()> {
         let area = monitor.work_area();
         let pos = area.position.to_logical::<f64>(monitor.scale_factor());
         let size = area.size.to_logical::<f64>(monitor.scale_factor());
-        window = window.position(pos.x + (size.width - WIDTH - 16.0).max(0.0), pos.y + 16.0);
+        // Below a typical title bar, so it doesn't cover window controls.
+        window = window.position(pos.x + (size.width - WIDTH - 16.0).max(0.0), pos.y + 56.0);
     }
     let window = window.build()?;
     // This runs on the polling thread; AppKit must only be touched on main.

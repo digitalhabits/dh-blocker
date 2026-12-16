@@ -115,6 +115,7 @@ describe('Firefox setup status on the Accessibility method', () => {
     test('is compliant once Accessibility is granted, whatever the extension says', async () => {
         const e = await loadWithGrant(true);
         expect(e.effectiveBrowserComplianceStatus('firefox', browsers)).toBe('compliant');
+        expect(e.bannerHeadlineKey(browsers, ['firefox'])).toBe('setupBrowsersBannerHeadlineReady');
     });
 
     test('asks for Accessibility, not the extension, while the grant is missing', async () => {
