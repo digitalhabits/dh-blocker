@@ -708,7 +708,7 @@ pub fn run() {
             #[cfg(not(target_os = "ios"))]
             allow_indicator::register(app);
 
-            // Windows UI Automation is opt-in (or a policy fallback). The watcher
+            // Windows UI Automation: fresh installs, opt-in or policy fallback. The watcher
             // sleeps while no browser uses it and checks each browser's method
             // before acting.
             #[cfg(target_os = "windows")]

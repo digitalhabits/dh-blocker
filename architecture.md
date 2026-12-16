@@ -20,8 +20,9 @@ code paths.
   the default; each of the four can be switched to the extension path instead
   (`settings.blockingMethods`, `src-tauri/src/blocking_method.rs`). **Firefox on
   macOS** still uses the **Digital Habits: Focus extension** + native-messaging host
-  (`src-tauri/src/native_host.rs`). **Windows:** defaults to the extension + native host. Chrome, Edge, Brave,
-  and Firefox can opt into foreground address-bar UI Automation; confirmed
+  (`src-tauri/src/native_host.rs`). **Windows:** fresh installs use foreground address-bar UI Automation for Chrome,
+  Edge, Brave and Firefox. Existing installs default to the extension + native
+  host and can opt into Automation; confirmed
   native-messaging policy blocks also default Chromium browsers to Automation.
   Explicit saved choices win (see section 5.3).
 - **Compliance enforcer** (`src-tauri/src/enforcer.rs`) — 5 s scan tick,
@@ -353,13 +354,14 @@ and countdown rows render identically on Automation and extension paths.
 
 ### 5.3 Windows UI Automation and extension selection
 
-Chrome, Edge, Brave and Firefox default to Extension. Settings exposes
+On a fresh install, first launch saves Automation for Chrome, Edge, Brave and
+Firefox. Existing installs default to Extension. Settings exposes
 Automation / Extension per installed browser in `settings.blockingMethods`,
 using the same persisted selection as macOS. Missing or invalid Windows
 values mean Extension unless native-messaging policy is confirmed to block
 Chrome, Edge or Brave: those browsers default to Automation without the policy
-popup. An explicit saved selection wins over that default. This applies to
-upgrades and fresh installs alike; an installed extension is not removed.
+popup. An explicit saved selection wins over that default; an installed
+extension is not removed.
 Policy read failures retain Extension; Firefox has no supported policy fallback.
 
 - The 1 s watcher acts on the foreground window's active tab. Background
