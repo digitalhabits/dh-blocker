@@ -237,6 +237,8 @@ Requires `settings.enforcementEnabled` (opt-in in extension/setup dialog). Grace
 
 ## 13. Persistence: Hide-on-Close + Launch-at-Login (macOS)
 
+Run `bash scripts/ci/test-macos-package-agent.sh` in a Mac GUI session for a disposable launchd restart and bundle-swap check. For release acceptance, upgrade the signed package with two GUI users logged in, then uninstall and confirm the app stays closed in both sessions.
+
 - [ ] ⌘W / red close → window hides, tray remains
 - [ ] Tray click reopens window; Dock icon follows Regular/Accessory policy
 - [ ] Tray Quit fully exits

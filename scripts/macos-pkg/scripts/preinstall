@@ -25,60 +25,9 @@ LOG=/var/log/redd-block-pkg-preinstall.log
 exec > >(tee -a "$LOG") 2>&1
 echo "=== preinstall $(date '+%F %T') ==="
 
-# 1. Stop any running app process. Order:
-#    - polite quit (only when the .app is already on disk — on a
-#      first-time install preinstall runs before the payload lands, so
-#      `tell application "…"` would make macOS show a
-#      "Where is …?" file picker; skip it in that case),
-#    - SIGTERM by binary path / process name,
-#    - 2 s breather,
-#    - SIGKILL stragglers including --native-host subprocesses spawned
-#      by browsers (those hold open file handles inside the .app
-#      bundle and would block the payload swap).
-APP_PATH='/Applications/Digital Habits Blocker.app'
-LEGACY_REDD_BLOCKER_APP_PATH='/Applications/ReDD Blocker.app'
-LEGACY_REDD_BLOCK_APP_PATH='/Applications/ReDD Block.app'
-FRISTED_APP_PATH='/Applications/Fristed.app'
-
-if [ -d "$APP_PATH" ]; then
-    osascript -e 'tell application id "com.reddblock" to quit' 2>/dev/null || true
-    osascript -e 'tell application "Digital Habits Blocker" to quit' 2>/dev/null || true
-fi
-if [ -d "$LEGACY_REDD_BLOCKER_APP_PATH" ]; then
-    osascript -e 'tell application id "com.reddblock" to quit' 2>/dev/null || true
-    osascript -e 'tell application "ReDD Blocker" to quit' 2>/dev/null || true
-fi
-if [ -d "$LEGACY_REDD_BLOCK_APP_PATH" ]; then
-    osascript -e 'tell application "ReDD Block" to quit' 2>/dev/null || true
-fi
-if [ -d "$FRISTED_APP_PATH" ]; then
-    osascript -e 'tell application id "com.reddblock" to quit' 2>/dev/null || true
-    osascript -e 'tell application "Fristed" to quit' 2>/dev/null || true
-fi
-
-# `redd-block` is the Tauri binary stem inside the .app; that's the
-# name `ps` shows, not always the bundle display name. Match all known
-# install locations as a belt-and-braces.
-for app_path in "$APP_PATH" "$LEGACY_REDD_BLOCKER_APP_PATH" "$LEGACY_REDD_BLOCK_APP_PATH" "$FRISTED_APP_PATH"; do
-    pgrep -f "${app_path}/Contents/MacOS/redd-block" | xargs -r kill -TERM 2>/dev/null
-done
-pkill -x 'redd-block' 2>/dev/null
-pkill -x 'Digital Habits Blocker' 2>/dev/null
-pkill -x 'ReDD Blocker' 2>/dev/null
-pkill -x 'ReDD Block' 2>/dev/null
-pkill -x 'Fristed' 2>/dev/null
-sleep 2
-
-# Anything still running gets SIGKILL'd.
-for app_path in "$APP_PATH" "$LEGACY_REDD_BLOCKER_APP_PATH" "$LEGACY_REDD_BLOCK_APP_PATH" "$FRISTED_APP_PATH"; do
-    pgrep -f "${app_path}/Contents/MacOS/redd-block" | xargs -r kill -KILL 2>/dev/null
-done
-pkill -KILL -x 'redd-block' 2>/dev/null
-pkill -KILL -x 'Digital Habits Blocker' 2>/dev/null
-pkill -KILL -x 'ReDD Blocker' 2>/dev/null
-pkill -KILL -x 'ReDD Block' 2>/dev/null
-pkill -KILL -x 'Fristed' 2>/dev/null
-sleep 1
+# Close the installed app before replacing the bundle.
+/bin/bash "$(dirname "$0")/package-agent.sh" unload || exit 1
+/bin/bash "$(dirname "$0")/stop-apps.sh" || exit 1
 
 # 1b. Clean up stale Tauri DMG temp files that earlier builds of this
 #     .pkg accidentally laid down alongside the .app in /Applications.

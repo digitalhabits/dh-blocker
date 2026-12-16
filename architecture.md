@@ -402,6 +402,10 @@ files under `WindowsApps` still needs packaged-install verification.
 Standalone probes passed redirect/restore on Chrome, Edge, Brave and Firefox;
 these do not prove Rust app integration, schedule activation or MSIX access.
 
+### macOS package supervision
+
+The system-wide package installs an Aqua LaunchAgent in `/Library/LaunchAgents/org.digitalhabits.blocker.plist`. Each login session runs its own unprivileged blocker. The agent uses `open -W` to wait for the app even if Finder started it first. When the app exits, launchd can reopen it while the installed executable exists. A ten-second throttle spaces rapid restarts. A package upgrade unloads the job and stops the app before replacing the bundle, then loads the job in active GUI sessions. A failed upgrade can require rerunning the package to restore supervision.
+
 ### 5.4 Windows watchdog
 
 New installations do not create a periodic watchdog task. Defender flagged

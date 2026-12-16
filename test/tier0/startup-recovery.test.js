@@ -36,7 +36,7 @@ test.each(['load_data', 'save_data'])('startup failure in %s keeps confirmed uni
     expect(document.getElementById('startup-recovery-error').textContent).toContain('Could not open the data file');
     expect(document.getElementById('main-content').classList.contains('hidden')).toBe(true);
     expect(invoke.mock.calls.map(([command]) => command)).toEqual(
-        failingCommand === 'load_data' ? ['load_data'] : ['load_data', 'save_data'],
+        failingCommand === 'load_data' ? ['load_data', 'activate_app'] : ['load_data', 'save_data', 'activate_app'],
     );
 
     document.getElementById('startup-recovery-uninstall').click();
@@ -46,6 +46,23 @@ test.each(['load_data', 'save_data'])('startup failure in %s keeps confirmed uni
     document.getElementById('confirm-uninstall-confirm-btn').click();
 
     await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('uninstall_self_macos', { deleteUserData: false }));
+});
+
+test.each([
+    [true, null, true],
+    [true, 999, true],
+    [true, 1, false],
+    [false, null, false],
+])('onboarding window for Mac=%s and EULA revision %s', async (mac, revision, expected) => {
+    invoke.mockResolvedValue(undefined);
+    const { state } = await import('../../src/state.js');
+    const { runInitialOnboardingSequence } = await import('../../src/onboarding.js');
+    state.isMacOSDesktop = mac;
+    state.isIOS = false;
+    state.forceShowEulaThisSession = false;
+    state.appData.settings = { welcomeOnboardingShown: true, digitalHabitsRebrandNoticeShown: true, eulaAcceptedRevision: revision };
+    await runInitialOnboardingSequence();
+    expect(invoke.mock.calls.some(([command]) => command === 'activate_app')).toBe(expected);
 });
 
 test('damaged desktop data offers recovery and cancelling keeps the original file', async () => {
