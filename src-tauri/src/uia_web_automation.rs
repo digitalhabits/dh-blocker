@@ -19,10 +19,11 @@
 // Which way failures fall: towards allowing, and each case is logged. No
 // address bar found or text that is not a URL means we do nothing that tick.
 // While the user is typing in the bar a live block waits two ticks, then
-// redirects from the last URL the bar showed; restores wait as long as it takes. The alternative, guessing which text box is the
-// address bar or acting on half-typed text, risks typing a URL into a web
-// page's own form and submitting it, which is worse than a missed block on
-// a browser the extension cannot reach anyway.
+// redirects from the last URL the bar showed; restores wait as long as it
+// takes. The alternative, guessing which text box is the address bar or
+// acting on half-typed text, risks typing a URL into a web page's own form
+// and submitting it, which is worse than a missed block on a browser the
+// extension cannot reach anyway.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
@@ -51,8 +52,9 @@ use windows::Win32::UI::Accessibility::{
     UIA_ValuePatternId,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP,
-    VK_RETURN,
+    SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS,
+    KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, VK_LCONTROL, VK_LSHIFT, VK_RCONTROL, VK_RETURN,
+    VK_RSHIFT,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     GetClassNameW, GetForegroundWindow, GetWindowThreadProcessId,
@@ -253,7 +255,6 @@ pub fn start(app: AppHandle, block_page_url: String) {
             omnibox: None,
             last_action: HashMap::new(),
             missing_omnibox_logged: HashSet::new(),
-            last_shown: HashMap::new(),
             deferrals: HashMap::new(),
         };
         let mut wanted = automation_wanted(&path);
@@ -293,9 +294,7 @@ struct Watcher {
     /// Windows already logged as having no address bar we recognise, so a
     /// browser that renamed its class logs once rather than every second.
     missing_omnibox_logged: HashSet<isize>,
-    /// Last URL each window's address bar showed, and how many ticks a block
-    /// has waited on it while the bar had focus.
-    last_shown: HashMap<isize, String>,
+    /// How many ticks a block has waited while the window's bar had focus.
     deferrals: HashMap<isize, u32>,
 }
 
@@ -343,11 +342,11 @@ impl Watcher {
             return;
         };
         let target = match read_address_bar(&omnibox) {
-            // The bar holds the user's typing, so judge the URL it last showed.
             Ok(AddressBar::Editing) => {
-                let Some(target) = self.last_shown.get(&key).and_then(|shown| {
-                    block_page::plan_address_bar_action(shown, &blocks, &self.block_page_url)
-                }) else {
+                let Some(target) =
+                    self.pending
+                        .plan_while_editing(&restore_key, &blocks, &self.block_page_url)
+                else {
                     return;
                 };
                 let waited = self.deferrals.entry(key).or_default();
@@ -364,7 +363,6 @@ impl Watcher {
             }
             Ok(AddressBar::Showing(text)) => {
                 self.deferrals.remove(&key);
-                self.last_shown.insert(key, text.clone());
                 let Some(target) =
                     self.pending
                         .plan(&restore_key, &text, &blocks, &self.block_page_url)
@@ -596,11 +594,11 @@ fn navigate(
         {
             return Err("address bar lost focus before Enter".into());
         }
-        let key = |flags| INPUT {
+        let key = |vk, flags| INPUT {
             r#type: INPUT_KEYBOARD,
             Anonymous: INPUT_0 {
                 ki: KEYBDINPUT {
-                    wVk: VK_RETURN,
+                    wVk: vk,
                     wScan: 0,
                     dwFlags: flags,
                     time: 0,
@@ -608,7 +606,17 @@ fn navigate(
                 },
             },
         };
-        let inputs = [key(KEYBD_EVENT_FLAGS(0)), key(KEYEVENTF_KEYUP)];
+        // Release Shift and Ctrl in case the user holds them, as after
+        // Ctrl+Shift+T: Shift+Enter would open a new window. Not Alt or Win,
+        // whose release can open a menu.
+        let inputs = [
+            key(VK_LSHIFT, KEYEVENTF_KEYUP),
+            key(VK_RSHIFT, KEYEVENTF_KEYUP),
+            key(VK_LCONTROL, KEYEVENTF_KEYUP),
+            key(VK_RCONTROL, KEYEVENTF_EXTENDEDKEY | KEYEVENTF_KEYUP),
+            key(VK_RETURN, KEYBD_EVENT_FLAGS(0)),
+            key(VK_RETURN, KEYEVENTF_KEYUP),
+        ];
         if activity.suspended() {
             return Err("desktop suspended before Enter".into());
         }
