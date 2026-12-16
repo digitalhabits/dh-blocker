@@ -141,6 +141,41 @@ describe('Firefox setup status on the Accessibility method', () => {
     });
 });
 
+// Fresh macOS installs start Firefox on Accessibility; upgrades must keep the extension.
+describe('Firefox method on first load', () => {
+    beforeEach(() => vi.resetModules());
+
+    const firstLoad = async (stored, { mac = true } = {}) => {
+        const { invoke } = await import('@tauri-apps/api/core');
+        const saved = [];
+        invoke.mockImplementation(async (cmd, args) => {
+            if (cmd === 'load_data') return structuredClone(stored);
+            if (cmd === 'save_data') saved.push(args);
+            return [];
+        });
+        const { state } = await import('../../src/state.js');
+        state.isMacOSDesktop = mac;
+        await (await import('../../src/persistence.js')).loadData();
+        return { methods: state.appData.settings.blockingMethods, saved: saved.length > 0 };
+    };
+    const fresh = { blocklists: [], activeBlocks: [], schedules: [], settings: {} };
+
+    test('a fresh macOS install saves Firefox on Accessibility', async () => {
+        expect(await firstLoad(fresh)).toEqual({ methods: { firefox: 'accessibility' }, saved: true });
+    });
+
+    test('an existing install keeps the extension default', async () => {
+        const { methods } = await firstLoad({ ...fresh, settings: { eulaAcceptedRevision: 1, onboardingComplete: true } });
+        expect(methods?.firefox).toBeUndefined();
+    });
+
+    test('a saved choice wins and other platforms are untouched', async () => {
+        expect((await firstLoad({ ...fresh, settings: { blockingMethods: { firefox: 'extension' } } })).methods).toEqual({ firefox: 'extension' });
+        vi.resetModules();
+        expect((await firstLoad(fresh, { mac: false })).methods).toBeUndefined();
+    });
+});
+
 describe('Firefox Accessibility warning', () => {
     beforeEach(() => vi.resetModules());
 
