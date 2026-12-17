@@ -2,6 +2,7 @@
 // Extracted verbatim from app.js.
 import { state } from './state.js';
 import { tauriAPI } from './tauri-api.js';
+import { UPDATE_MANIFEST_URL } from '@app-edition';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { resolveMicrosoftStorePackage, isVersionHigher, getLatestVersionPlatformKey } from './update-banner.js';
 import { updateOverrideAllButtonVisibility, refreshUninstallButtonState } from './settings.js';
@@ -98,7 +99,7 @@ export function setupTheme() {
 
                     if (!(await resolveMicrosoftStorePackage())) {
                         try {
-                            const response = await fetch(`https://digitalhabits.github.io/dh-blocker/latest-versions.json?t=${Date.now()}`);
+                            const response = await fetch(`${UPDATE_MANIFEST_URL}?t=${Date.now()}`);
                             const versions = await response.json();
                             const latestVersion = versions[getLatestVersionPlatformKey()];
 
