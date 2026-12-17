@@ -95,12 +95,11 @@ fn bring_back(pids: &[u32]) {
             if hidden != YES {
                 continue; // the user already brought it back
             }
-            // `unhide` shows the app's windows without activating it.
-            let ok: BOOL = msg_send![app, unhide];
-            log::info!(
-                "app_watcher: allow mode over; unhid pid={pid} (accepted={})",
-                ok == YES
-            );
+            // `unhide` shows the app's windows without activating it. Its
+            // answer is not worth reporting: like `hide`, it says NO for
+            // requests it goes on to carry out.
+            let _: BOOL = msg_send![app, unhide];
+            log::info!("app_watcher: allow mode over; unhid pid={pid}");
         }
     }
 }

@@ -1886,8 +1886,11 @@ fn hide_allowlist_app(pid: sysinfo::Pid, name: &str) -> bool {
         }
         let hidden_before: BOOL = msg_send![app, isHidden];
         let ok: BOOL = msg_send![app, hide];
-        // Remembered so it can be brought back when allow mode ends.
-        restore::note(pid.as_u32(), hidden_before == YES, ok == YES);
+        // Remembered so it can be brought back when allow mode ends. Not
+        // gated on `ok`: `hide` often answers NO for an app it does go on
+        // to hide. Remembering one that stayed visible costs nothing, since
+        // only apps found hidden are brought back.
+        restore::note(pid.as_u32(), hidden_before == YES, true);
         if ok == YES {
             log::info!("app_watcher: allowlist hid pid={pid} name='{name}'");
             true
