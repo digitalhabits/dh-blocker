@@ -1254,6 +1254,7 @@ fn run(
     crate::allow_shield::clear_immediately(app.as_ref());
     #[cfg(target_os = "macos")]
     crate::workspace_events::set_space_wakes(false);
+    restore::restore_all();
     for (pid, entry) in entries.drain() {
         if entry.warning_raised {
             emit_warning_hide(
@@ -1317,6 +1318,7 @@ fn sweep(
     if blocked.is_empty() && !allowlist_on {
         #[cfg(target_os = "macos")]
         crate::allow_shield::clear_immediately(app);
+        restore::restore_all();
         if !entries.is_empty() {
             for (pid, entry) in entries.drain() {
                 if entry.warning_raised {
@@ -1531,6 +1533,9 @@ fn sweep(
     } else {
         #[cfg(target_os = "macos")]
         crate::allow_shield::clear_immediately(app);
+        // Allow mode is off (ended, paused or stopped): bring back what it
+        // put out of sight.
+        restore::restore_all();
     }
 
     // Allowlist block-start uses a sentinel PID for its optional intention card,
@@ -1745,7 +1750,13 @@ fn hide_allowlist_app(pid: sysinfo::Pid, name: &str) -> bool {
         if app.is_null() {
             return false;
         }
+        let hidden_before: BOOL = msg_send![app, isHidden];
         let ok: BOOL = msg_send![app, hide];
+        // Remembered so it can be brought back when allow mode ends. Not
+        // gated on `ok`: `hide` often answers NO for an app it does go on
+        // to hide. Remembering one that stayed visible costs nothing, since
+        // only apps found hidden are brought back.
+        restore::note(pid.as_u32(), hidden_before == YES, true);
         if ok == YES {
             log::info!("app_watcher: allowlist hid pid={pid} name='{name}'");
             true
@@ -1873,6 +1884,8 @@ fn hide_allowlist_app(pid: sysinfo::Pid, name: &str) -> bool {
     for window in collect_user_facing_windows() {
         if window.pid == target_pid && !window.iconic {
             let _ = unsafe { ShowWindowAsync(window.hwnd, SW_MINIMIZE) };
+            // Remembered so it can be brought back when allow mode ends.
+            restore::note((target_pid, window.hwnd.0 as isize), false, true);
             minimized = true;
         }
     }
@@ -2648,6 +2661,9 @@ fn polite_quit_for_pid_list(pids: &[u32]) {
         }
     }
 }
+
+#[cfg(any(target_os = "macos", target_os = "windows", test))]
+mod restore;
 
 #[cfg(test)]
 mod tests;
