@@ -560,6 +560,12 @@ non-destructively (`sweep_allowlist`) rather than quit:
   window (never `SW_HIDE`, so a crash or uninstall cannot orphan invisible
   windows). Allow mode never enrols PIDs into `PreQuit`/`PostQuit`/`SIGKILL`,
   so unsaved work and workspace state survive the session.
+- **Brought back afterwards:** `app_watcher/restore.rs` remembers what allow
+  mode itself hid or minimised (not what was already out of sight) and, when
+  allow mode ends, pauses or the watcher stops, unhides those apps on macOS
+  (`-[NSRunningApplication unhide]`, which does not activate) and restores
+  those windows on Windows (`SW_RESTORE`). Best effort: anything it cannot
+  bring back stays hidden or minimised, one click away.
 - **Blocklist wins on overlap:** if an app is also matched by an active
   blocklist, `sweep_allowlist` leaves it alone so the blocklist's warning/quit
   path handles it. If that blocklist ends while allow mode stays active, its
