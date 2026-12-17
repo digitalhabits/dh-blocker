@@ -22,6 +22,7 @@ import { updateManageSectionVisibility } from './settings.js';
 import { CURRENT_EULA_REVISION, getAcceptedEulaRevision, hasAcceptedEula, isFirstRunOnboardingInProgress } from './onboarding.js';
 import { runPostAcceptanceStartup } from './app.js';
 import { isIOSLeftEdgeBackSwipe } from './ios-gesture.js';
+import { editionWarningSpace } from '@app-edition';
 
 // Update blocked apps sent to the in-process app watcher (desktop only).
 // Computes the effective union of apps from active one-off blocks AND active schedule
@@ -323,6 +324,12 @@ function findResponsibleSpacesForWarningApps(appNames, now = Date.now(), origins
         const closes = (appNames.length ? appNames : ['']).some((a) => spaceClosesApp(blocklist, a, origins));
         return closes ? [{ blocklist, source: s.source }] : [];
     });
+    const edition = editionWarningSpace(now);
+    if (edition && (appNames.length ? appNames : ['']).some((name) => spaceClosesApp(edition.blocklist, name, origins))) {
+        return [edition];
+    }
+    // An allow-mode room owns all app decisions while it is in force.
+    if (edition && isAllowlistBlocklist(edition.blocklist)) return [];
     const started = pick(appBlockingJustStarted);
     return started.length ? started : pick(running);
 }
