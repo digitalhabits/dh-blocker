@@ -148,6 +148,8 @@ pub mod block_page;
 pub mod blocking_method;
 #[cfg(not(target_os = "ios"))]
 pub mod browser_policy;
+#[cfg(all(feature = "classroom", not(target_os = "ios")))]
+mod classroom_policy;
 #[cfg(not(target_os = "ios"))]
 pub mod data_cache;
 #[cfg(not(target_os = "ios"))]
@@ -930,6 +932,12 @@ fn all_commands() -> impl Fn(tauri::ipc::Invoke) -> bool {
         commands::load_data,
         commands::recover_invalid_data,
         commands::save_data,
+        #[cfg(feature = "classroom")]
+        classroom_policy::classroom_load_room,
+        #[cfg(feature = "classroom")]
+        classroom_policy::classroom_save_room,
+        #[cfg(feature = "classroom")]
+        classroom_policy::classroom_leave_room,
         commands::set_window_size,
         commands::open_app_picker,
         commands::list_installed_apps,
@@ -1008,6 +1016,12 @@ fn all_commands() -> impl Fn(tauri::ipc::Invoke) -> bool {
         commands::load_data,
         commands::recover_invalid_data,
         commands::save_data,
+        #[cfg(feature = "classroom")]
+        classroom_policy::classroom_load_room,
+        #[cfg(feature = "classroom")]
+        classroom_policy::classroom_save_room,
+        #[cfg(feature = "classroom")]
+        classroom_policy::classroom_leave_room,
         commands::set_window_size,
         commands::open_app_picker,
         commands::list_installed_apps,
