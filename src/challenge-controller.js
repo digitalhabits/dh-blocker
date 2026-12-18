@@ -30,8 +30,6 @@ import {
 } from './override-challenge.js';
 import { tSettings, tSettingsFmt } from './i18n.js';
 
-const DEFAULT_PROGRESS_GRADIENT = 'linear-gradient(90deg, #667eea 0%, #764ba2 100%)';
-
 /** First index where `typed` diverges from `target`, or -1 when it is a clean prefix/match. */
 export function findFirstChallengeMismatch(typed, target) {
     if (typed === target) return -1;
@@ -224,11 +222,10 @@ export function createChallengeController(elements) {
          * @param {string} [opts.text] - explicit text, wins over `difficulty`
          * @param {boolean} [opts.wordMode] - forces word-by-word (defaults to the
          *   difficulty's mobile behaviour)
-         * @param {string} [opts.progressColor]
          * @param {boolean} [opts.skipChallenge] - no challenge at all; covers the
          *   frictionless pause and override-all's "nothing to clear"
          */
-        open({ difficulty = null, text = null, wordMode = null, progressColor = null, skipChallenge = false } = {}) {
+        open({ difficulty = null, text = null, wordMode = null, skipChallenge = false } = {}) {
             skipped = !!skipChallenge;
             setNextWordLabel(false);
 
@@ -264,7 +261,6 @@ export function createChallengeController(elements) {
             renderReference();
             if (progressBarEl) {
                 progressBarEl.style.width = '0%';
-                progressBarEl.style.background = progressColor || DEFAULT_PROGRESS_GRADIENT;
             }
 
             if (wordState) {
