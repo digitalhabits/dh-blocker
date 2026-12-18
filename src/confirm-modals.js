@@ -269,7 +269,7 @@ export function openScheduleOverrideModal(schedule) {
     // controller clears both inputs so nothing stale can be submitted.
     const frictionless = canEditScheduleBetweenBlocks(schedule);
     populateOverrideConfirmModalContent(blocklist);
-    initializeOverrideModalChallenge(difficulty, blocklist.color, { skipChallenge: frictionless });
+    initializeOverrideModalChallenge(difficulty, { skipChallenge: frictionless });
 }
 
 // Something in the When to block section changed: redraw the calendar preview
@@ -1428,7 +1428,7 @@ export function openOverrideModal(blockId) {
 
     populateOverrideConfirmModalContent(blocklist, { block });
     const difficulty = blocklist.overrideDifficulty || { type: 'random-words', count: DEFAULT_OVERRIDE_WORDS };
-    initializeOverrideModalChallenge(difficulty, blocklist?.color);
+    initializeOverrideModalChallenge(difficulty);
 }
 
 // Close override modal
@@ -1447,16 +1447,34 @@ export function closeOverrideModal() {
     if (confirmBtn) confirmBtn.disabled = false;
 }
 
-export function initializeOverrideModalChallenge(difficulty, progressColor = null, { skipChallenge = false } = {}) {
+export function initializeOverrideModalChallenge(difficulty, { skipChallenge = false } = {}) {
     // The shared stop flow applies the focus space's unlock duration.
     const controller = getChallengeController('override');
     state.pauseChallengeSnapshot = JSON.stringify({ difficulty, skipChallenge });
-    controller.open({ difficulty, progressColor, skipChallenge });
+    controller.open({ difficulty, skipChallenge });
     updatePauseDialogDuration();
     const modal = document.getElementById('override-modal');
     modal.classList.toggle('override-frictionless', !!skipChallenge);
     modal.classList.remove('hidden');
+    syncChallengeFieldBackground(modal);
     requestAnimationFrame(() => controller.focus());
+}
+
+/**
+ * The typing box's frame paints its background (styles.css), so it copies the
+ * engine's own textarea background: WebKit draws a textarea darker than its
+ * system Field colour, and a guessed colour would not match.
+ */
+function syncChallengeFieldBackground(modal) {
+    const wrap = modal.querySelector('.challenge-input-wrap');
+    if (!wrap) return;
+    const probe = document.createElement('textarea');
+    probe.tabIndex = -1;
+    probe.setAttribute('aria-hidden', 'true');
+    probe.style.cssText = 'position:absolute;visibility:hidden;pointer-events:none;';
+    wrap.appendChild(probe);
+    wrap.style.setProperty('--challenge-field-bg', getComputedStyle(probe).backgroundColor);
+    probe.remove();
 }
 
 // ── Pause/Resume Block ──
@@ -1771,7 +1789,6 @@ export function updatePauseDialogDuration() {
     if (!select) return;
     if (!PAUSE_MINUTE_OPTIONS.includes(Number(select.value))) select.value = String(getLastBreakMinutes(state.appData.settings));
     const never = Number(select.value) === 0;
-    document.getElementById('pause-never-warning')?.classList.toggle('hidden', !never);
     const space = state.appData.blocklists.find(bl => bl.id === state.pendingPauseSpaceId);
     getChallengeController('override').setConfirmLabel(never
         ? tSettingsFmt('switchTurnOffFmt', { name: space?.name || '' })

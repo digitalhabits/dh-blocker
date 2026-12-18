@@ -634,7 +634,6 @@ export function applyFocusSpaceEditorLanguage() {
     setText('until-date', tSettings('untilDate'));
     setText('editor-pending-label', tSettings('pendingChangesLabel'));
     setText('unlock-duration-label', tSettings('unlockDuration'));
-    setText('pause-never-warning', tSettings('pauseNeverWarning'));
     PAUSE_MINUTE_OPTIONS.forEach((minutes) => setText(`unlock-option-${minutes}`, tSettings(minutes === 0 ? 'pauseNever' : `unlock_${minutes}`)));
     ['editor-duplicate-btn', 'editor-delete-btn'].forEach((id, i) => {
         const el = document.getElementById(id);
