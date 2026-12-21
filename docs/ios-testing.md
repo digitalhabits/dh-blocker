@@ -57,9 +57,15 @@ Tauri requires a Simulator runtime matching the selected Xcode SDK. Preflight re
 xcrun simctl boot "$SIMULATOR"
 xcrun simctl bootstatus "$SIMULATOR" -b
 xcrun simctl install "$SIMULATOR" "$SIMULATOR_APP"
+xcodebuild test -project scripts/ios-test/driver/Driver.xcodeproj -scheme Driver \
+  -destination "platform=iOS Simulator,id=$SIMULATOR" -parallel-testing-enabled NO \
+  -derivedDataPath "$PWD/artifacts/ios-test/scene-driver" \
+  -only-testing:Driver/Driver/testSceneLifecycle
 xcrun simctl launch "$SIMULATOR" com.reddblock
 xcrun simctl io "$SIMULATOR" screenshot "$SCREENSHOT"
 ```
+
+Run the lifecycle test on both an iPhone and an iPad. It checks for rendered web controls after launch, return from the Home Screen and relaunch, without requiring Screen Time authorisation. The archive check also verifies the scene manifest. Keep it in both the app plist and the XcodeGen project so regeneration preserves the single-window lifecycle. Tao 0.37.3 supplies the delegate and handles reconnection.
 
 Walk through the UI that the simulator exposes and inspect portrait/landscape, the focus-space controls and the editor where available. Record any Screen Time onboarding gate that prevents reaching a screen. Simulator WKWebView evidence covers only the screens reached. The Chromium profile renders fixtures with a mocked backend to cover more screens and measures horizontal overflow.
 
