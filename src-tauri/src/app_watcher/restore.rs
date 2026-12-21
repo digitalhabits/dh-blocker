@@ -106,15 +106,33 @@ fn bring_back(pids: &[u32]) {
 
 #[cfg(target_os = "windows")]
 fn bring_back(minimised: &[(u32, isize)]) {
-    use windows::Win32::UI::WindowsAndMessaging::{ShowWindowAsync, SW_RESTORE};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GetForegroundWindow, SetWindowPos, ShowWindowAsync, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE,
+        SWP_NOMOVE, SWP_NOSIZE, SW_SHOWNOACTIVATE,
+    };
 
     // Only windows that still exist, still belong to the same process and
-    // are still minimised. `SW_RESTORE` puts a window back the way it was,
-    // maximised included.
+    // are still minimised. Each comes back as it was (maximised included)
+    // just behind the window the user is in, so it is in view wherever that
+    // one does not cover it but takes neither the front nor the keyboard.
+    let front = unsafe { GetForegroundWindow() };
     for window in super::collect_user_facing_windows() {
         let key = (window.pid, window.hwnd.0 as isize);
         if window.iconic && minimised.contains(&key) {
-            let _ = unsafe { ShowWindowAsync(window.hwnd, SW_RESTORE) };
+            let _ = unsafe { ShowWindowAsync(window.hwnd, SW_SHOWNOACTIVATE) };
+            if !front.is_invalid() && front != window.hwnd {
+                let _ = unsafe {
+                    SetWindowPos(
+                        window.hwnd,
+                        Some(front),
+                        0,
+                        0,
+                        0,
+                        0,
+                        SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS,
+                    )
+                };
+            }
             log::info!(
                 "app_watcher: allow mode over; restored a window of pid={}",
                 window.pid
