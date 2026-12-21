@@ -45,6 +45,13 @@ targets:
         CFBundleDisplayName: "DH Blocker"
         LSRequiresIPhoneOS: true
         ITSAppUsesNonExemptEncryption: false
+        # Tao supplies the delegate. Keep a single scene on iPad too.
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+          UISceneConfigurations:
+            UIWindowSceneSessionRoleApplication:
+              - UISceneConfigurationName: TaoScene
+                UISceneClassName: UIWindowScene
         UILaunchStoryboardName: LaunchScreen
         UIRequiredDeviceCapabilities: [arm64, metal]
         UISupportedInterfaceOrientations:

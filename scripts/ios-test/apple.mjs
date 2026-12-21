@@ -131,6 +131,10 @@ function bundleMetadata(app, signed) {
     const bundles = paths.map(path => {
         const info = join(path, 'Info.plist');
         const id = plist(info, 'CFBundleIdentifier');
+        // The archive can build without a scene manifest and still crash at launch.
+        if (id === appId && plist(info, 'UIApplicationSceneManifest:UIApplicationSupportsMultipleScenes', true) !== 'false') {
+            throw new Error('The app bundle must declare a single-window UIScene lifecycle.');
+        }
         const executable = join(path, plist(info, 'CFBundleExecutable'));
         const profile = signed ? readProfile(join(path, 'embedded.mobileprovision')) : undefined;
         if (signed && (profile.teamId !== team || profile.applicationId !== `${team}.${id}` || Date.parse(profile.expires) <= Date.now())) {
