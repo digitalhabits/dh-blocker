@@ -106,13 +106,6 @@ export async function loadData() {
         shouldSave = true;
     }
 
-    // A fresh macOS install saves Firefox on Accessibility, so it needs no extension.
-    // Existing installs keep the unsaved extension default.
-    if (state.isMacOSDesktop && !hasSeenAnyOnboarding() && !state.appData.settings.blockingMethods?.firefox) {
-        state.appData.settings.blockingMethods = { ...state.appData.settings.blockingMethods, firefox: 'accessibility' };
-        shouldSave = true;
-    }
-
     // No default focus space: a fresh install starts empty, so the first
     // space is built by hand and teaches how the app works.
 
@@ -120,12 +113,14 @@ export async function loadData() {
         await saveData();
     }
 
-    // Fresh Windows installs start on Automation; existing installs keep the extension default.
-    // Set by command because saveData() drops blockingMethods once a data file exists.
-    if (state.isWindowsDesktop && !hasSeenAnyOnboarding()) {
-        for (const key of WINDOWS_BLOCKING_METHOD_KEYS) {
+    // Fresh installs need no extension: Automation on Windows, Accessibility for Firefox on macOS.
+    // Existing installs keep the extension default. Set by command because saveData() drops
+    // blockingMethods once a data file exists, and only the command wakes the macOS Firefox watcher.
+    if (!hasSeenAnyOnboarding()) {
+        for (const [key, method] of state.isWindowsDesktop ? WINDOWS_BLOCKING_METHOD_KEYS.map((k) => [k, 'automation'])
+            : state.isMacOSDesktop ? [['firefox', 'accessibility']] : []) {
             if (state.appData.settings.blockingMethods?.[key]) continue;
-            state.appData.settings.blockingMethods = await tauriAPI.setBlockingMethod(key, 'automation');
+            state.appData.settings.blockingMethods = await tauriAPI.setBlockingMethod(key, method);
         }
     }
 }

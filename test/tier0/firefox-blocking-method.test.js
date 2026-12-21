@@ -146,34 +146,37 @@ describe('Firefox setup status on the Accessibility method', () => {
 describe('Firefox method on first load', () => {
     beforeEach(() => vi.resetModules());
 
-    const firstLoad = async (stored, { mac = true } = {}) => {
+    // Returns what the backend has saved, which is what enforcement reads. save_data keeps the
+    // backend's blockingMethods, so only set_blocking_method (which also wakes the watcher) counts.
+    const firstLoad = async (settings, { mac = true } = {}) => {
         const { invoke } = await import('@tauri-apps/api/core');
-        const saved = [];
+        const saved = { ...settings.blockingMethods };
         invoke.mockImplementation(async (cmd, args) => {
-            if (cmd === 'load_data') return structuredClone(stored);
-            if (cmd === 'save_data') saved.push(args);
-            return [];
+            if (cmd === 'load_data') return { blocklists: [], activeBlocks: [], schedules: [], settings: structuredClone(settings) };
+            if (cmd === 'set_blocking_method') saved[args.browser] = args.method;
+            return cmd === 'set_blocking_method' ? { ...saved } : [];
         });
         const { state } = await import('../../src/state.js');
         state.isMacOSDesktop = mac;
         await (await import('../../src/persistence.js')).loadData();
-        return { methods: state.appData.settings.blockingMethods, saved: saved.length > 0 };
+        expect(state.appData.settings.blockingMethods ?? {}).toEqual(saved);
+        return saved;
     };
-    const fresh = { blocklists: [], activeBlocks: [], schedules: [], settings: {} };
 
     test('a fresh macOS install saves Firefox on Accessibility', async () => {
-        expect(await firstLoad(fresh)).toEqual({ methods: { firefox: 'accessibility' }, saved: true });
+        expect(await firstLoad({})).toEqual({ firefox: 'accessibility' });
     });
 
     test('an existing install keeps the extension default', async () => {
-        const { methods } = await firstLoad({ ...fresh, settings: { eulaAcceptedRevision: 1, onboardingComplete: true } });
-        expect(methods?.firefox).toBeUndefined();
+        expect(await firstLoad({ eulaAcceptedRevision: 1, onboardingComplete: true })).toEqual({});
     });
 
-    test('a saved choice wins and other platforms are untouched', async () => {
-        expect((await firstLoad({ ...fresh, settings: { blockingMethods: { firefox: 'extension' } } })).methods).toEqual({ firefox: 'extension' });
-        vi.resetModules();
-        expect((await firstLoad(fresh, { mac: false })).methods).toBeUndefined();
+    test('a saved choice wins', async () => {
+        expect(await firstLoad({ blockingMethods: { firefox: 'extension' } })).toEqual({ firefox: 'extension' });
+    });
+
+    test('other platforms are untouched', async () => {
+        expect(await firstLoad({}, { mac: false })).toEqual({});
     });
 });
 
