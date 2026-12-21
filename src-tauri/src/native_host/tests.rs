@@ -617,6 +617,8 @@ fn a_snoozed_schedule_blocks_nothing_until_the_snooze_ends() {
     };
     assert_eq!(derive(now + 60_000), (0, 0, 0));
     assert_eq!(derive(now.saturating_sub(1)), (2, 1, 1));
+    // A snooze lasts 2 minutes, so one ending further off means the clock was set back.
+    assert_eq!(derive(now + 4 * 3_600_000), (2, 1, 1));
 }
 
 /// A schedule with `isPaused` and no `pauseEndTime` is switched off.

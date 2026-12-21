@@ -848,10 +848,12 @@ fn match_schedule_now(schedule: &Value, now_ms: u64) -> Option<ScheduleMatch> {
         }
     }
     // "Snooze for 2 mins" puts off this start; the schedule then runs as usual.
+    // One ending further off means the clock was set back, so it is ignored
+    // rather than stretched. Mirrors `isScheduleSnoozedNow` in schedule-editor.js.
     if schedule
         .get("snoozedUntil")
         .and_then(|v| v.as_u64())
-        .is_some_and(|until| until > now_ms)
+        .is_some_and(|until| until > now_ms && until <= now_ms + 2 * 60 * 1000)
     {
         return None;
     }

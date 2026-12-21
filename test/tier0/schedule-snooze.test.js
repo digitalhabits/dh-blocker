@@ -62,6 +62,13 @@ test.each([
     expect(schedule).not.toHaveProperty('snoozedUntil');
 });
 
+test('setting the clock back does not stretch a snooze', () => {
+    // A snooze lasts 2 minutes, so one ending further off means the clock was set back.
+    state.appData.schedules[0].snoozedUntil = now + 4 * 60 * MINUTE;
+    expect([...collectScheduleBlockedApps(now)]).toEqual(['Chess']);
+    expect(isAppBlockingWarningScheduleEligible(['Chess'])).toBe(false);
+});
+
 test('snoozing does not unlock the focus space', () => {
     state.appData.schedules[0].snoozedUntil = now + MINUTE;
     expect(isBlocklistEditFrictionRequired('work', now)).toBe(true);

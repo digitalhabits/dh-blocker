@@ -80,7 +80,7 @@ export function canEnableAllowEditsBetweenBlocks(schedule = getSelectedSchedule(
  * (paused schedules count as not enforcing; a snoozed start stays locked).
  */
 export function canEditScheduleBetweenBlocks(schedule = getSelectedSchedule(), nowDate = new Date()) {
-    if (!schedule || !schedule.allowEditsBetweenBlocks || schedule.snoozedUntil > nowDate.getTime()) return false;
+    if (!schedule || !schedule.allowEditsBetweenBlocks || isScheduleSnoozedNow(schedule, nowDate.getTime())) return false;
     return !isScheduleSegmentActiveNow(schedule, nowDate);
 }
 
@@ -274,10 +274,16 @@ export function formatDateForDisplay(date) {
     return `${day} ${month} ${year}`;
 }
 
+/// A scheduled start can be put off once, for this long.
+export const SCHEDULE_SNOOZE_MS = 2 * 60 * 1000;
+
+/** A snooze ending further off than its length means the clock was set back, so it is ignored rather than stretched. */
+export const isScheduleSnoozedNow = (schedule, nowMs) => schedule?.snoozedUntil > nowMs && schedule.snoozedUntil <= nowMs + SCHEDULE_SNOOZE_MS;
+
 export function isScheduleSegmentActiveNow(schedule, nowDate = new Date()) {
     if (!schedule || !schedule.segments || schedule.segments.length === 0) return false;
     const nowMs = nowDate.getTime();
-    if (isSchedulePausedNow(schedule, nowMs) || schedule.snoozedUntil > nowMs) return false;
+    if (isSchedulePausedNow(schedule, nowMs) || isScheduleSnoozedNow(schedule, nowMs)) return false;
     if (isNonRepeatingSchedule(schedule)) {
         return resolveOneShotOccurrences(schedule).some(occurrence => {
             const startMs = occurrence.start.getTime();

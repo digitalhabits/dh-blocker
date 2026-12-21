@@ -14,7 +14,7 @@ import { isSchedulePausedNow, scheduleHasFutureSingleOccurrence, syncIOSSchedule
 import { saveData, syncBlockingState } from './persistence.js';
 
 import { renderBlocklists } from './blocklists.js';
-import { isScheduleSegmentActiveNow } from './schedule-editor.js';
+import { SCHEDULE_SNOOZE_MS, isScheduleSegmentActiveNow } from './schedule-editor.js';
 import { applyScheduleStartOverlayPresentation, getScheduleStartOverlayForWarningApps, playAppBlockingLetsGoVoice } from './schedule-overlay.js';
 
 import { updateManageSectionVisibility } from './settings.js';
@@ -122,9 +122,6 @@ let appBlockingClosedownTickInterval = null;
 /// `app_watcher.rs`. Kept in JS too so the banner can show the right
 /// countdown without a server round-trip.
 export const APP_BLOCKING_CLOSEDOWN_PREQUIT_MS = 30 * 1000;
-/// A scheduled start can be put off once, for this long. The warning then
-/// comes back without the snooze button.
-const APP_BLOCKING_SCHEDULE_SNOOZE_MS = 2 * 60 * 1000;
 
 export function buildAppBlockingSnoozeIconImg(size) {
     return `<img src="${snoozeIconUrl}" alt="" class="app-blocking-snooze-icon" width="${size}" height="${size}" aria-hidden="true">`;
@@ -299,7 +296,7 @@ const schedulesOfSpaces = (spaces) => (state.appData.schedules || [])
  */
 export async function snoozeScheduledStart(now = Date.now()) {
     const schedules = schedulesOfSpaces(findResponsibleSpacesForWarningApps(pendingWarningAppNames(), now));
-    for (const schedule of schedules) schedule.snoozedUntil = now + APP_BLOCKING_SCHEDULE_SNOOZE_MS;
+    for (const schedule of schedules) schedule.snoozedUntil = now + SCHEDULE_SNOOZE_MS;
     try {
         await saveData();
     } catch (e) {

@@ -15,7 +15,7 @@ import { computeNextOneShotOccurrenceMs, computeNextRepeatingOccurrenceMs, isNon
 import { saveData, syncBlockingState } from './persistence.js';
 import { render, renderScheduleVisibilityChips } from './render.js';
 import { isFocusSpaceOn, getFocusSpaceOffUntil, turnFocusSpaceOn, setFocusSpaceEnabled } from './focus-space-switch.js';
-import { canEditScheduleBetweenBlocks, commitSegmentDelete, isScheduleSegmentActiveNow } from './schedule-editor.js';
+import { canEditScheduleBetweenBlocks, commitSegmentDelete, isScheduleSegmentActiveNow, isScheduleSnoozedNow } from './schedule-editor.js';
 import {
     BLOCKLIST_NAME_MAX_LENGTH,
     generateId,
@@ -122,7 +122,7 @@ function buildBlocklistCardStatusLine(bl, now = Date.now()) {
     } else if (schedule) {
         if (isSchedulePausedNow(schedule, now)) {
             status = schedule.pauseEndTime ? pausedUntil(schedule.pauseEndTime) : tSettings('cardStatusOff');
-        } else if (schedule.snoozedUntil > now) {
+        } else if (isScheduleSnoozedNow(schedule, now)) {
             status = capitalizeFirst(formatAppBlockingSnoozeStartsIn(schedule.snoozedUntil - now));
         } else if (isScheduleSegmentActiveNow(schedule, new Date(now))) {
             status = nowLabel; tone = ' is-blocking';
