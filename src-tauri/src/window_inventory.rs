@@ -1,24 +1,31 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use core_foundation::array::CFArray;
 use core_foundation::base::{CFType, TCFType};
 use core_foundation::dictionary::CFDictionary;
 use core_foundation::number::CFNumber;
 use core_foundation::string::CFString;
+use core_graphics::display::{CGDisplayBounds, CGGetActiveDisplayList, CGMainDisplayID};
 use core_graphics::geometry::CGRect;
 use core_graphics::window::{
     copy_window_info, kCGNullWindowID, kCGWindowAlpha, kCGWindowBounds, kCGWindowLayer,
-    kCGWindowListExcludeDesktopElements, kCGWindowListOptionAll, kCGWindowOwnerPID,
+    kCGWindowListExcludeDesktopElements, kCGWindowListOptionAll, kCGWindowListOptionOnScreenOnly,
+    kCGWindowOwnerPID,
 };
 
 /// Ignore tiny overlays/tooltips that shouldn't make a process count as a
 /// user-facing window owner for allowlist app enforcement.
 const MIN_USER_WINDOW_EDGE: f64 = 50.0;
+/// AppKit's full-screen menu-bar reveal window layer (`NSToolbarFullScreenWindow`
+/// / menu-bar host), present only while an app owns a native macOS full-screen Space.
+const FULLSCREEN_MENUBAR_LAYER: i64 = 26;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct WindowRecord {
     owner_pid: u32,
     layer: i64,
+    x: f64,
+    y: f64,
     width: f64,
     height: f64,
     alpha: f64,
@@ -38,7 +45,6 @@ struct WindowRecord {
 ///
 /// Uses `kCGWindowListOptionAll` (not on-screen-only) so minimized windows
 /// and windows on other Spaces still count as user-facing.
-#[allow(dead_code)] // Wired into allowlist enforcement in Pass 2
 pub(crate) fn user_facing_window_pids() -> HashSet<u32> {
     let Some(window_info) = copy_window_info(
         kCGWindowListOptionAll | kCGWindowListExcludeDesktopElements,
@@ -48,6 +54,116 @@ pub(crate) fn user_facing_window_pids() -> HashSet<u32> {
     };
 
     filter_user_facing_window_pids(window_records_from_cf_array(&window_info))
+}
+
+/// A display's bounds in global points, origin at the top left of the main
+/// display: `(x, y, width, height)`.
+pub(crate) type DisplayRect = (f64, f64, f64, f64);
+
+/// The apps that currently own an on-screen native macOS full-screen Space
+/// (or a borderless display-filling window), each with the display that
+/// window is on, so the cover can go on that display and no other. `None`
+/// when the display could not be worked out.
+///
+/// Uses `kCGWindowListOptionOnScreenOnly` so an app with both a full-screen
+/// Space and a normal Desktop window only counts as full-screen while the user
+/// is actually viewing its full-screen Space.
+pub(crate) fn fullscreen_window_displays() -> HashMap<u32, Option<DisplayRect>> {
+    let Some(window_info) = copy_window_info(
+        kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements,
+        kCGNullWindowID,
+    ) else {
+        // Failure direction: with no window list, no app looks full screen,
+        // so a full-screen non-allowed app gets no cover this sweep and stays
+        // usable. The next sweep asks again.
+        log::warn!(
+            "window_inventory: window list unavailable; full-screen apps go uncovered this sweep"
+        );
+        return HashMap::new();
+    };
+    let displays = active_display_rects();
+    filter_fullscreen_window_displays(&window_records_from_cf_array(&window_info), &displays)
+}
+
+fn active_display_rects() -> Vec<DisplayRect> {
+    let mut ids = [0u32; 16];
+    let mut count = 0u32;
+    let err = unsafe { CGGetActiveDisplayList(ids.len() as u32, ids.as_mut_ptr(), &mut count) };
+    if err != 0 {
+        // Failure direction: borderless full-screen windows are then not
+        // recognised (native full-screen Spaces still are, by their layer).
+        log::warn!("window_inventory: display list unavailable (error {err})");
+        return Vec::new();
+    }
+    ids[..(count as usize).min(ids.len())]
+        .iter()
+        .map(|&id| {
+            let b = unsafe { CGDisplayBounds(id) };
+            (b.origin.x, b.origin.y, b.size.width, b.size.height)
+        })
+        .collect()
+}
+
+/// Height of the main display in points, for turning these top-left
+/// coordinates into AppKit's bottom-left ones. `None` if it reads as empty.
+pub(crate) fn main_display_height() -> Option<f64> {
+    let height = unsafe { CGDisplayBounds(CGMainDisplayID()) }.size.height;
+    (height > 0.0).then_some(height)
+}
+
+fn overlap(r: &WindowRecord, &(dx, dy, dw, dh): &DisplayRect) -> f64 {
+    let w = (r.x + r.width).min(dx + dw) - r.x.max(dx);
+    let h = (r.y + r.height).min(dy + dh) - r.y.max(dy);
+    if w > 0.0 && h > 0.0 {
+        w * h
+    } else {
+        0.0
+    }
+}
+
+fn filter_fullscreen_window_displays(
+    records: &[WindowRecord],
+    displays: &[DisplayRect],
+) -> HashMap<u32, Option<DisplayRect>> {
+    // (display, whether a window filling that display said so)
+    let mut found: HashMap<u32, (Option<DisplayRect>, bool)> = HashMap::new();
+    for r in records.iter().filter(|r| r.owner_pid > 0) {
+        let candidate = if r.layer == 0 && r.alpha > 0.0 {
+            // A window that fills a display exactly is the best evidence.
+            displays
+                .iter()
+                .find(|&&(dx, dy, dw, dh)| {
+                    (r.x - dx).abs() <= 1.0
+                        && (r.y - dy).abs() <= 1.0
+                        && (r.width - dw).abs() <= 1.0
+                        && (r.height - dh).abs() <= 1.0
+                })
+                .map(|d| (Some(*d), true))
+        } else if r.layer == FULLSCREEN_MENUBAR_LAYER {
+            // The menu-bar host of a full-screen Space lies along the top of
+            // its display: take the display it overlaps most. Going by one
+            // corner picked the neighbouring display at a shared edge.
+            let best = displays
+                .iter()
+                .map(|d| (overlap(r, d), d))
+                .filter(|(area, _)| *area > 0.0)
+                .max_by(|a, b| a.0.total_cmp(&b.0))
+                .map(|(_, d)| *d);
+            Some((best, false))
+        } else {
+            None
+        };
+        let Some((display, exact)) = candidate else {
+            continue;
+        };
+        // Windows come front to back, so the first answer stands unless a
+        // later one is better: any display over none, exact over a guess.
+        let slot = found.entry(r.owner_pid).or_insert((display, exact));
+        if (slot.0.is_none() && display.is_some()) || (!slot.1 && exact) {
+            *slot = (display, exact);
+        }
+    }
+    found.into_iter().map(|(pid, (d, _))| (pid, d)).collect()
 }
 
 fn window_records_from_cf_array(window_info: &CFArray) -> Vec<WindowRecord> {
@@ -99,6 +215,8 @@ fn window_records_from_cf_array(window_info: &CFArray) -> Vec<WindowRecord> {
         out.push(WindowRecord {
             owner_pid,
             layer,
+            x: rect.origin.x,
+            y: rect.origin.y,
             width: rect.size.width,
             height: rect.size.height,
             alpha,
