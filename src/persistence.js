@@ -10,6 +10,7 @@ import { migrateLegacyRepeatType } from './when-to-block.js';
 import { getMaxOverrideWords, migrateOverrideDifficultyToWords } from './override-challenge.js';
 import { getLastBreakMinutes } from './unlock-duration.js';
 import { isScheduleSegmentActiveNow } from './schedule-editor.js';
+import { WINDOWS_BLOCKING_METHOD_KEYS } from './browser-blocking-method.js';
 
 export async function loadData() {
     state.appData = await tauriAPI.loadData();
@@ -117,6 +118,15 @@ export async function loadData() {
 
     if (shouldSave) {
         await saveData();
+    }
+
+    // Fresh Windows installs start on Automation; existing installs keep the extension default.
+    // Set by command because saveData() drops blockingMethods once a data file exists.
+    if (state.isWindowsDesktop && !hasSeenAnyOnboarding()) {
+        for (const key of WINDOWS_BLOCKING_METHOD_KEYS) {
+            if (state.appData.settings.blockingMethods?.[key]) continue;
+            state.appData.settings.blockingMethods = await tauriAPI.setBlockingMethod(key, 'automation');
+        }
     }
 }
 
