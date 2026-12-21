@@ -16,7 +16,10 @@
         #chevron { flex: none; opacity: 0.6; transform: rotate(-90deg); transition: transform 150ms ease; }
         #toggle[aria-expanded="true"] #chevron { transform: none; }
         #dismiss { width: 28px; height: 28px; flex: none; }
-        #grip { cursor: grab; user-select: none; padding: 5px; }
+        /* An SVG, not the ⠿ glyph: a font glyph sits off-centre in its line box.
+           The SVG ignores the pointer so the drag region stays the event target. */
+        #grip { flex: none; display: flex; align-items: center; align-self: stretch; padding: 0 2px 0 6px; cursor: grab; user-select: none; opacity: 0.6; }
+        #grip svg { display: block; pointer-events: none; }
         main { max-height: calc(100vh - 40px); overflow: auto; padding: 0 14px 12px; overflow-wrap: anywhere; }
         :root { --chip-bg: #e1f5ee; --chip-text: #085041; }
         @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --chip-bg: #08504166; --chip-text: #9fe1cb; } }
@@ -33,7 +36,7 @@
 </head>
 <body>
     <header>
-        <span id="grip" data-tauri-drag-region aria-hidden="true">⠿</span>
+        <span id="grip" data-tauri-drag-region aria-hidden="true"><svg width="8" height="14" viewBox="0 0 8 14" fill="currentColor"><circle cx="2" cy="2" r="1.3"/><circle cx="6" cy="2" r="1.3"/><circle cx="2" cy="7" r="1.3"/><circle cx="6" cy="7" r="1.3"/><circle cx="2" cy="12" r="1.3"/><circle cx="6" cy="12" r="1.3"/></svg></span>
         <button id="toggle" aria-expanded="false" aria-controls="list">
             <span id="toggle-label"></span>
             <svg id="chevron" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>

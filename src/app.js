@@ -637,7 +637,7 @@ function setupOverrideModalListeners() {
         const difficulty = currentSpace.overrideDifficulty || { type: 'random-words', count: DEFAULT_OVERRIDE_WORDS };
         const skipChallenge = !isBlocklistEditFrictionRequired(currentSpace.id);
         if (JSON.stringify({ difficulty, skipChallenge }) !== state.pauseChallengeSnapshot) {
-            initializeOverrideModalChallenge(difficulty, currentSpace.color, { skipChallenge });
+            initializeOverrideModalChallenge(difficulty, { skipChallenge });
             return;
         }
         const result = getChallengeController('override').handleConfirm();
@@ -662,7 +662,7 @@ function setupOverrideModalListeners() {
         try {
             const outcome = await stopFocusSpaceTarget({ block, schedule, minutes });
             if (!outcome) {
-                initializeOverrideModalChallenge(difficulty, currentSpace.color, { skipChallenge });
+                initializeOverrideModalChallenge(difficulty, { skipChallenge });
                 return;
             }
             const previous = getLastBreakMinutes(state.appData.settings);
@@ -673,7 +673,7 @@ function setupOverrideModalListeners() {
             }
         } catch (error) {
             console.error('Could not apply pause:', error);
-            initializeOverrideModalChallenge(difficulty, currentSpace.color, { skipChallenge });
+            initializeOverrideModalChallenge(difficulty, { skipChallenge });
             alert(tSettings('pauseFailed'));
             return;
         } finally { state.pauseSubmitting = false; }

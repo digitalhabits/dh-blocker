@@ -3250,10 +3250,10 @@
 
         (function T137() {
             const h = makeHarness();
-            h.controller.open({ text: 'abc', progressColor: '#ff0000' });
-            assert(h.elements.progressBarEl.style.background.length > 0, 'T137: a progress colour is applied');
+            // The bar's colour comes from the stylesheet (the accent green), the
+            // same for every focus space: a pale space colour was hard to see.
             h.controller.open({ text: 'abc' });
-            assert(h.elements.progressBarEl.style.background.length > 0, 'T137: a default gradient is applied when no colour is given');
+            assert(h.elements.progressBarEl.style.background === '', 'T137: opening sets no inline progress colour');
         })();
 
         // ---- Enter routes through the confirm button ----
