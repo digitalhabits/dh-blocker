@@ -17034,7 +17034,7 @@ body:not(.ios-phone) #override-modal .unlock-duration-icon { display: block; ove
 #override-modal .modal-content:not(.challenge-word-mode) .challenge-input-wrap {
     border: 1px solid var(--border-color);
     border-radius: 8px;
-    background: var(--challenge-field-bg, Field);
+    background: var(--input-bg);
     /* Top matches the reference words box above (#override-modal .challenge-text). */
     padding: 10px 0 7px;
 }
