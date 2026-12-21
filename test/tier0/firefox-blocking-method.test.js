@@ -142,6 +142,44 @@ describe('Firefox setup status on the Accessibility method', () => {
     });
 });
 
+// Fresh macOS installs start Firefox on Accessibility; upgrades must keep the extension.
+describe('Firefox method on first load', () => {
+    beforeEach(() => vi.resetModules());
+
+    // Returns what the backend has saved, which is what enforcement reads. save_data keeps the
+    // backend's blockingMethods, so only set_blocking_method (which also wakes the watcher) counts.
+    const firstLoad = async (settings, { mac = true } = {}) => {
+        const { invoke } = await import('@tauri-apps/api/core');
+        const saved = { ...settings.blockingMethods };
+        invoke.mockImplementation(async (cmd, args) => {
+            if (cmd === 'load_data') return { blocklists: [], activeBlocks: [], schedules: [], settings: structuredClone(settings) };
+            if (cmd === 'set_blocking_method') saved[args.browser] = args.method;
+            return cmd === 'set_blocking_method' ? { ...saved } : [];
+        });
+        const { state } = await import('../../src/state.js');
+        state.isMacOSDesktop = mac;
+        await (await import('../../src/persistence.js')).loadData();
+        expect(state.appData.settings.blockingMethods ?? {}).toEqual(saved);
+        return saved;
+    };
+
+    test('a fresh macOS install saves Firefox on Accessibility', async () => {
+        expect(await firstLoad({})).toEqual({ firefox: 'accessibility' });
+    });
+
+    test('an existing install keeps the extension default', async () => {
+        expect(await firstLoad({ eulaAcceptedRevision: 1, onboardingComplete: true })).toEqual({});
+    });
+
+    test('a saved choice wins', async () => {
+        expect(await firstLoad({ blockingMethods: { firefox: 'extension' } })).toEqual({ firefox: 'extension' });
+    });
+
+    test('other platforms are untouched', async () => {
+        expect(await firstLoad({}, { mac: false })).toEqual({});
+    });
+});
+
 describe('Firefox Accessibility warning', () => {
     beforeEach(() => vi.resetModules());
 

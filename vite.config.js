@@ -99,6 +99,8 @@ export default defineConfig(async ({ mode }) => ({
                 allowIndicator: fileURLToPath(new URL('./src/allow-indicator.html', import.meta.url)),
                 // The full-screen allow-mode Calm Shield fallback (desktop only).
                 allowShield: fileURLToPath(new URL('./src/allow-shield.html', import.meta.url)),
+                // Start alert on every other display (desktop only).
+                blockingWarningAux: fileURLToPath(new URL('./src/blocking-warning-aux.html', import.meta.url)),
             },
         },
     },

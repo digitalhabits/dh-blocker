@@ -269,7 +269,7 @@ export function openScheduleOverrideModal(schedule) {
     // controller clears both inputs so nothing stale can be submitted.
     const frictionless = canEditScheduleBetweenBlocks(schedule);
     populateOverrideConfirmModalContent(blocklist);
-    initializeOverrideModalChallenge(difficulty, blocklist.color, { skipChallenge: frictionless });
+    initializeOverrideModalChallenge(difficulty, { skipChallenge: frictionless });
 }
 
 // Something in the When to block section changed: redraw the calendar preview
@@ -1428,7 +1428,7 @@ export function openOverrideModal(blockId) {
 
     populateOverrideConfirmModalContent(blocklist, { block });
     const difficulty = blocklist.overrideDifficulty || { type: 'random-words', count: DEFAULT_OVERRIDE_WORDS };
-    initializeOverrideModalChallenge(difficulty, blocklist?.color);
+    initializeOverrideModalChallenge(difficulty);
 }
 
 // Close override modal
@@ -1447,11 +1447,11 @@ export function closeOverrideModal() {
     if (confirmBtn) confirmBtn.disabled = false;
 }
 
-export function initializeOverrideModalChallenge(difficulty, progressColor = null, { skipChallenge = false } = {}) {
+export function initializeOverrideModalChallenge(difficulty, { skipChallenge = false } = {}) {
     // The shared stop flow applies the focus space's unlock duration.
     const controller = getChallengeController('override');
     state.pauseChallengeSnapshot = JSON.stringify({ difficulty, skipChallenge });
-    controller.open({ difficulty, progressColor, skipChallenge });
+    controller.open({ difficulty, skipChallenge });
     updatePauseDialogDuration();
     const modal = document.getElementById('override-modal');
     modal.classList.toggle('override-frictionless', !!skipChallenge);
@@ -1771,7 +1771,6 @@ export function updatePauseDialogDuration() {
     if (!select) return;
     if (!PAUSE_MINUTE_OPTIONS.includes(Number(select.value))) select.value = String(getLastBreakMinutes(state.appData.settings));
     const never = Number(select.value) === 0;
-    document.getElementById('pause-never-warning')?.classList.toggle('hidden', !never);
     const space = state.appData.blocklists.find(bl => bl.id === state.pendingPauseSpaceId);
     getChallengeController('override').setConfirmLabel(never
         ? tSettingsFmt('switchTurnOffFmt', { name: space?.name || '' })

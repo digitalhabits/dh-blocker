@@ -577,6 +577,50 @@ fn pause_without_end_time_does_not_suppress_enforcement() {
     );
 }
 
+/// "Snooze for 2 mins" delays the whole start: websites and apps alike, and
+/// for allow spaces too. It ends by itself.
+#[test]
+fn a_snoozed_schedule_blocks_nothing_until_the_snooze_ends() {
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0);
+    let derive = |snoozed_until: u64| {
+        let all_day = json!([{
+            "startHour": 0, "startMinute": 0, "endHour": 0, "endMinute": 0,
+            "days": [0, 1, 2, 3, 4, 5, 6]
+        }]);
+        let path = write_temp_json(
+            "snoozed-schedule",
+            &json!({
+                "blocklists": [
+                    { "id": "block", "name": "Work", "mode": "blocklist",
+                      "websites": ["example.invalid"], "apps": ["Mail"] },
+                    { "id": "allow", "name": "Allow", "mode": "allowlist",
+                      "websites": ["allowed.invalid"], "apps": ["Notes"] }
+                ],
+                "activeBlocks": [],
+                "schedules": [
+                    { "blocklistId": "block", "segments": all_day, "snoozedUntil": snoozed_until },
+                    { "blocklistId": "allow", "segments": all_day, "snoozedUntil": snoozed_until }
+                ],
+                "settings": {}
+            }),
+        );
+        let counts = (
+            derive_payload(&path).1.len(),
+            derive_blocked_apps(&path).len(),
+            derive_allowed_apps(&path).len(),
+        );
+        let _ = fs::remove_file(&path);
+        counts
+    };
+    assert_eq!(derive(now + 60_000), (0, 0, 0));
+    assert_eq!(derive(now.saturating_sub(1)), (2, 1, 1));
+    // A snooze lasts 2 minutes, so one ending further off means the clock was set back.
+    assert_eq!(derive(now + 4 * 3_600_000), (2, 1, 1));
+}
+
 /// A schedule with `isPaused` and no `pauseEndTime` is switched off.
 ///
 /// This is the one shape where schedules and one-off blocks deliberately

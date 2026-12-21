@@ -14,7 +14,7 @@ import { isSchedulePausedNow, scheduleHasFutureSingleOccurrence, syncIOSSchedule
 import { saveData, syncBlockingState } from './persistence.js';
 
 import { renderBlocklists } from './blocklists.js';
-import { isScheduleSegmentActiveNow } from './schedule-editor.js';
+import { SCHEDULE_SNOOZE_MS, isScheduleSegmentActiveNow } from './schedule-editor.js';
 import { applyScheduleStartOverlayPresentation, getScheduleStartOverlayForWarningApps, playAppBlockingLetsGoVoice } from './schedule-overlay.js';
 
 import { updateManageSectionVisibility } from './settings.js';
@@ -71,11 +71,6 @@ export async function updateBlockedApps() {
     appBlockingJustStarted = (started.length ? started : appBlockingJustStarted)
         .filter((s) => runningKeys.has(spaceKey(s)));
     appBlockingPreviousSpaceKeys = runningKeys;
-    if (newlyAddedApps.length > 0 || started.length > 0) {
-        appBlockingWarningSnoozeUsed = false;
-        clearAppBlockingWarningSnoozeTimer();
-        appBlockingWarningSnoozedUntilMs = 0;
-    }
     appBlockingPreviousAppsSet = new Set(appsArray);
     // The watcher can raise the card before this sync lands; re-render so it names the new space.
     if (started.length > 0 && appBlockingWarningRows.size > 0) renderAppBlockingWarningOverlay();
@@ -127,9 +122,6 @@ let appBlockingClosedownTickInterval = null;
 /// `app_watcher.rs`. Kept in JS too so the banner can show the right
 /// countdown without a server round-trip.
 export const APP_BLOCKING_CLOSEDOWN_PREQUIT_MS = 30 * 1000;
-/// Schedule-block warnings may be snoozed once for this long before the
-/// overlay reappears (without the snooze button on the second show).
-export const APP_BLOCKING_SCHEDULE_SNOOZE_MS = 2 * 60 * 1000;
 
 export function buildAppBlockingSnoozeIconImg(size) {
     return `<img src="${snoozeIconUrl}" alt="" class="app-blocking-snooze-icon" width="${size}" height="${size}" aria-hidden="true">`;
@@ -137,45 +129,10 @@ export function buildAppBlockingSnoozeIconImg(size) {
 
 export const APP_BLOCKING_SNOOZE_ICON_IMG_12 = buildAppBlockingSnoozeIconImg(12);
 
-/** `'schedule'` | `'manual'` | null — set when apps newly enter the blocked set. */
-let appBlockingWarningSnoozeUsed = false;
-export let appBlockingWarningSnoozedUntilMs = 0;
-let appBlockingWarningSnoozeTimer = null;
-let appBlockingSnoozedBlocklistIds = [];
-let appBlockingSnoozeCardTickInterval = null;
 /** `source:blocklistId` keys of the spaces running at the last sync; null before the first. */
 let appBlockingPreviousSpaceKeys = null;
 /** The spaces that switched on at the latest start, while still running: [{ blocklistId, source }]. */
 let appBlockingJustStarted = [];
-
-export function clearAppBlockingWarningSnoozeTimer() {
-    if (appBlockingWarningSnoozeTimer !== null) {
-        window.clearTimeout(appBlockingWarningSnoozeTimer);
-        appBlockingWarningSnoozeTimer = null;
-    }
-}
-
-export function stopAppBlockingSnoozeCardTick() {
-    if (appBlockingSnoozeCardTickInterval !== null) {
-        window.clearInterval(appBlockingSnoozeCardTickInterval);
-        appBlockingSnoozeCardTickInterval = null;
-    }
-}
-
-export function ensureAppBlockingSnoozeCardTick() {
-    if (appBlockingSnoozeCardTickInterval !== null) return;
-    appBlockingSnoozeCardTickInterval = window.setInterval(() => {
-        if (appBlockingWarningSnoozedUntilMs <= Date.now()) {
-            stopAppBlockingSnoozeCardTick();
-            return;
-        }
-        if (typeof renderBlocklists === 'function') renderBlocklists();
-    }, 1000);
-}
-
-export function getActiveAppBlockingSnoozeBlocklistIds(now = Date.now()) {
-    return appBlockingWarningSnoozedUntilMs <= now ? [] : appBlockingSnoozedBlocklistIds;
-}
 
 /** Display names of the apps the card is still waiting on the user for. */
 function pendingWarningAppNames() {
@@ -214,15 +171,6 @@ export function formatAppBlockingSnoozeStartsIn(remainingMs) {
     return tSettingsFmt('blocklistScheduleStartsInDaysFmt', {
         n: String(Math.floor(mins / (24 * 60))),
     });
-}
-
-export function resetAppBlockingWarningSnoozeState() {
-    clearAppBlockingWarningSnoozeTimer();
-    stopAppBlockingSnoozeCardTick();
-    appBlockingWarningSnoozedUntilMs = 0;
-    appBlockingWarningSnoozeUsed = false;
-    appBlockingSnoozedBlocklistIds = [];
-    if (typeof renderBlocklists === 'function') renderBlocklists();
 }
 
 export function collectManualBlockedApps(now = Date.now()) {
@@ -331,28 +279,42 @@ export function findResponsibleBlocklistsForWarningApps(appNames, origins) {
     return [...new Set(findResponsibleSpacesForWarningApps(appNames, Date.now(), origins).map((s) => s.blocklist))];
 }
 
-/** Snooze is for schedule starts: offered only when every space on the card started from its schedule. */
+/** Snooze is for schedule starts, once each: offered only when every space on the card started from its schedule and was not already snoozed. */
 export function isAppBlockingWarningScheduleEligible(appNames) {
     const spaces = findResponsibleSpacesForWarningApps(appNames);
-    return spaces.length > 0 && spaces.every((s) => s.source === 'schedule');
+    return spaces.length > 0 && spaces.every((s) => s.source === 'schedule')
+        && !schedulesOfSpaces(spaces).some((s) => s.snoozedUntil);
 }
 
-export function onAppBlockingSnoozeExpired() {
-    appBlockingWarningSnoozeTimer = null;
-    appBlockingWarningSnoozedUntilMs = 0;
-    appBlockingSnoozedBlocklistIds = [];
-    stopAppBlockingSnoozeCardTick();
-    if (typeof renderBlocklists === 'function') renderBlocklists();
+const schedulesOfSpaces = (spaces) => (state.appData.schedules || [])
+    .filter((s) => spaces.some(({ blocklist }) => blocklist.id === s.blocklistId));
 
-    const unackedPids = [...appBlockingWarningRows.entries()]
-        .filter(([, row]) => isWarningRowAwaitingAck(row))
-        .map(([pid]) => pid);
-    if (unackedPids.length === 0) return;
+/**
+ * Put off the start on the card. `snoozedUntil` is saved on the schedule so
+ * everything that enforces it waits, and so it can be used only once per start.
+ * Not a pause: that would also unlock the space for editing.
+ */
+export async function snoozeScheduledStart(now = Date.now()) {
+    const schedules = schedulesOfSpaces(findResponsibleSpacesForWarningApps(pendingWarningAppNames(), now))
+        .filter((s) => isScheduleSegmentActiveNow(s, new Date(now)));
+    for (const schedule of schedules) schedule.snoozedUntil = now + SCHEDULE_SNOOZE_MS;
+    try {
+        await saveData();
+    } catch (e) {
+        for (const schedule of schedules) delete schedule.snoozedUntil;
+        console.warn('[app-blocking-ui] snooze:', e);
+        return;
+    }
+    await syncBlockingState();
+    await updateBlockedApps();
+}
 
-    renderAppBlockingWarningOverlay();
-    tauriAPI
-        .reshowBlockingWarning(unackedPids)
-        .catch((e) => console.warn('[app-blocking-ui] snooze re-show:', e));
+/** Forget a snooze once its block has ended, been stopped or moved, so the next start offers one. Returns whether any were. */
+export function clearFinishedSnoozes(now = Date.now()) {
+    const finished = (state.appData.schedules || [])
+        .filter((s) => s.snoozedUntil && !isScheduleSegmentActiveNow({ ...s, snoozedUntil: 0 }, new Date(now)));
+    for (const schedule of finished) delete schedule.snoozedUntil;
+    return finished.length > 0;
 }
 
 export function setupAppBlockingWarningOverlay() {
@@ -413,9 +375,6 @@ export function setupAppBlockingWarningOverlay() {
         if (!Number.isFinite(pid)) return;
         delivery.invalidate();
         appBlockingWarningRows.delete(pid);
-        if (appBlockingWarningRows.size === 0) {
-            resetAppBlockingWarningSnoozeState();
-        }
         renderAppBlockingWarningOverlay();
         renderAppBlockingClosedownBanner();
         void refreshPending();
@@ -426,23 +385,9 @@ export function setupAppBlockingWarningOverlay() {
     // so replay any still-awaiting PIDs from Rust, then reconcile chrome.
     void refreshPending().finally(() => reconcileBlockingWarningShell());
 
-    const snoozeBtn = document.getElementById('app-blocking-snooze-btn');
-    snoozeBtn?.addEventListener('click', () => {
-        appBlockingWarningSnoozeUsed = true;
-        appBlockingWarningSnoozedUntilMs = Date.now() + APP_BLOCKING_SCHEDULE_SNOOZE_MS;
-        appBlockingSnoozedBlocklistIds = findResponsibleBlocklistsForWarningApps(pendingWarningAppNames()).map((bl) => bl.id);
-        applyWarningOverlayPresence();
-        clearAppBlockingWarningSnoozeTimer();
-        ensureAppBlockingSnoozeCardTick();
-        if (typeof renderBlocklists === 'function') renderBlocklists();
-        appBlockingWarningSnoozeTimer = window.setTimeout(
-            onAppBlockingSnoozeExpired,
-            APP_BLOCKING_SCHEDULE_SNOOZE_MS,
-        );
-        tauriAPI
-            .snoozeBlockingWarning()
-            .catch((e) => console.warn('[app-blocking-ui] snooze:', e));
-    });
+    // Once the snooze is saved the watcher drops the warnings itself.
+    document.getElementById('app-blocking-snooze-btn')
+        ?.addEventListener('click', () => void snoozeScheduledStart());
 
     // "Let's go!" button — ack every currently-awaiting row, hide the
     // full-screen overlay immediately, and surface the in-app close-down
@@ -453,7 +398,6 @@ export function setupAppBlockingWarningOverlay() {
     const letsGoBtn = document.getElementById('app-blocking-lets-go-btn');
     letsGoBtn?.addEventListener('click', () => {
         delivery.invalidate();
-        resetAppBlockingWarningSnoozeState();
         void playAppBlockingLetsGoVoice();
         const ackedDeadlineMs = Date.now() + APP_BLOCKING_CLOSEDOWN_PREQUIT_MS;
         for (const row of appBlockingWarningRows.values()) {
@@ -519,10 +463,7 @@ export function renderAppBlockingWarningOverlay() {
 
     letsGoBtn?.removeAttribute('disabled');
 
-    const showSnooze = isAppBlockingWarningScheduleEligible(names)
-        && !appBlockingWarningSnoozeUsed
-        && appBlockingWarningSnoozedUntilMs <= Date.now();
-    snoozeBtn?.classList.toggle('hidden', !showSnooze);
+    snoozeBtn?.classList.toggle('hidden', !isAppBlockingWarningScheduleEligible(names));
 
     // Native code enters full-screen warning mode before this handler runs.
     // Show the overlay immediately so the window is never a blank white shell
@@ -572,13 +513,10 @@ export function applyWarningOverlayPresence({ reconcileNativeShell = true } = {}
     // Show the overlay only for rows the user hasn't yet acknowledged
     // — once they've clicked "Let's go!" the row gets an
     // `ackedDeadlineMs` and migrates from the overlay to the banner.
-    // Also hide while a schedule snooze is active.
-    const hasUnackedRows = [...appBlockingWarningRows.values()]
+    const inWarningMode = [...appBlockingWarningRows.values()]
         .some(isWarningRowAwaitingAck);
-    const isSnoozed = appBlockingWarningSnoozedUntilMs > Date.now();
 
-    overlay.classList.toggle('hidden', !hasUnackedRows || isSnoozed);
-    const inWarningMode = hasUnackedRows && !isSnoozed;
+    overlay.classList.toggle('hidden', !inWarningMode);
     document.documentElement.classList.toggle('app-blocking-warning-window-mode', inWarningMode);
     document.body.classList.toggle('app-blocking-warning-window-mode', inWarningMode);
 

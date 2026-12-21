@@ -11247,6 +11247,10 @@ body:not(.handset-device) .start-confirm-modal{
     flex-wrap: wrap;
     align-items: center;
     gap: 8px 10px;
+    /* The heading's line box adds ~0.23em of space above the capitals, so the
+       title looked further from the top than from the left edge. Pull it up
+       by that much so both read as the modal's padding. */
+    margin-top: calc(-0.23 * 1.45rem);
     margin-bottom: 16px;
 }
 
@@ -11920,6 +11924,14 @@ body.dark-mode .schedule-overlay-record-level-bar.is-active{
     margin-left: auto;
 }
 
+/* Keep the body scrolling inside the dialog, so it can't run over the footer. */
+@media (min-width: 719px) {
+    #schedule-overlay-customise-modal .mobile-modal-scroll-body{
+        display: flex;
+        flex-direction: column;
+    }
+}
+
 @media (max-width: 960px) {
     .schedule-overlay-customise-modal{
         padding-top: 22px;
@@ -12216,6 +12228,9 @@ body.dark-mode .challenge-text .challenge-typed{
     min-height: 80px;
     resize: none;
     overflow-y: auto;
+    /* The text wraps, so there is never anything to scroll sideways. Without
+       this, WKWebView draws a horizontal scroll bar in the empty box. */
+    overflow-x: hidden;
     /* Kill UA textarea styling that can pick a different mono face/weight */
     appearance: none;
     -webkit-appearance: none;
@@ -13409,6 +13424,7 @@ body:not(.handset-device) #start-block-confirm-modal .start-confirm-actions{
 
 body.handset-device #start-block-confirm-modal .start-confirm-header-room,
 body.handset-device #override-modal .start-confirm-header-room{
+    margin-top: 0;
     margin-bottom: 0;
     min-width: 0;
     flex: 1 1 auto;
@@ -16974,11 +16990,115 @@ body:not(.handset-device) #enter-scheduler-modal .editor-panel-back-btn:hover{
     outline-offset: 4px;
 }
 
-/* Pause duration belongs to the confirmation, never the schedule editor. */
-#override-modal .unlock-duration-row { margin: 0 0 12px; padding: 12px 0; border-top: 0; }
+/* Pause duration belongs to the confirmation, never the schedule editor. It
+   sits right under the title, before the summary card: below the card it read
+   as more information to skim past, and people missed it. */
+#override-modal .unlock-duration-row { margin: 0 0 16px; padding: 0; border-top: 0; }
+/* The menu follows its label, so the two read as one phrase ("Turn back on
+   after 30 minutes") instead of sitting at opposite edges of a wide dialog.
+   The iPhone sheet is narrow enough to keep the menu at the right edge. */
+body:not(.ios-phone) #override-modal #unlock-duration-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    /* The card's border and row padding, so the icon stands over the card's
+       own icons and the row reads as the card's heading. */
+    padding-left: 17px;
+    margin-bottom: 12px;
+}
+body:not(.ios-phone) #override-modal #unlock-duration-row > .settings-row-copy {
+    display: flex;
+    flex-direction: row;
+    flex: none;
+    align-items: center;
+    gap: 6px;
+    /* Muted, so the icon takes the same colour as the card's icons. */
+    color: var(--text-muted);
+}
+/* The label is set like the card's own row labels (.start-confirm-row-label). */
+body:not(.ios-phone) #override-modal #unlock-duration-label {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 1.45;
+    color: inherit;
+}
+.unlock-duration-icon { display: none; }
+body:not(.ios-phone) #override-modal .unlock-duration-icon { display: block; overflow: visible; }
+#override-modal .start-confirm-header-room { margin-bottom: 14px; }
+/* The reference words' line height already adds space above the first line.
+   The typing box below uses the same top padding (.challenge-input-wrap). */
+#override-modal .challenge-text { padding-top: 10px; }
 #override-modal .unlock-duration-select { max-width: 100%; }
-/* Sits 8px under the select (row padding + margin is 24px), like other hints. */
-#override-modal #pause-never-warning { margin: -16px 0 0; color: var(--text-secondary); }
+/* The typing box: the wrapper draws the border, background and focus ring,
+   and the textarea inside is a borderless scroll area inset from its edges.
+   Padding on the textarea itself is not enough: once it scrolls, WebKit lets
+   the last line run into the bottom padding and under the progress bar. Here
+   the text is clipped at the textarea's edge, so a just-wrapped line always
+   keeps a gap above the bar. Word mode (one word at a time) and the
+   frictionless stop keep their own plain input. */
+#override-modal .challenge-input-wrap { position: relative; }
+#override-modal .challenge-input-wrap > .challenge-input:not(.hidden) { display: block; }
+#override-modal .modal-content:not(.challenge-word-mode) .challenge-input-wrap {
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    background: var(--input-bg);
+    /* Top matches the reference words box above (#override-modal .challenge-text). */
+    padding: 10px 0 7px;
+}
+#override-modal.override-frictionless .challenge-input-wrap {
+    border: 0;
+    padding: 0;
+    background: none;
+}
+/* Only vertical padding and the border move to the wrapper: the horizontal
+   padding stays the shared one, so typed and reference text wrap alike (the
+   wrapper's 1px border stands in for the textarea's). */
+#override-modal .challenge-input-wrap > textarea.challenge-input {
+    padding-top: 0;
+    padding-bottom: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    outline: none;
+    box-shadow: none;
+    min-height: 0;
+    /* Exactly three lines (15px × 1.6), so a scrolled box never shows half a line. */
+    height: 72px;
+}
+/* Focus colours the box's own border rather than drawing a ring outside it.
+   The inset shadow thickens it to 2px without shifting the layout. */
+#override-modal .modal-content:not(.challenge-word-mode) .challenge-input-wrap:focus-within {
+    outline: none;
+    border-color: var(--accent-color);
+    box-shadow: inset 0 0 0 1px var(--accent-color);
+}
+body.ios #override-modal .modal-content:not(.challenge-word-mode) .challenge-input-wrap:focus-within {
+    outline: none;
+    border-color: var(--redd-teal);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--redd-teal) 20%, transparent);
+}
+/* The track covers the whole box, border included, and clips to its corners;
+   the bar lies on the bottom border. */
+#override-modal .challenge-input-wrap .challenge-progress {
+    position: absolute;
+    inset: -1px;
+    height: auto;
+    margin: 0;
+    border-radius: 8px;
+    background: transparent;
+    overflow: hidden;
+    pointer-events: none;
+}
+/* Word mode's input draws its own border, so the bar sits inside it there. */
+#override-modal .challenge-word-mode .challenge-input-wrap .challenge-progress { inset: 0; }
+#override-modal .challenge-input-wrap .challenge-progress-bar {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    height: 5px;
+    border-radius: 0 2.5px 2.5px 0;
+}
 .blocklist-resume-btn { align-self: flex-start; margin-top: 8px; padding: 4px 12px; border: 0; border-radius: 999px; background: rgba(var(--accent-rgb), 0.12); background: color-mix(in srgb, var(--redd-teal) 14%, transparent); color: var(--redd-teal); font-family: inherit; font-size: 13px; font-weight: 600; line-height: 1.35; cursor: pointer; transition: background-color 0.15s ease; }
 .blocklist-resume-btn:hover { background: color-mix(in srgb, var(--redd-teal) 24%, transparent); }
 .blocklist-resume-btn:focus-visible { outline: 2px solid var(--redd-teal); outline-offset: 2px; }
@@ -16987,12 +17107,11 @@ body:not(.handset-device) #enter-scheduler-modal .editor-panel-back-btn:hover{
    word-position label supplies progress without a second heading or meter. */
 body.ios-phone #override-modal .start-confirm-summary-card,
 body.ios-phone #override-modal .challenge-word-instruction,
-body.ios-phone #override-modal .challenge-progress,
-body.ios-phone #override-modal #pause-never-warning {
+body.ios-phone #override-modal .challenge-progress {
     display: none;
 }
 body.ios-phone #override-modal #unlock-duration-row {
-    margin: 0 0 24px;
+    margin: 0 0 20px;
     padding: 0;
 }
 body.ios-phone #override-modal .challenge-word-progress {

@@ -20,8 +20,9 @@ code paths.
   the default; each of the four can be switched to the extension path instead
   (`settings.blockingMethods`, `src-tauri/src/blocking_method.rs`). **Firefox on
   macOS** still uses the **Digital Habits: Focus extension** + native-messaging host
-  (`src-tauri/src/native_host.rs`). **Windows:** defaults to the extension + native host. Chrome, Edge, Brave,
-  and Firefox can opt into foreground address-bar UI Automation; confirmed
+  (`src-tauri/src/native_host.rs`). **Windows:** fresh installs use foreground address-bar UI Automation for Chrome,
+  Edge, Brave and Firefox. Existing installs default to the extension + native
+  host and can opt into Automation; confirmed
   native-messaging policy blocks also default Chromium browsers to Automation.
   Explicit saved choices win (see section 5.3).
 - **Compliance enforcer** (`src-tauri/src/enforcer.rs`) — 5 s scan tick,
@@ -353,13 +354,14 @@ and countdown rows render identically on Automation and extension paths.
 
 ### 5.3 Windows UI Automation and extension selection
 
-Chrome, Edge, Brave and Firefox default to Extension. Settings exposes
+On a fresh install, first launch saves Automation for Chrome, Edge, Brave and
+Firefox. Existing installs default to Extension. Settings exposes
 Automation / Extension per installed browser in `settings.blockingMethods`,
 using the same persisted selection as macOS. Missing or invalid Windows
 values mean Extension unless native-messaging policy is confirmed to block
 Chrome, Edge or Brave: those browsers default to Automation without the policy
-popup. An explicit saved selection wins over that default. This applies to
-upgrades and fresh installs alike; an installed extension is not removed.
+popup. An explicit saved selection wins over that default; an installed
+extension is not removed.
 Policy read failures retain Extension; Firefox has no supported policy fallback.
 
 - The 1 s watcher acts on the foreground window's active tab. Background
@@ -540,6 +542,12 @@ Schedule and manual app lists merge in the frontend, which sends
 `app_blocking::set_blocked_apps` the full mode-aware
 policy: `apps`, `newly_added`, `allowed_apps`, `allowlist_active`,
 `allowlist_newly_started`.
+
+**Snoozing a scheduled start** ("Snooze for 2 mins") saves `snoozedUntil` on the
+schedule. `match_schedule_now` and `isScheduleSegmentActiveNow` both treat the
+schedule as not running until then, so apps, websites and allow mode all wait and
+the normal start warning follows. It is kept until the segment ends, which is what
+limits it to once per start. It is not a pause, which would unlock editing.
 
 **Allow-mode app blocking** inverts the target set: while an allowlist with
 apps is active, any visible regular app **not** on the allowed union is hidden
