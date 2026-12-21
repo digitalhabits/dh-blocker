@@ -295,7 +295,8 @@ const schedulesOfSpaces = (spaces) => (state.appData.schedules || [])
  * Not a pause: that would also unlock the space for editing.
  */
 export async function snoozeScheduledStart(now = Date.now()) {
-    const schedules = schedulesOfSpaces(findResponsibleSpacesForWarningApps(pendingWarningAppNames(), now));
+    const schedules = schedulesOfSpaces(findResponsibleSpacesForWarningApps(pendingWarningAppNames(), now))
+        .filter((s) => isScheduleSegmentActiveNow(s, new Date(now)));
     for (const schedule of schedules) schedule.snoozedUntil = now + SCHEDULE_SNOOZE_MS;
     try {
         await saveData();

@@ -50,6 +50,14 @@ test('snoozing holds off the whole scheduled start, once, then it blocks by itse
     expect(isAppBlockingWarningScheduleEligible(['Chess'])).toBe(false);
 });
 
+test('snoozing marks only the schedule that is starting, not the space’s others', async () => {
+    vi.spyOn(tauriAPI, 'saveData').mockResolvedValue(null);
+    state.appData.schedules.push({ id: 's2', blocklistId: 'work', repeatType: 'forever', segments: [{ ...allDay, days: [] }] });
+    await snoozeScheduledStart(now);
+    expect(state.appData.schedules[0].snoozedUntil).toBe(now + 2 * MINUTE);
+    expect(state.appData.schedules[1]).not.toHaveProperty('snoozedUntil');
+});
+
 test.each([
     ['is over', { segments: [{ ...allDay, days: [] }] }],
     ['was stopped', { isPaused: true }],
