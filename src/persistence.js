@@ -105,6 +105,13 @@ export async function loadData() {
         shouldSave = true;
     }
 
+    // A fresh macOS install saves Firefox on Accessibility, so it needs no extension.
+    // Existing installs keep the unsaved extension default.
+    if (state.isMacOSDesktop && !hasSeenAnyOnboarding() && !state.appData.settings.blockingMethods?.firefox) {
+        state.appData.settings.blockingMethods = { ...state.appData.settings.blockingMethods, firefox: 'accessibility' };
+        shouldSave = true;
+    }
+
     // No default focus space: a fresh install starts empty, so the first
     // space is built by hand and teaches how the app works.
 
