@@ -37,11 +37,9 @@
 //! another, so "is it visible?" cannot be trusted to say it covers this one.
 //!
 //! More than one display: the cover goes on the display the app is full
-//! screen on. Two cases are left as they are. An app that is full screen on
-//! one display and has an ordinary window on another keeps that window in
-//! view, because a full-screen app is not asked to hide. An app that is full
-//! screen on two displays at once is covered on one, and clicking the other
-//! moves the cover there.
+//! screen on. Its ordinary windows on other displays are hidden as usual. An
+//! app that is full screen on two displays at once is covered on one, and
+//! clicking the other moves the cover there.
 //!
 //! Known limits, left as they are: an allowed and a non-allowed app side by
 //! side in Split View (the cover follows the frontmost app, so the
@@ -145,11 +143,11 @@ fn should_hold_key(
 #[derive(Default)]
 struct ShieldRuntime {
     tracker: ShieldTracker,
-    /// The display the cover should be on: where the covered app was last
-    /// seen full screen. Only a wish; the window's real frame is compared
+    /// The display the cover should be on, and the app it is for: where that
+    /// app was last seen full screen. Only a wish; the window's real frame is compared
     /// with it on the main thread each time the cover is shown, because
     /// macOS moves windows by itself when displays come and go.
-    display: Option<DisplayRect>,
+    display: Option<(u32, DisplayRect)>,
     last_payload: Option<ShieldPayload>,
     /// Short hold set by "Return to desktop" so the cover stays over the
     /// sliding full-screen Space until macOS finishes its ~400 ms Space
@@ -238,9 +236,7 @@ pub fn note_fullscreen_non_allowed(
                 return;
             }
             g.hold_until = None;
-            if display.is_some() {
-                g.display = display;
-            }
+            g.display = cover_display(g.display, pid, display);
             g.tracker.on_fullscreen_frontmost(pid)
         }
         // Failure direction: a poisoned lock means some thread panicked while
@@ -280,6 +276,18 @@ pub fn note_fullscreen_non_allowed(
     }
 }
 
+/// Where the cover goes for `pid`: the display it was just seen full screen
+/// on, else the one remembered for that same app (revealing its menu bar can
+/// hide the display for a sweep). Another app's display is never reused.
+fn cover_display(
+    remembered: Option<(u32, DisplayRect)>,
+    pid: u32,
+    seen: Option<DisplayRect>,
+) -> Option<(u32, DisplayRect)> {
+    seen.map(|d| (pid, d))
+        .or(remembered.filter(|(covered, _)| *covered == pid))
+}
+
 /// True when the primary cover window exists and is on screen.
 fn shield_window_visible(app: &AppHandle) -> bool {
     app.get_webview_window(SHIELD_LABEL)
@@ -307,6 +315,7 @@ fn clear_inner(app: Option<&AppHandle>, ignore_hold: bool) {
             }
             g.hold_until = None;
             g.last_payload = None;
+            g.display = None;
             g.missing_sweeps = 0;
             // Idle sweeps come through here every few seconds; only touch
             // the windows if a show was ever asked for.
@@ -526,7 +535,11 @@ fn show_shield_windows(app: &AppHandle) {
     let handle = app.clone();
     let _ = app.run_on_main_thread(move || {
         let (covered, returning, display) = match runtime().lock() {
-            Ok(g) => (g.tracker.active_pid, g.hold_until.is_some(), g.display),
+            Ok(g) => (
+                g.tracker.active_pid,
+                g.hold_until.is_some(),
+                g.display.map(|(_, d)| d),
+            ),
             Err(_) => return,
         };
         let frontmost = crate::app_watcher::frontmost_pid();
@@ -625,6 +638,19 @@ mod tests {
         assert!(!tracker.is_covering(43));
         assert!(!tracker.is_active());
         assert!(!tracker.on_clear());
+    }
+
+    #[test]
+    fn the_cover_never_goes_on_another_apps_display() {
+        let a = (0.0, 0.0, 1440.0, 900.0);
+        let b = (1440.0, 0.0, 1920.0, 1080.0);
+        // Seen: that display.
+        assert_eq!(cover_display(None, 1, Some(b)), Some((1, b)));
+        // Same app, display unknown this sweep: keep its own.
+        assert_eq!(cover_display(Some((1, b)), 1, None), Some((1, b)));
+        // Another app with an unknown display does not inherit app 1's.
+        assert_eq!(cover_display(Some((1, b)), 2, None), None);
+        assert_eq!(cover_display(Some((1, b)), 2, Some(a)), Some((2, a)));
     }
 
     #[test]

@@ -1681,7 +1681,9 @@ fn sweep_allowlist(
         }
 
         // A frontmost app in a native full-screen Space cannot be hidden by
-        // AppKit: cover it instead. Anything else is asked to hide.
+        // AppKit: cover it instead. It is still asked to hide, so its ordinary
+        // windows on other displays go; that hide does not hand focus away
+        // from the cover. Anything else is asked to hide.
         #[cfg(target_os = "macos")]
         if is_frontmost {
             let full_screen = fullscreen_displays.contains_key(&pid.as_u32());
@@ -1689,6 +1691,7 @@ fn sweep_allowlist(
                 fullscreen_frontmost = Some((pid.as_u32(), display_name.clone()));
             }
             if full_screen {
+                hide_allowlist_app(pid, &proc_name);
                 continue;
             }
         }
