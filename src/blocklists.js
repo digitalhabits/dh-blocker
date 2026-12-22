@@ -1,5 +1,6 @@
 // Blocklist CRUD: duplication, import/export, delete-undo, list rendering.
 // Extracted verbatim from app.js.
+import { enforceAllowLimits } from './allow-expiry.js';
 import { state } from './state.js';
 import { LEGACY_MAX_OVERRIDE_WORDS, getMaxOverrideWords, migrateOverrideDifficultyToWords } from './override-challenge.js';
 import { normalizeUnlockMinutes } from './unlock-duration.js';
@@ -103,8 +104,9 @@ function buildBlocklistCardStatusLine(bl, now = Date.now()) {
     const nowLabel = tSettings(isAllowlistBlocklist(bl) ? 'cardStatusAllowingNow' : 'cardStatusBlockingNow');
     const kind = deriveWhenToBlockKind(schedule);
     const manualAutoStarts = kind === 'manual' && !!block?.pauseEndTime;
-    const timing = manualAutoStarts ? tSettings('whenManualShort') : formatScheduleWhenSummary(kind, schedule);
-    const fullTiming = manualAutoStarts ? timing : formatScheduleWhenSummary(kind, schedule, { full: true });
+    const manualOnly = !state.isIOS && isAllowlistBlocklist(bl);
+    const timing = manualOnly ? tSettings('whenAllowSummary') : manualAutoStarts ? tSettings('whenManualShort') : formatScheduleWhenSummary(kind, schedule);
+    const fullTiming = manualOnly || manualAutoStarts ? timing : formatScheduleWhenSummary(kind, schedule, { full: true });
     // 24-hour HH:MM, matching the schedule times on the same line. Strictness caps a pause at 24 h, so it ends today or tomorrow.
     const pausedUntil = (pauseEndTime) => {
         const d = new Date(pauseEndTime);
@@ -118,7 +120,7 @@ function buildBlocklistCardStatusLine(bl, now = Date.now()) {
     if (block && !isOneOffPauseActive(block, now)) {
         status = nowLabel; tone = ' is-blocking';
     } else if (block) {
-        status = block.pauseEndTime ? pausedUntil(block.pauseEndTime) : tSettings('cardStatusOff');
+        status = block.pauseEndTime && (!manualOnly || block.pauseEndTime < block.endTime) ? pausedUntil(block.pauseEndTime) : tSettings('cardStatusOff');
     } else if (schedule) {
         if (isSchedulePausedNow(schedule, now)) {
             status = schedule.pauseEndTime ? pausedUntil(schedule.pauseEndTime) : tSettings('cardStatusOff');
@@ -658,7 +660,7 @@ export async function importBlocklistsFromFile() {
             state.appData.blocklists.push(blocklist);
             // Imported schedules arrive switched off (open-ended pause) so an
             // import never starts enforcing anything by itself.
-            if (entry.schedule?.segments?.length) {
+            if ((state.isIOS || !isAllowlistBlocklist(blocklist)) && entry.schedule?.segments?.length) {
                 state.appData.schedules.push({
                     id: crypto.randomUUID(),
                     blocklistId: blocklist.id,
@@ -854,6 +856,7 @@ export function undoDelete() {
     (pendingDelete.schedules || []).forEach(schedule => {
         state.appData.schedules.push(schedule);
     });
+    if (!state.isIOS) enforceAllowLimits(state.appData);
     void saveData();
 
     dismissUndoToast();
