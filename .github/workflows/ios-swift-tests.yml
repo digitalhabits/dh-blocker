@@ -1,0 +1,41 @@
+# Test-only changes can run Swift without waiting for a full Xcode build.
+name: iOS Swift tests
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/ios-swift-tests.yml'
+      - 'scripts/ci/test-ios-*.sh'
+      - 'test/ios/**'
+      - 'src-tauri/gen/apple/**/*.swift'
+      - 'tauri-plugin-screentime/ios/**'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/ios-swift-tests.yml'
+      - 'scripts/ci/test-ios-*.sh'
+      - 'test/ios/**'
+      - 'src-tauri/gen/apple/**/*.swift'
+      - 'tauri-plugin-screentime/ios/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-swift-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  ios-activity-timing:
+    name: iOS one-off activity timing
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Foundation-only Swift tests do not require Xcode or Screen Time
+      # entitlements, so this stays a small macOS regression job. The job name
+      # is unchanged in case branch protection requires this check by name.
+      - run: bash scripts/ci/test-ios-activity-timing.sh
+      - run: bash scripts/ci/test-ios-schedule-registration.sh
+      - run: bash scripts/ci/test-ios-schedule-data.sh
+      - run: bash scripts/ci/test-ios-start-warnings.sh
