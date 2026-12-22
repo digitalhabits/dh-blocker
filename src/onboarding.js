@@ -124,9 +124,10 @@ export async function runInitialOnboardingSequence() {
         updateOnboardingVisibility();
         return;
     }
-    // A LaunchAgent starts the window hidden. Show onboarding before waiting
-    // for the first welcome or EULA interaction, using the frontend's revision.
-    if (state.isMacOSDesktop && !hasAcceptedEula()) {
+    // A LaunchAgent starts the window hidden, and enforcement waits for every
+    // prompt below. Reveal the window whenever one of them needs a click.
+    if (state.isMacOSDesktop
+        && (!hasAcceptedEula() || shouldShowRebrandNotice() || !hasWelcomeOnboardingBeenShown())) {
         await invoke('activate_app').catch(error => console.warn('[onboarding] activate_app failed:', error));
     }
     if (!state.isIOS) {

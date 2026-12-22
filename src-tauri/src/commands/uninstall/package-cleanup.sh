@@ -1,10 +1,14 @@
 #!/bin/bash
-# Embedded in the uninstall command. Run as root with a phase and numeric UID.
+# Embedded in the uninstall command. Run as root with the caller's numeric UID.
 # Use only the shared definition and exact executable managed by the package.
+#
+# The bundle is root-owned, so only root can move it, or put it back. Do both
+# here: every step that can fail runs before the point of no return, and a
+# failure restores the bundle without asking for approval again. The first line
+# of output is the directory holding the bundle, for the caller to Trash.
 set -eu
 
-phase=$1
-invoking_uid=$2
+invoking_uid=$1
 case "$invoking_uid" in
     ''|*[!0-9]*) exit 1 ;;
 esac
@@ -12,32 +16,35 @@ bundle='/Applications/Digital Habits Blocker.app'
 agent='/Library/LaunchAgents/org.digitalhabits.blocker.plist'
 label='org.digitalhabits.blocker'
 
-case "$phase" in
-    preflight)
-        # Authorisation preflight leaves the installation intact.
-        if [ ! -d "$bundle" ] || [ ! -f "$agent" ] || [ -L "$agent" ] || [ ! -w "${agent%/*}" ]; then
-            printf 'The package installation changed before uninstall.\n' >&2
-            exit 1
-        fi
-        exit 0
-        ;;
-    commit)
-        if [ -e "$bundle" ] || [ -L "$bundle" ]; then
-            printf 'The application bundle is still at its original path.\n' >&2
-            exit 1
-        fi
-        ;;
-    *) exit 1 ;;
-esac
-
-# Enumerate active UIDs before removing the definition. If this or unlinking
-# fails, the caller can restore the bundle with its login item still in place.
-uids=$(/bin/ps -axo uid=)
-uids=$(printf '%s\n' "$uids" | /usr/bin/sort -un)
-if [ -L "$agent" ]; then
+if [ ! -d "$bundle" ] || [ -L "$bundle" ] || [ ! -f "$agent" ] || [ -L "$agent" ]; then
+    printf 'The package installation changed before uninstall.\n' >&2
     exit 1
 fi
+# Enumerate active UIDs before changing anything.
+uids=$(/bin/ps -axo uid=)
+uids=$(printf '%s\n' "$uids" | /usr/bin/sort -un)
+
+# Same volume and parent as the bundle, so each move is a single rename.
+stage=$(/usr/bin/mktemp -d "${bundle%/*}/.dh-blocker-uninstall.XXXXXX")
+staged="$stage/${bundle##*/}"
+restore() {
+    trap - EXIT
+    [ -d "$staged" ] || { /bin/rmdir "$stage" 2>/dev/null || :; return; }
+    # Another installer may have replaced the app. Never overwrite or nest.
+    if [ -e "$bundle" ] || [ -L "$bundle" ] || ! /bin/mv "$staged" "$bundle"; then
+        printf 'Could not restore the app. It is now at %s\n' "$staged" >&2
+        return
+    fi
+    /bin/rmdir "$stage" 2>/dev/null || :
+}
+trap restore EXIT
+/bin/mv "$bundle" "$staged"
 /bin/rm -f "$agent"
+trap - EXIT
+
+# The caller can now Trash the bundle without another password prompt.
+printf '%s\n' "$stage"
+/usr/sbin/chown -RP "$invoking_uid" "$stage" || echo "Could not change the owner of $stage"
 
 for uid in $uids; do
     domain="gui/$uid"
