@@ -7,8 +7,8 @@ import { chromium } from 'playwright';
 import { requireHosted } from './helpers.js';
 
 const day = 86_400_000;
-const allowed = 'allowed.dh-test.invalid';
-const outside = 'https://outside.dh-test.invalid/article';
+const allowed = 'example.org';
+const outside = 'https://example.com/article';
 const id = 'windows-edge-allow';
 
 export function checkRedirect(url, deadline) {
@@ -55,10 +55,14 @@ export async function testEdge(driver, profile, artifacts, event) {
         page = await edge.newPage({ viewport: null });
         // Keep both origins offline. Playwright never supplies the block page
         // or initiates the return navigation.
-        await page.route('https://*.dh-test.invalid/**', route => route.fulfill({
-            contentType: 'text/html', body: '<title>DH-Edge-Fixture</title><button>Read article</button>',
-        }));
+        // Edge can interpret .invalid as a search when restoring via the omnibox.
         const permitted = 'https://' + allowed + '/study';
+        await page.route(/^https?:/, route => {
+            if (![outside, permitted].includes(route.request().url())) return route.abort();
+            return route.fulfill({
+                contentType: 'text/html', body: '<title>DH-Edge-Fixture</title><button>Read article</button>',
+            });
+        });
         await page.goto(permitted);
         await page.bringToFront();
         await page.getByRole('button').click();

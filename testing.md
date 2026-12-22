@@ -528,7 +528,7 @@ plus the Safari bridge build script, MSIX scripts and the workflow itself.
 
 Use **Actions → Live Windows enforcement → Run workflow** on GitHub. Run only on a fresh GitHub-hosted Windows VM. The job builds one debug app with embedded WebDriver. It seeds a timed rule for a run-owned WinForms process, checks the warning PID, acknowledges the warning and observes a polite close. After expiry the target must reopen with its saved marker and the control must remain usable.
 
-The same job launches headed Edge with a disposable profile. Playwright serves two offline `.invalid` pages. The app saves a website-only allowlist with a backdated start and an excessively long requested duration. The Rust watcher must redirect the outside page to the bundled block page and restore it automatically at the 24-hour limit. The VM clock stays unchanged.
+The same job launches headed Edge with a disposable profile. Playwright serves offline pages on the reserved `example.com` and `example.org` domains. The app saves a website-only allowlist with a backdated start and an excessively long requested duration. The Rust watcher must redirect the outside page to the bundled block page and restore it automatically at the 24-hour limit. The VM clock stays unchanged.
 
 Failure artefacts include the event report, screenshots and driver logs. This checks UI Automation. Extension messaging, packaged installs and the full editor and override challenge flow have separate coverage.
 
