@@ -6,7 +6,7 @@ import { tauriAPI } from '../../src/tauri-api.js';
 
 let previous;
 beforeEach(() => {
-    previous = { appData: state.appData, isIOS: state.isIOS, lastBlockedDomains: state.lastBlockedDomains };
+    previous = { screentimeAuthorized: state.screentimeAuthorized, appData: state.appData, isIOS: state.isIOS, lastBlockedDomains: state.lastBlockedDomains };
     state.appData = { blocklists: [], activeBlocks: [], schedules: [], settings: {} };
     state.lastBlockedDomains = new Set();
 });
@@ -173,6 +173,7 @@ test.each([0, 10])('iOS retains manual enforcement when replacement fails on a %
     state.appData.blocklists.push({ id: 'target', websites: ['target.invalid'] }, { id: 'other', websites: ['other.invalid'] });
     state.appData.activeBlocks.push(target, { ...allow, id: 'other', blocklistId: 'other' });
     const original = structuredClone(state.appData.activeBlocks);
+    vi.spyOn(tauriAPI, 'screentimeCheckAuth').mockResolvedValue({ granted: true });
     const clear = vi.spyOn(tauriAPI, 'screentimeClearManualBlock').mockResolvedValue({ success: true });
     const save = vi.spyOn(tauriAPI, 'saveData').mockResolvedValue();
     const cancel = vi.spyOn(tauriAPI, 'screentimeCancelResume').mockResolvedValue({ success: true });
@@ -239,4 +240,50 @@ test('iOS launch restores unlimited manual and scheduled allowlists together', a
     expect(start).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
         allowedDomains: ['manual.invalid'], allowlistBlockEndMs: ALWAYS_ON_END_TIME,
     }));
+});
+
+test.each(['websites', 'apps'])('an existing excess of allowed %s cannot trap an ordinary block', async kind => {
+    const { stopFocusSpaceTarget } = await import('../../src/confirm-modals.js');
+    state.isIOS = true;
+    const now = Date.now();
+    const lists = ['one', 'two'].map(id => {
+        const items = Array.from({ length: 35 }, (_, i) => id + i + '.invalid');
+        return { id, mode: 'allowlist', websites: kind === 'websites' ? items : [],
+            iosScreenTimeSelection: { applicationTokens: kind === 'apps' ? items : [] } };
+    });
+    state.appData.blocklists = [...lists, { id: 'deny', websites: ['deny.invalid'] }];
+    state.appData.activeBlocks = state.appData.blocklists.map(({ id }) => ({
+        id, blocklistId: id, startTime: now - 1000, endTime: now + 60000,
+    }));
+    for (const name of ['saveData', 'screentimeCancelResume', 'screentimeSetStartWarnings', 'setSchedulesPlugin']) {
+        vi.spyOn(tauriAPI, name).mockResolvedValue({ success: true });
+    }
+    vi.spyOn(window, 'alert').mockImplementation(() => {});
+    const start = vi.spyOn(tauriAPI, 'screentimeStartBlock').mockImplementation(async payload => ({
+        success: payload.isManualStop === true || Math.max(payload.allowedDomains.length, payload.allowedAppTokenData.length) <= 50,
+    }));
+    const stop = await stopFocusSpaceTarget({ block: state.appData.activeBlocks[2], minutes: 0 });
+    expect(stop?.kind).toBe('removed');
+    expect(state.appData.activeBlocks.map(b => b.id)).toEqual(['one', 'two']);
+    const payload = start.mock.calls[0][0];
+    expect(payload.domains).toEqual([]);
+    expect(kind === 'apps' ? payload.allowedAppTokenData : payload.allowedDomains).toHaveLength(70);
+    expect((await syncBlockingState()).success).toBe(false);
+});
+
+test('revoked Screen Time access permits permanent removal without claiming a successful native sync', async () => {
+    const { stopFocusSpaceTarget } = await import('../../src/confirm-modals.js');
+    const allow = pausedAllowlist();
+    delete allow.isPaused;
+    const target = { ...allow, id: 'deny', blocklistId: 'deny' };
+    state.appData.blocklists.push({ id: 'deny', websites: ['deny.invalid'] });
+    state.appData.activeBlocks.push(target);
+    vi.spyOn(window, 'alert').mockImplementation(() => {});
+    vi.spyOn(tauriAPI, 'saveData').mockResolvedValue();
+    vi.spyOn(tauriAPI, 'screentimeCancelResume').mockResolvedValue({ success: true });
+    vi.spyOn(tauriAPI, 'screentimeStartBlock').mockResolvedValue({ success: false });
+    vi.spyOn(tauriAPI, 'screentimeCheckAuth').mockResolvedValue({ granted: false, status: 'denied' });
+    expect(await stopFocusSpaceTarget({ block: target, minutes: 0 })).toEqual({ kind: 'removed' });
+    expect(state.appData.activeBlocks).toEqual([allow]);
+    expect(tauriAPI.setSchedulesPlugin).not.toHaveBeenCalled();
 });

@@ -140,7 +140,7 @@ export async function saveData() {
     await tauriAPI.saveData(buildPersistedAppData());
 }
 
-export async function syncBlockingState({ resuming = null } = {}) {
+export async function syncBlockingState({ resuming = null, isManualStop = false } = {}) {
     const allDomains = new Set();
     const now = Date.now();
 
@@ -202,6 +202,7 @@ export async function syncBlockingState({ resuming = null } = {}) {
             } else {
                 console.log('[syncBlockingState] iOS: starting Screen Time block for', manualPayload.domains);
             }
+            if (isManualStop) manualPayload.isManualStop = true;
             const result = await tauriAPI.screentimeStartBlock(manualPayload);
             if (result?.success !== true) return { success: false, error: result?.error || 'Screen Time did not confirm the block' };
             state.lastBlockedDomains = new Set(manualPayload.domains);

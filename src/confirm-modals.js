@@ -1649,8 +1649,18 @@ export async function stopFocusSpaceTarget({ block = null, schedule = null, minu
     if (state.isIOS && block) {
         // Replace the manual policy in one call. Clearing first would
         // drop other spaces if Screen Time refuses the replacement.
-        const result = await syncBlockingState();
+        const result = await syncBlockingState({ isManualStop: true });
         if (!result.success) {
+            // Revocation disables shields. Keep a confirmed permanent stop in
+            // saved data so reauthorising cannot bring that block back.
+            if (outcome.kind === 'removed') {
+                const auth = await tauriAPI.screentimeCheckAuth().catch(() => null);
+                if (auth?.granted === false && ['denied', 'notDetermined'].includes(auth.status)) {
+                    state.screentimeAuthorized = false;
+                    await cancelIOSRestart(block);
+                    return outcome;
+                }
+            }
             await rollbackStop();
             await saveData();
             alert(tSettingsFmt('iosScreentimeFailedNoteFmt', { error: result.error }));

@@ -443,6 +443,23 @@ enum EffectiveAppPolicy {
 }
 
 enum IOSPolicyResolver {
+    static let exceptionLimit = 50
+
+    // A confirmed stop can only remove sources. Preserve all remaining items
+    // in the App Group and let the appliers cap legacy excess as on auto-resume.
+    static func manualLimitError(domains: [String], apps: [String], isStop: Bool) -> String? {
+        if isStop { return nil }
+        let sites = Set(domains).count
+        if sites > exceptionLimit {
+            return "Allow lists support up to 50 websites on iOS (\(sites) allowed)."
+        }
+        let tokens = Set(apps).count
+        if tokens > exceptionLimit {
+            return "Allow lists support up to 50 apps on iOS (\(tokens) allowed)."
+        }
+        return nil
+    }
+
     /// Every currently-active enforcement payload across BOTH channels:
     /// manual blocked record, manual allowlist record, and active schedule entries.
     static func allActiveEntries(now: Date = Date()) -> [ScheduleBlockData] {
@@ -501,7 +518,7 @@ enum IOSPolicyResolver {
 /// channels each store must carry the same cross-channel exception union.
 enum IOSWebPolicyApplier {
     /// Apple caps `.all(except:)` at 50 exception domains per store.
-    static let exceptionLimit = 50
+    static let exceptionLimit = IOSPolicyResolver.exceptionLimit
 
     static func reapplyWebPolicy(now: Date = Date()) {
         let manualStore = ManagedSettingsStore()
@@ -577,7 +594,7 @@ enum IOSWebPolicyApplier {
 /// app is shielded.
 enum IOSAppPolicyApplier {
     /// Apple caps `.all(except:)` at 50 exception tokens per store.
-    static let exceptionLimit = 50
+    static let exceptionLimit = IOSPolicyResolver.exceptionLimit
 
     private static func decodeAppTokens(_ tokenData: [String]) -> Set<ApplicationToken> {
         var tokens: [ApplicationToken] = []

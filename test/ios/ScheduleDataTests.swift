@@ -54,6 +54,14 @@ struct ScheduleDataTests {
             check(apps.isEmpty, "no app exceptions survive complete overlap")
         } else { check(false, "complete overlap must keep app allow mode") }
 
+        let excess = (0..<70).map { String($0) }
+        for (domains, apps) in [(excess, [String]()), ([String](), excess)] {
+            check(IOSPolicyResolver.manualLimitError(domains: domains, apps: apps, isStop: false) != nil,
+                  "reject a new over-limit allowlist")
+            check(IOSPolicyResolver.manualLimitError(domains: domains, apps: apps, isStop: true) == nil,
+                  "allow a stop despite existing excess")
+        }
+
         // Start-callback tolerance
         let morning = entry((11, 0), (13, 0))
         let early = at(10, 59, 52)

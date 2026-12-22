@@ -53,6 +53,7 @@ class RefreshActivityTokensArgs: Decodable {
 }
 
 class StartBlockArgs: Decodable {
+    let isManualStop: Bool?
     /// Legacy field: domains to BLOCK (blocklist semantics). Kept for back-compat.
     let domains: [String]
     let appTokenData: [String]?
@@ -949,24 +950,12 @@ class ScreentimePlugin: Plugin {
         }
         let args = try invoke.parseArgs(StartBlockArgs.self)
         
-        // Allowlist exceptions: never truncate — clamping an allow list over-blocks.
-        // A temporary block cannot free capacity in the underlying allowlist.
         let allowedDomains = args.allowedDomains ?? []
-        let domainCount = Set(allowedDomains).count
-        guard domainCount <= IOSWebPolicyApplier.exceptionLimit else {
-            invoke.resolve([
-                "success": false,
-                "error": "Allow lists support up to 50 websites on iOS (\(domainCount) allowed)."
-            ])
-            return
-        }
         let allowedAppTokenData = args.allowedAppTokenData ?? []
-        let appCount = Set(allowedAppTokenData).count
-        guard appCount <= IOSAppPolicyApplier.exceptionLimit else {
-            invoke.resolve([
-                "success": false,
-                "error": "Allow lists support up to 50 apps on iOS (\(appCount) allowed)."
-            ])
+        if let error = IOSPolicyResolver.manualLimitError(
+            domains: allowedDomains, apps: allowedAppTokenData, isStop: args.isManualStop == true
+        ) {
+            invoke.resolve(["success": false, "error": error])
             return
         }
 
