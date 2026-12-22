@@ -36,7 +36,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2025, macos-15]
+        os: [windows-2025, macos-15-intel]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     env:
