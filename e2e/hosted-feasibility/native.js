@@ -48,14 +48,16 @@ export function buildFixtures(root, suffix, roles = ['Target', 'Control', 'Secon
     }
     return entries;
 }
-export function launchFixture(entry, root, generation, stubborn = false) {
+export function launchFixture(entry, root, generation, { stubborn = false, resistMinimize = false } = {}) {
     requireHosted();
     const directory = path.join(entry.directory, 'state');
     mkdirSync(directory, { recursive: true });
     // Each launch must prove readiness anew; marker state intentionally survives.
     const readyBefore = existsSync(path.join(directory, 'ready')) ? readFileSync(path.join(directory, 'ready'), 'utf8') : '';
     const title = `${entry.name}-${generation}`;
-    const child = spawn(entry.binary, [directory, title, stubborn ? 'stubborn' : 'normal'], { stdio: ['ignore', 'pipe', 'pipe'] });
+    const args = [directory, title, stubborn ? 'stubborn' : 'normal'];
+    if (process.platform === 'win32' && resistMinimize) args.push('--resist-minimize');
+    const child = spawn(entry.binary, args, { stdio: ['ignore', 'pipe', 'pipe'] });
     const handle = { ...entry, directory, title, child, pid: child.pid, readyBefore };
     child.on('exit', (code, signal) => { handle.exitObservation = { code, signal, wallTime: Date.now() }; });
     assertOwned(handle, root);

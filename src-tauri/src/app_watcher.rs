@@ -21,7 +21,10 @@
 //      uses these 30 seconds to save + manually quit; the watcher
 //      stays out of the way.
 //
-//   3. **PostQuit.** When the 30 seconds elapse, we send the platform's
+//   Windows first minimizes and checks IsIconic. Only a window still
+//   accessible after verification enters the quit path (windows_block.rs).
+//
+//   3. **PostQuit.** When quitting is necessary, we send the platform's
 //      polite quit — `[NSRunningApplication terminate]` on macOS,
 //      `taskkill /PID <pid>` (no `/F`) on Windows. Both run the app's
 //      normal terminate path, including any "save changes?" sheet for
@@ -41,7 +44,10 @@
 // loginwindow, Finder, etc.
 
 use std::collections::hash_map::Entry;
-use std::collections::{BTreeMap, HashMap, HashSet};
+#[cfg(any(target_os = "macos", test))]
+use std::collections::BTreeMap;
+use std::collections::{HashMap, HashSet};
+
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
@@ -50,6 +56,9 @@ use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
+
+#[cfg(target_os = "windows")]
+mod windows_block;
 
 pub type BlockedApps = Arc<RwLock<HashSet<String>>>;
 
@@ -548,6 +557,11 @@ fn process_matches_app_label(
     // followed by `false` trips clippy::needless_bool on Windows.
     label.eq_ignore_ascii_case(&proc_name)
         || label.eq_ignore_ascii_case(stem)
+        // The general Outlook label covers both Windows clients. Exact
+        // executable rules still select only the requested client.
+        || (cfg!(target_os = "windows")
+            && label.eq_ignore_ascii_case("Microsoft Outlook")
+            && (stem.eq_ignore_ascii_case("olk") || stem.eq_ignore_ascii_case("outlook")))
         || exe_file_name_matches_label(&label, proc_exe)
         || (cfg!(target_os = "macos")
             && proc_exe.is_some_and(|exe| {
@@ -668,6 +682,7 @@ impl Handle {
             log::info!(
                 "app_watcher::set_policy: policy changed (allowlist_active={allowlist_active}); waking sweep"
             );
+            #[cfg(target_os = "macos")]
             reset_kill_failures();
             notify_wake(&self.wake);
         }
@@ -836,6 +851,7 @@ enum HideReason {
     /// elapsed. Watcher discovered the PID is gone.
     Resolved,
     /// Countdown elapsed with user active; we SIGKILLed.
+    #[cfg(target_os = "macos")]
     ForceKilled,
 }
 
@@ -953,19 +969,21 @@ fn emit_warning_hide(app: Option<&AppHandle>, pid: u32, name: &str, reason: Hide
 
 // ---- Per-PID state machine ------------------------------------------------
 
-/// Kills that keep failing (an app running as administrator cannot be closed
-/// by a normal one) stop after a few tries instead of retrying every tick for
-/// the whole block. Cleared whenever the policy changes, so a new or changed
-/// block tries again.
+/// On macOS repeated failures stop until a policy change. Windows retries
+/// the direct API without spawning a new taskkill process every second.
+#[cfg(any(target_os = "macos", test))]
 static KILL_FAILURES: Mutex<BTreeMap<u32, u8>> = Mutex::new(BTreeMap::new());
+#[cfg(any(target_os = "macos", test))]
 const MAX_KILL_FAILURES: u8 = 3;
 
+#[cfg(any(target_os = "macos", test))]
 fn kill_allowed(pid: sysinfo::Pid) -> bool {
     KILL_FAILURES.lock().map_or(true, |m| {
         m.get(&pid.as_u32()).copied().unwrap_or(0) < MAX_KILL_FAILURES
     })
 }
 
+#[cfg(any(target_os = "macos", test))]
 fn note_kill_failure(pid: sysinfo::Pid, name: &str) {
     let Ok(mut m) = KILL_FAILURES.lock() else {
         return;
@@ -981,6 +999,7 @@ fn note_kill_failure(pid: sysinfo::Pid, name: &str) {
     }
 }
 
+#[cfg(any(target_os = "macos", test))]
 fn reset_kill_failures() {
     if let Ok(mut m) = KILL_FAILURES.lock() {
         m.clear();
@@ -992,10 +1011,13 @@ enum PidPhase {
     /// First sighting. Warning overlay is up; we're waiting for the
     /// user to click "Let's go!". No quit signal sent yet.
     AwaitingUserAck,
-    /// User acknowledged. Polite Cmd-Q will be sent at `quit_at`.
+    /// User acknowledged. Start enforcement at `quit_at`.
     PreQuit { quit_at: Instant },
     /// Polite Cmd-Q has been sent. SIGKILL at `kill_at` if still alive.
+    #[cfg(any(target_os = "macos", test))]
     PostQuit { kill_at: Instant },
+    #[cfg(target_os = "windows")]
+    Windows(windows_block::Stage),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1098,7 +1120,7 @@ fn allowlist_block_started(
     explicit || (!first_policy && !was_active && now_active)
 }
 
-/// One tick of the per-PID quit state machine, decided purely from the
+/// One tick of the per-PID countdown, decided purely from the
 /// current phase and the clock.
 ///
 /// The side effects (polite quit, SIGKILL, warning teardown) stay with `sweep`
@@ -1108,9 +1130,10 @@ fn allowlist_block_started(
 enum PidStep {
     /// Stay in the current phase; nothing to do this tick.
     Hold,
-    /// PreQuit elapsed — send the polite quit, then enter PostQuit.
+    /// PreQuit elapsed — minimize on Windows or request a polite quit on macOS.
     RequestQuit,
     /// PostQuit grace elapsed — SIGKILL.
+    #[cfg(any(target_os = "macos", test))]
     ForceKill,
 }
 
@@ -1119,6 +1142,8 @@ fn next_pid_step(phase: &PidPhase, now: Instant) -> PidStep {
         // Sit tight until the user clicks Let's go. (Or until the PID
         // disappears — handled by the dropped-pids cleanup in `sweep`.)
         PidPhase::AwaitingUserAck => PidStep::Hold,
+        #[cfg(target_os = "windows")]
+        PidPhase::Windows(_) => PidStep::Hold, // windows_block owns the remaining deadlines
         PidPhase::PreQuit { quit_at } => {
             if now < *quit_at {
                 // Still inside the user's wrap-up window.
@@ -1127,6 +1152,7 @@ fn next_pid_step(phase: &PidPhase, now: Instant) -> PidStep {
                 PidStep::RequestQuit
             }
         }
+        #[cfg(any(target_os = "macos", test))]
         PidPhase::PostQuit { kill_at } => {
             if now < *kill_at {
                 // Polite quit dispatched; let the save sheet (if any) play out.
@@ -1210,11 +1236,9 @@ fn run(
         // events (install failure) allow mode polls fast enough to bounce
         // Alt-Tab promptly.
         let allow_on = allowlist_active.load(Ordering::SeqCst);
-        // Window events are for allow mode. Without it a foreground change
-        // has nothing to hide, and waking for each one would only re-read the
-        // process list more often than the timed sweep does.
+        // Also wake on restores of explicitly blocked windows.
         #[cfg(target_os = "windows")]
-        crate::window_events::set_listening(allow_on);
+        crate::window_events::set_listening(allow_on || !entries.is_empty());
         // Likewise a Space change only matters to the full-screen cover.
         #[cfg(target_os = "macos")]
         crate::workspace_events::set_space_wakes(allow_on);
@@ -1239,6 +1263,18 @@ fn run(
         if allow_on && allowlist_burst_remaining > 0 {
             allowlist_burst_remaining -= 1;
         }
+        #[cfg(target_os = "windows")]
+        let interval = entries
+            .values()
+            .filter_map(|entry| match &entry.phase {
+                PidPhase::Windows(stage) => stage.deadline(),
+                PidPhase::PreQuit { quit_at } => Some(*quit_at),
+                _ => None,
+            })
+            .min()
+            .map_or(interval, |at| {
+                interval.min(at.saturating_duration_since(Instant::now()))
+            });
         let woken = wait_for_wake(&wake, interval);
         if woken && allowlist_active.load(Ordering::SeqCst) {
             allowlist_burst_remaining = ALLOWLIST_BURST_TICKS;
@@ -1414,6 +1450,8 @@ fn sweep(
         }
     }
 
+    #[cfg(target_os = "windows")]
+    let block_windows = std::cell::OnceCell::new();
     let mut blocklist_matched: HashSet<sysinfo::Pid> = HashSet::new();
 
     for (pid, proc_) in sys.processes() {
@@ -1457,27 +1495,24 @@ fn sweep(
                         intention_only: false,
                     });
                 } else {
-                    // Mid-block app launch — the user opened a
-                    // blocked app while a block was already running,
-                    // so they already saw the warning at block start
-                    // (or chose to launch it knowing the consequences).
-                    // Fast SIGTERM (no activation flash, no Apple
-                    // Event roundtrip) + 10s grace + SIGKILL. No
-                    // overlay, no banner.
-                    log::info!(
-                        "app_watcher: mid-block sighting pid={pid} name='{name}'; SIGTERM (no warning)"
-                    );
+                    #[cfg(target_os = "macos")]
                     request_silent_quit(*pid, &name, proc_);
                     slot.insert(PidEntry {
                         matched_name,
+                        #[cfg(target_os = "macos")]
                         phase: PidPhase::PostQuit {
                             kill_at: now + POSTQUIT_GRACE,
                         },
+                        #[cfg(target_os = "windows")]
+                        phase: PidPhase::Windows(windows_block::Stage::Watching),
                         warning_raised: false,
                         intention_only: false,
                     });
                 }
             }
+            #[cfg(target_os = "windows")]
+            Entry::Occupied(_) => {}
+            #[cfg(target_os = "macos")]
             Entry::Occupied(mut slot) => match next_pid_step(&slot.get().phase, now) {
                 PidStep::Hold => {}
                 PidStep::RequestQuit => {
@@ -1515,6 +1550,22 @@ fn sweep(
                     // Phase unchanged: retry on the next tick, up to MAX_KILL_FAILURES.
                 }
             },
+        }
+        #[cfg(target_os = "windows")]
+        if let Some(entry) = entries.get_mut(pid) {
+            if next_pid_step(&entry.phase, now) == PidStep::RequestQuit {
+                entry.phase = PidPhase::Windows(windows_block::Stage::Watching);
+            }
+            if let PidPhase::Windows(stage) = &mut entry.phase {
+                stage.advance(
+                    proc_,
+                    block_windows.get_or_init(collect_user_facing_windows),
+                );
+                if matches!(stage, windows_block::Stage::Watching) && entry.warning_raised {
+                    emit_warning_hide(app, pid.as_u32(), &entry.matched_name, HideReason::Resolved);
+                    entry.warning_raised = false;
+                }
+            }
         }
     }
 
@@ -2601,11 +2652,7 @@ fn request_graceful_quit(_pid: sysinfo::Pid, _name: &str, _proc: &sysinfo::Proce
 /// just send SIGTERM directly. Modern Cocoa apps treat SIGTERM as a
 /// normal exit (cleanup runs, no UI prompt). Apps that trap SIGTERM
 /// still get caught by the 10-second SIGKILL grace.
-///
-/// On Windows there's no SIGTERM equivalent that's faster than the
-/// graceful-close path; we just `proc_.kill()` directly (TerminateProcess)
-/// since the user has already opted in by launching the blocked app.
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "macos")]
 fn request_silent_quit(pid: sysinfo::Pid, name: &str, proc_: &sysinfo::Process) {
     log::info!("app_watcher: silent quit pid={pid} name='{name}'");
     match proc_.kill_with(sysinfo::Signal::Term) {

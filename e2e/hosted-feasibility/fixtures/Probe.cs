@@ -17,6 +17,15 @@ class Probe {
         };
         Application.EnableVisualStyles();
         var form = new Form { Text = identity, Width = 480, Height = 220 };
+        // Recovery scenarios exercise the quit deadlines. Simulate an app
+        // that won't stay minimized so the watcher has to use that path.
+        if (Array.IndexOf(args, "--resist-minimize") >= 0) {
+            form.Resize += delegate {
+                if (form.WindowState == FormWindowState.Minimized) {
+                    form.WindowState = FormWindowState.Normal;
+                }
+            };
+        }
         var button = new Button { Text = "Save marker", Name = "save-marker", AccessibleName = "Save marker", Left = 130, Top = 65, Width = 220, Height = 44 };
         button.Click += delegate {
             var nonce = File.ReadAllText(Path.Combine(directory, "request"));
@@ -40,6 +49,7 @@ class Probe {
         };
         form.Shown += delegate { File.WriteAllText(Path.Combine(directory, "ready"), Process.GetCurrentProcess().Id.ToString()); timer.Start(); };
         form.FormClosing += delegate(object sender, FormClosingEventArgs close) {
+            File.WriteAllText(Path.Combine(directory, "closed-pid"), Process.GetCurrentProcess().Id.ToString());
             File.WriteAllText(Path.Combine(directory, "polite-quit"), DateTime.UtcNow.ToString("O"));
             if (args.Length > 2 && args[2] == "stubborn") close.Cancel = true;
         };

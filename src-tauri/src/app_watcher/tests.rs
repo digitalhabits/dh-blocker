@@ -1,5 +1,21 @@
 use super::*;
 
+#[cfg(target_os = "windows")]
+#[test]
+fn saved_outlook_rules_cover_new_and_classic_windows_clients() {
+    let saved = ["Microsoft Outlook".to_owned(), "OUTLOOK".to_owned()];
+    for exe in ["olk.exe", "OUTLOOK.EXE"] {
+        assert_eq!(
+            current_entry_origin(&saved, &[], false, exe, None),
+            Some(EntryOrigin::Blocklist)
+        );
+        assert!(process_is_allowed(&saved[..1], exe, None));
+    }
+    assert!(!process_matches_blocked(&saved[0], "olk-helper.exe", None));
+    assert!(!process_is_allowed(&saved[1..], "olk.exe", None));
+    assert!(!process_matches_blocked("olk", "OUTLOOK.EXE", None));
+}
+
 // The watcher's two dangerous behaviours are "force-quits the wrong
 // process" and "force-quits the right process too early". Both are
 // decided by pure functions — the protection list, the label matcher,

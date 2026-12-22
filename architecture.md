@@ -529,13 +529,30 @@ already on the Automation path).
 **1 s** while a countdown is running. On macOS, NSWorkspace launch/activation
 events wake it instead, with a 15 s safety-net sweep.
 
-Per blocked-app PID state machine:
+When a block starts, each running explicitly blocked app waits for “Let’s go!”
+and gets 30 s to save work. Apps opened mid-block skip that warning.
 
-1. **AwaitingUserAck** — show always-on-top “Let’s go!” warning; no quit yet
-2. **PreQuit** — user clicked “Let’s go!”; 30 s to save and quit manually
-3. **PostQuit** — polite quit sent (`NSRunningApplication terminate` / Windows
-   `taskkill` without `/F`)
-4. **SIGKILL** — 10 s after polite quit if PID still alive
+On macOS the watcher then requests a polite quit (SIGTERM for a mid-block
+launch) and sends SIGKILL if the process survives 10 s.
+
+On Windows, `app_watcher/windows_block.rs` tracks each explicitly blocked PID.
+The general `Microsoft Outlook` label matches both `olk.exe` and `OUTLOOK.EXE`.
+Executable-specific rules remain independent.
+
+1. Minimize all regular windows. Check `IsIconic` on fresh window snapshots,
+   allowing 500 ms for the asynchronous operation.
+2. If a window remains accessible, request a graceful `taskkill /PID` and
+   give the app 10 s to finish closing.
+3. If still accessible, request `taskkill /F` and check again after 500 ms.
+4. If needed, verify the executable path and call `TerminateProcess` on the
+   same handle. Retry this last step every second while the rule still
+   applies and a window remains accessible. Windows can deny all four steps.
+
+Explicit access denial skips that step's wait. A successful minimize, a
+tray-only process or no detectable regular window stops escalation to avoid
+killing background helpers. Background work can continue. Foreground and
+restore events wake the watcher to minimize again. Once the block ends the
+user can restore the window. A process exit clears its pending work.
 
 Protected apps (Digital Habits: Blocker itself, Finder, shell processes) are never targeted.
 Schedule and manual app lists merge in the frontend, which sends
