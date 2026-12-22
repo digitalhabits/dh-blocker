@@ -36,8 +36,7 @@ jobs:
     env:
       CARGO_TARGET_DIR: ${{ github.workspace }}/src-tauri/target
       HOSTED_ARTIFACTS_DIR: ${{ github.workspace }}/artifacts/windows-enforcement
-      HOSTED_SCENARIO: recovery
-      HOSTED_EDGE: 'true'
+      HOSTED_SCENARIO: windows-live
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

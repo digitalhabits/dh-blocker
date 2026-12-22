@@ -531,9 +531,18 @@ async function safetyScenario(kind) {
     event('safety-scenario-complete', { kind, targetPid: target.pid, minimumObservationMs: 75_000 });
 }
 describe('Hosted native app recovery feasibility', () => {
-    it('enforces and legitimately pauses a real target while its control remains usable', async () => {
+    const liveWindows = process.env.HOSTED_SCENARIO === 'windows-live';
+    const title = liveWindows ? 'enforces app and Edge policies until their deadlines'
+        : 'enforces and legitimately pauses a real target while its control remains usable';
+    it(title, async () => {
         try {
             if (process.env.HOSTED_PHASE !== 'after-restart') await setup();
+            if (liveWindows) {
+                const { testWindows } = await import('./windows-live.js');
+                await testWindows(browser, { report, root, artifacts, event, handles, recordInteraction, warningRows });
+                report.behaviour = 'PASS';
+                return;
+            }
             if (['expiry', 'restart', 'upgrade-active'].includes(process.env.HOSTED_SCENARIO)) {
                 await lifecycleScenario(process.env.HOSTED_SCENARIO);
                 return;
@@ -602,12 +611,8 @@ describe('Hosted native app recovery feasibility', () => {
             await recordInteraction(reopened, 'target-after-75s');
             await recordInteraction(control, 'control-after-75s');
             await screenshot('sustained-release');
-            event('sustained-release-complete', { minimumObservationMs: 75_000 });
-            if (process.env.HOSTED_EDGE === 'true') {
-                const { testEdge } = await import('./edge.js');
-                await testEdge(browser, report.profile, artifacts, event);
-            }
             report.behaviour = 'PASS';
+            event('sustained-release-complete', { minimumObservationMs: 75_000 });
         } catch (error) {
             report.behaviour = 'FAIL';
             report.error = { message: error.message, stack: error.stack };

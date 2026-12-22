@@ -79,6 +79,12 @@ export async function testEdge(driver, profile, artifacts, event) {
         console.log('Edge allowed the permitted page, redirected the other page and restored it at expiry');
     } catch (error) {
         event('edge-failure', { url: page?.url(), message: error.message });
+        await driver.execute(() => {
+            window.__REDDBLOCK_INTERNALS__.tauriAPI.getSystemDiagnostics()
+                .then(d => { window.__edgeHealth = d.automation; });
+        });
+        await driver.waitUntil(() => driver.execute(() => !!window.__edgeHealth), { timeout: 5000 }).catch(() => {});
+        event('edge-health', await driver.execute(() => window.__edgeHealth || {}));
         await page?.screenshot({ path: path.join(artifacts, 'edge-failure.png'), timeout: 5000 }).catch(() => {});
         throw error;
     } finally {

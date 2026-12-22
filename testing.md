@@ -131,6 +131,7 @@ The following checks run on pull requests to `main`, pushes and releases.
 | `release.yml` | macOS (.pkg) | `cargo test --lib` before signing | every release run |
 | `rust-ci.yml` | Rust unit tests | `cargo test --lib` on `macos-latest` | Desktop and shared Rust inputs, on PRs and `main` |
 | `rust-ci.yml` | Clippy (desktop) | `cargo clippy --lib --bins --tests --locked -- -D warnings` on `macos-latest` **and** `windows-latest` | Desktop and shared Rust inputs, on PRs and `main` |
+| `windows-enforcement.yml` | Live Windows enforcement | WinForms termination, recovery and Edge UI Automation on Windows Server 2025 | Relevant desktop, frontend, build and harness PRs to `main`, or manual dispatch |
 | `e2e-ci.yml` | Tier 2 (macOS + Windows) | `runIntegrationTests('full')` against a real built app over WebDriver | Tier 2 sources, `e2e/**`, `vite.config.js`, on PRs and `main` |
 
 Notes on the non-obvious choices:
@@ -522,6 +523,14 @@ Run these before merging changes to `web_automation.rs`, `native_host.rs`,
 plus the Safari bridge build script, MSIX scripts and the workflow itself.
 
 ---
+
+## Live Windows enforcement
+
+Use **Actions → Live Windows enforcement → Run workflow** on GitHub. Run only on a fresh GitHub-hosted Windows VM. The job builds one debug app with embedded WebDriver. It seeds a timed rule for a run-owned WinForms process, checks the warning PID, acknowledges the warning and observes a polite close. After expiry the target must reopen with its saved marker and the control must remain usable.
+
+The same job launches headed Edge with a disposable profile. Playwright serves two offline `.invalid` pages. The app saves a website-only allowlist with a backdated start and an excessively long requested duration. The Rust watcher must redirect the outside page to the bundled block page and restore it automatically at the 24-hour limit. The VM clock stays unchanged.
+
+Failure artefacts include the event report, screenshots and driver logs. This checks UI Automation. Extension messaging, packaged installs and the full editor and override challenge flow have separate coverage.
 
 ## Tier Comparison
 
