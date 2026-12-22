@@ -22,12 +22,28 @@ final class Delegate: NSObject, NSApplicationDelegate {
         button.frame = NSRect(x: 130, y: 65, width: 220, height: 44)
         button.setAccessibilityIdentifier("save-marker")
         window.contentView!.addSubview(button)
+        let draft = NSTextField(frame: NSRect(x: 30, y: 145, width: 410, height: 28))
+        draft.stringValue = UUID().uuidString
+        window.contentView!.addSubview(draft)
+        var previous = ""
+        var shown = ""
         window.center()
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
         write("ready", String(ProcessInfo.processInfo.processIdentifier))
         timer = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { [self] _ in
             if let nonce = try? String(contentsOf: directory.appendingPathComponent("request"), encoding: .utf8) {
+                if nonce.hasPrefix("show:") && nonce != previous {
+                    previous = nonce
+                    NSApp.unhide(nil)
+                    window.makeKeyAndOrderFront(nil)
+                    NSApp.activate(ignoringOtherApps: true)
+                    shown = !NSApp.isHidden && window.isVisible ? "visible" : "invisible"
+                }
+                if nonce.hasPrefix("window:") || nonce.hasPrefix("show:") {
+                    let state = NSApp.isHidden ? "hidden" : (window.isVisible && !window.isMiniaturized ? "visible" : "invisible")
+                    write("window-state", [nonce, String(ProcessInfo.processInfo.processIdentifier), nonce == previous ? shown : state, draft.stringValue].joined(separator: "|"))
+                }
                 write("response", nonce)
             }
         }

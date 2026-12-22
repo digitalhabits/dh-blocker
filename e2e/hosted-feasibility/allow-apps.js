@@ -1,0 +1,102 @@
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import path from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { requireHosted, until } from './helpers.js';
+import { alive, launchFixture, ready, windowState } from './native.js';
+
+// Both the policy and the application use the normal wall clock. Only the
+// initial start is backdated. No fixture is allowed to outlive the runner.
+async function changePolicy(driver, action, allowedNames, deadline) {
+    await driver.execute((step, apps, endTime) => {
+        const app = window.__REDDBLOCK_INTERNALS__;
+        window.__allowResult = null;
+        (async () => {
+            const id = 'hosted-allow';
+            if (step === 'start') {
+                const data = app.appData;
+                data.blocklists.push(
+                    { id, name: 'Allowed apps', mode: 'allowlist', apps, websites: [] },
+                    { id: 'deny', name: 'Explicit block', mode: 'blocklist', apps: [apps[1]], websites: [] },
+                );
+                data.activeBlocks.push(
+                    { id, blocklistId: id, startTime: endTime - 86400000, endTime },
+                    { id: 'deny', blocklistId: 'deny', startTime: Date.now(), endTime },
+                );
+                await app.saveData();
+                await app.updateBlockedApps();
+            } else if (step === 'pause') {
+                const block = app.appData.activeBlocks.find(b => b.id === id);
+                if (!await app.stopFocusSpaceTarget({ block, minutes: 5 })) throw new Error('Pause failed');
+            } else if (!await app.turnFocusSpaceOn(id)) throw new Error('Resume failed');
+            window.__allowResult = 'done';
+        })().catch(error => { window.__allowResult = String(error); });
+    }, action, allowedNames, deadline);
+    await driver.waitUntil(() => driver.execute(() => window.__allowResult !== null), { timeout: 10_000 });
+    assert.equal(await driver.execute(() => window.__allowResult), 'done');
+}
+
+export async function testAllowApps(driver, context, existing) {
+    requireHosted();
+    const { report, root, artifacts, event, handles, recordInteraction, warningRows } = context;
+    const launch = entry => {
+        const handle = launchFixture(entry, root, 'allow');
+        handles.push(handle);
+        return handle;
+    };
+    const control = existing?.control ?? launch(report.fixtures.control);
+    const overlap = launch(report.fixtures.secondary);
+    const target = existing?.target ?? launch(report.fixtures.target);
+    await Promise.all([control, overlap, target].map(ready));
+    const hidden = process.platform === 'win32' ? 'minimised' : 'hidden';
+    const initial = await windowState(target);
+    assert.equal(initial.state, 'visible');
+    assert.equal((await windowState(overlap)).state, 'visible');
+    const allowed = await windowState(control);
+    assert.equal(allowed.state, 'visible');
+    const check = async (label, expected) => {
+        await until(async () => {
+            const [observed, kept] = await Promise.all([windowState(target), windowState(control)]);
+            assert.deepEqual(kept, allowed, 'Allowed app lost visibility or draft');
+            assert.equal(observed.draft, initial.draft, 'Unsaved text changed');
+            return observed.state === expected;
+        }, 12_000, label + ': expected ' + expected);
+        event(label, { target: target.pid, control: control.pid, expected });
+    };
+    const deadline = Date.now() + 75_000;
+    const policy = action => changePolicy(driver, action, [control.name, overlap.name], deadline);
+    await policy('start');
+    await check('allow-start', hidden);
+    await until(async () => {
+        const rows = await warningRows();
+        assert(!rows.some(r => [target.pid, control.pid].includes(Number(r.pid))), 'Allow mode queued a quit');
+        return rows.some(r => Number(r.pid) === overlap.pid && !r.ackedDeadlineMs);
+    }, 10_000, 'Explicit block did not win over allow mode');
+    assert.equal((await windowState(overlap)).state, 'visible');
+    await driver.saveScreenshot(path.join(artifacts, 'allow-overlap.png'));
+    const acknowledgedAt = Date.now();
+    assert(await driver.execute(() => {
+        const button = document.querySelector('#app-blocking-lets-go-btn');
+        if (!button?.getClientRects().length || button.disabled) return false;
+        button.click();
+        return true;
+    }), 'Overlap acknowledgement unavailable');
+    await recordInteraction(control, 'allowed-during-enforcement');
+    assert.deepEqual(await windowState(target, true), initial, 'Owned app could not show its window');
+    await check('allow-reenforced', hidden);
+    await until(() => !alive(overlap), 45_000, 'Explicitly blocked app stayed open');
+    assert(overlap.exitObservation.wallTime - acknowledgedAt >= 29_000, 'Overlap quit before countdown');
+    assert(existsSync(path.join(overlap.directory, 'polite-quit')), 'Overlap never received a polite close');
+    await check('allow-survived-explicit-quit', hidden);
+    await policy('pause');
+    await check('allow-pause-restored', 'visible');
+    await recordInteraction(target, 'usable-while-paused');
+    await policy('resume');
+    await check('allow-resumed', hidden);
+    assert(Date.now() < deadline, 'Resume missed the original deadline');
+    await delay(deadline - Date.now());
+    await check('allow-expiry-restored', 'visible');
+    await recordInteraction(target, 'usable-after-allow-expiry');
+    await recordInteraction(control, 'allowed-after-expiry');
+    console.log('Allow-only PASS: target ' + hidden + ' twice, draft and allowed app preserved, explicit block won, pause and expiry restored access');
+}

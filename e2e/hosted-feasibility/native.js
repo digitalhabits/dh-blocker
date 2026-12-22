@@ -80,9 +80,9 @@ export async function ready(handle) {
         return read(handle.directory, 'ready') === String(handle.pid);
     }, 15_000, `No native window readiness: ${handle.name}`);
 }
-export async function heartbeat(handle, { writeRequest = writeFileSync } = {}) {
+export async function heartbeat(handle, { writeRequest = writeFileSync, prefix = '' } = {}) {
     assert(alive(handle), `Fixture no longer alive: ${handle.name}`);
-    const nonce = randomUUID();
+    const nonce = prefix + randomUUID();
     let published = false;
     let writeAttempts = 0;
     await until(() => {
@@ -105,6 +105,19 @@ export async function heartbeat(handle, { writeRequest = writeFileSync } = {}) {
     }, 4_000, `Event-loop nonce failed: ${handle.name}`);
     return nonce;
 }
+// The same nonce binds native window state and the unsaved draft to this
+// event-loop response. A stale report from a previous launch cannot pass.
+export async function windowState(handle, show = false) {
+    const nonce = await heartbeat(handle, { prefix: show ? 'show:' : 'window:' });
+    let fields;
+    await until(() => {
+        fields = read(handle.directory, 'window-state').split('|');
+        return fields[0] === nonce && fields[3]?.length === 36;
+    }, 4000, 'No matching window report from ' + handle.name);
+    assert.equal(Number(fields[1]), handle.pid, 'Wrong process reported window state');
+    return { state: fields[2], draft: fields[3] };
+}
+
 export async function interact(handle, root, label) {
     const nonce = await heartbeat(handle);
     let method = 'System Events AX button click';

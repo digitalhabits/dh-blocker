@@ -25,7 +25,7 @@ export async function testWindows(driver, { report, root, artifacts, event, hand
     assert(marker, 'Target GUI did not save its marker');
 
     // Use real persistence and app-watcher synchronisation. Only the exact
-    // run-owned target is blocked. Never install a machine-wide app allowlist.
+    // run-owned target is blocked during this first phase.
     const expiry = Date.now() + 60_000;
     await driver.execute((name, endTime) => {
         const app = window.__REDDBLOCK_INTERNALS__;
@@ -74,4 +74,5 @@ export async function testWindows(driver, { report, root, artifacts, event, hand
     await recordInteraction(control, 'control-after-release');
     event('app-recovered', { pid: reopened.pid, control: control.pid });
     console.log('Windows target closed after acknowledgement and reopened after expiry. Control stayed usable.');
+    return { target: reopened, control };
 }

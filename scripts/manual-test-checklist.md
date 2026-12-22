@@ -418,10 +418,10 @@ Persistence and time zone:
 
 ## 15. Desktop Allowlist (Allow-Mode Focus Spaces)
 
-Same channel split as blocklist mode: **macOS Safari/Chrome/Brave/Edge** enforce
-via Automation; **macOS Firefox + all Windows browsers** via the Digital Habits: Focus
-extension. App allow-mode uses the in-process app watcher (macOS + Windows;
-no Linux). Run the website checks once per channel.
+On macOS, test Safari and Chromium browsers with Automation. On Windows,
+test Edge with UI Automation. Repeat the website checks with the Focus
+extension for supported browsers, including Firefox. Run the app checks
+on both desktops using a disposable account with no important work open.
 
 Before manual checks, run the automated allowlist coverage: Tier 1 Category 14
 (`Cmd+Shift+T`), Tier 2 Group H (`runIntegrationTests('full')`), and
@@ -441,28 +441,22 @@ Before manual checks, run the automated allowlist coverage: Tier 1 Category 14
 
 ### Apps (macOS and Windows)
 
-- [ ] Start allow-mode space with 1–2 allowed apps while several non-allowed apps are open: every visible non-allowed app gets the "Let's go!" warning (allowed-app pills shown); nothing is quit before acknowledging
-- [ ] Start with **no** closable apps open: intention-only overlay appears; "Let's go!" dismisses it with no countdown
-- [ ] Mid-session: bring a non-allowed app frontmost → it is politely quit at once, no warning (SIGKILL 10 s later if it ignores the quit); background agents keep running; log line reads `allowlist sighting`
-- [ ] Switch away from a warned non-allowed app before its quit lands → quit is aborted (no longer user-facing)
-- [ ] Allowed apps and protected apps (Finder, Digital Habits: Blocker) are never targeted
-- [ ] End/stop: no further quits; previously warned apps reopen normally
+Use three ordinary, unprotected apps. Allow two, leave the third outside
+the list and type a disposable unsaved draft in it. Record the process IDs.
+For the overlap check, choose an allowed app that can safely close.
 
-### Apps: block start with non-allowed apps open (macOS and Windows)
+- [ ] The desktop Allow editor offers only manual starts. Start the space and check the “Let's go!” card shows the allowed apps without a quit countdown for the excluded app.
+- [ ] On macOS, the excluded app hides. On Windows, its windows minimise. Its process stays alive. Both allowed apps stay visible and usable after dismissing the card.
+- [ ] Bring the excluded app back. It hides or minimises again without quitting. A newly opened excluded app behaves the same way.
+- [ ] Pause the space. The excluded app returns with the same PID and draft. Resume and confirm the restriction takes effect again.
+- [ ] Stop the space and repeat with natural expiry. Windows put away by Blocker return with their contents intact. Independently hidden or minimised windows stay put. Apps remain usable afterwards.
+- [ ] While Allow is active, explicitly block one allowed app. Only that app gets a quit warning and the 30-second countdown after acknowledgement. The other allowed app stays usable and the excluded app stays running.
+- [ ] Blocker and protected system apps remain available. On macOS, check a non-allowed full-screen app is covered and becomes usable again on release.
 
-No test layer can see a real process being warned or quit. Allow-mode start
-used to skip the warning entirely (Windows) or warn about and queue the
-*allowed* app and its bundle helpers (macOS), leaving open non-allowed apps to
-be closed later as mid-block sightings. Allow e.g. Claude only; keep Claude and
-one safe non-allowed app (Calculator, Notes) open and visible, no blocklist
-space active. Log: `~/Library/Logs/com.reddblock/Digital Habits Blocker.log`
-(macOS) / `%LOCALAPPDATA%\com.reddblock\logs\Digital Habits Blocker.log`
-(Windows).
-
-- [ ] Manual start → warning names the non-allowed app only, with the ~30 s countdown; Claude is never named, warned or quit
-- [ ] Log shows `allowlist block-start` for the non-allowed app and **no** `block-start sighting` line — one naming Claude means the fix has regressed
-- [ ] Confirm the desktop Allow editor offers only manual starts. After expiry, the non-allowed app opens normally and no new warning appears.
-- [ ] After acknowledging: countdown runs, non-allowed app is politely quit, Claude stays open
+The **Live desktop enforcement** workflow checks ordinary native windows,
+repeat enforcement, pause, expiry and explicit block precedence on hosted
+Windows and macOS. Check full-screen Spaces, protected apps and existing
+window arrangements manually.
 
 ### Diagnostics
 

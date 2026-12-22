@@ -531,15 +531,21 @@ async function safetyScenario(kind) {
     event('safety-scenario-complete', { kind, targetPid: target.pid, minimumObservationMs: 75_000 });
 }
 describe('Hosted native app recovery feasibility', () => {
-    const liveWindows = process.env.HOSTED_SCENARIO === 'windows-live';
-    const title = liveWindows ? 'enforces app and Edge policies until their deadlines'
+    const liveDesktop = process.env.HOSTED_SCENARIO === 'desktop-live';
+    const title = liveDesktop ? 'enforces desktop app policies and restores access after release'
         : 'enforces and legitimately pauses a real target while its control remains usable';
     it(title, async () => {
         try {
             if (process.env.HOSTED_PHASE !== 'after-restart') await setup();
-            if (liveWindows) {
-                const { testWindows } = await import('./windows-live.js');
-                await testWindows(browser, { report, root, artifacts, event, handles, recordInteraction, warningRows });
+            if (liveDesktop) {
+                const context = { report, root, artifacts, event, handles, recordInteraction, warningRows };
+                const { testAllowApps } = await import('./allow-apps.js');
+                let existing;
+                if (process.platform === 'win32') {
+                    const { testWindows } = await import('./windows-live.js');
+                    existing = await testWindows(browser, context);
+                }
+                await testAllowApps(browser, context, existing);
                 report.behaviour = 'PASS';
                 return;
             }

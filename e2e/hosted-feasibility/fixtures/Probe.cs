@@ -24,11 +24,28 @@ class Probe {
             File.WriteAllText(Path.Combine(directory, "saved-marker"), nonce);
         };
         form.Controls.Add(button);
+        // This draft is generated once per process and is never loaded from disk.
+        var draft = new TextBox { Text = Guid.NewGuid().ToString(), Left = 30, Top = 15, Width = 400 };
+        form.Controls.Add(draft);
+        string previous = null;
+        string shown = null;
         var timer = new Timer { Interval = 200 };
         timer.Tick += delegate {
             var request = Path.Combine(directory, "request");
             try {
-                if (File.Exists(request)) File.WriteAllText(Path.Combine(directory, "response"), File.ReadAllText(request));
+                if (!File.Exists(request)) return;
+                var nonce = File.ReadAllText(request);
+                if (nonce.StartsWith("show:") && nonce != previous) {
+                    previous = nonce;
+                    form.WindowState = FormWindowState.Normal;
+                    form.Activate();
+                    shown = form.Visible && form.WindowState != FormWindowState.Minimized ? "visible" : "invisible";
+                }
+                if (nonce.StartsWith("window:") || nonce.StartsWith("show:")) {
+                    string state = !form.Visible ? "invisible" : form.WindowState == FormWindowState.Minimized ? "minimised" : "visible";
+                    File.WriteAllText(Path.Combine(directory, "window-state"), nonce + "|" + Process.GetCurrentProcess().Id + "|" + (nonce == previous ? shown : state) + "|" + draft.Text);
+                }
+                File.WriteAllText(Path.Combine(directory, "response"), nonce);
             } catch (IOException error) {
                 // A writer/reader may briefly hold this protocol file. Only
                 // sharing/lock violations defer to the next normal timer tick;

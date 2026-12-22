@@ -30,3 +30,29 @@ test('heartbeat does not swallow permanent errors or pass on an old response', a
         await assert.rejects(heartbeat(handle, { writeRequest() { throw Object.assign(new Error('busy'), { code: 'EBUSY' }); } }), /Event-loop nonce failed/);
     } finally { rmSync(directory, { recursive: true, force: true }); }
 });
+
+test('window probes bind the draft to the current request and child PID', async () => {
+    const { windowState } = await import('./native.js');
+    const { readFileSync } = await import('node:fs');
+    const directory = mkdtempSync(path.join(os.tmpdir(), 'dh-window-unit-'));
+    const handle = { directory, name: 'probe', pid: 42, child: { exitCode: null, signalCode: null } };
+    const draft = '00000000-0000-0000-0000-000000000001';
+    const file = path.join(directory, 'window-state');
+    writeFileSync(file, 'stale|42|visible|' + draft);
+    let pid = 42;
+    const timer = setInterval(() => {
+        const nonce = readFileSync(path.join(directory, 'request'), 'utf8');
+        const state = nonce.startsWith('show:') ? 'visible' : 'hidden';
+        writeFileSync(file, [nonce, pid, state, draft].join('|'));
+        writeFileSync(path.join(directory, 'response'), nonce);
+    }, 40);
+    try {
+        assert.deepEqual(await windowState(handle), { state: 'hidden', draft });
+        assert.deepEqual(await windowState(handle, true), { state: 'visible', draft });
+        pid = 43;
+        await assert.rejects(windowState(handle), /Wrong process/);
+    } finally {
+        clearInterval(timer);
+        rmSync(directory, { recursive: true, force: true });
+    }
+});
