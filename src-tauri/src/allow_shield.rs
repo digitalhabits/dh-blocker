@@ -706,6 +706,10 @@ mod tests {
 
     #[test]
     fn the_cover_names_the_allow_spaces_behind_it() {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_millis() as u64;
         let payload = payload_for(
             "spaces",
             Some(json!({
@@ -716,9 +720,9 @@ mod tests {
                     {"id": "c", "name": "Sites only", "mode": "allowlist", "apps": []}
                 ],
                 "activeBlocks": [
-                    {"blocklistId": "a", "endTime": 9999999999999u64},
-                    {"blocklistId": "b", "endTime": 9999999999999u64},
-                    {"blocklistId": "c", "endTime": 9999999999999u64}
+                    {"blocklistId": "a", "startTime": now, "endTime": now + 60_000},
+                    {"blocklistId": "b", "startTime": now, "endTime": now + 60_000},
+                    {"blocklistId": "c", "startTime": now, "endTime": now + 60_000}
                 ]
             })),
         );

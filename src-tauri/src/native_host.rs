@@ -96,6 +96,7 @@ pub fn run() -> ! {
 
     // Push once on connect.
     let (domains, blocks) = derive_payload(&data_path);
+    let mut expiry = allowlist_expiry(&blocks);
     send_payload(&domains, &blocks, false);
 
     // Background refresh: file-watch + 30 s poll. Read stdin on its
@@ -117,10 +118,17 @@ pub fn run() -> ! {
     // On any refresh signal (file-watch or poll tick), re-derive and
     // push. Stdin events only keep lifecycle/logging wired up.
     loop {
-        match rx.recv() {
-            Ok(HostEvent::Refresh) => {
+        // Wake at the absolute deadline even with a suspended WebView and
+        // a quiet extension. Keep the normal poll for other transitions.
+        let event = match expiry {
+            Some(end) => rx.recv_timeout(end.duration_since(SystemTime::now()).unwrap_or_default()),
+            None => rx.recv().map_err(|_| mpsc::RecvTimeoutError::Disconnected),
+        };
+        match event {
+            Ok(HostEvent::Refresh) | Err(mpsc::RecvTimeoutError::Timeout) => {
                 log_to_file("refresh signal; deriving payload");
                 let (domains, blocks) = derive_payload(&data_path);
+                expiry = allowlist_expiry(&blocks);
                 send_payload(&domains, &blocks, false);
             }
             // A full payload, not a bare flag: older extensions replace their
@@ -128,6 +136,7 @@ pub fn run() -> ! {
             Ok(HostEvent::OpenSettings) => {
                 let key = std::fs::read_to_string(&settings_path).unwrap_or_default();
                 let (domains, blocks) = derive_payload(&data_path);
+                expiry = allowlist_expiry(&blocks);
                 send_payload(&domains, &blocks, opens_settings_for(&key, &launcher));
             }
             Ok(HostEvent::Recv(s)) => {
@@ -389,6 +398,15 @@ fn spawn_file_watcher(
     });
 }
 
+fn allowlist_expiry(blocks: &[BlockInfo]) -> Option<SystemTime> {
+    blocks
+        .iter()
+        .filter(|block| blocklist_mode_is_allowlist(&block.mode))
+        .filter_map(|block| block.ends_at)
+        .min()
+        .and_then(|ms| UNIX_EPOCH.checked_add(Duration::from_millis(ms)))
+}
+
 fn spawn_poller(tx: mpsc::Sender<HostEvent>) {
     std::thread::spawn(move || loop {
         std::thread::sleep(POLL_INTERVAL);
@@ -466,20 +484,19 @@ pub fn derive_payload(data_path: &std::path::Path) -> (Vec<String>, Vec<BlockInf
         .map(|d| d.as_millis() as u64)
         .unwrap_or(0);
 
-    let blocklists = data
-        .get("blocklists")
-        .and_then(|v| v.as_array())
-        .cloned()
+    let mut data = (*data).clone();
+    crate::allowlist_policy::normalise_allowlist_data(&mut data, now_ms);
+    let blocklists = data["blocklists"]
+        .as_array()
+        .map(Vec::as_slice)
         .unwrap_or_default();
-    let active = data
-        .get("activeBlocks")
-        .and_then(|v| v.as_array())
-        .cloned()
+    let active = data["activeBlocks"]
+        .as_array()
+        .map(Vec::as_slice)
         .unwrap_or_default();
-    let schedules = data
-        .get("schedules")
-        .and_then(|v| v.as_array())
-        .cloned()
+    let schedules = data["schedules"]
+        .as_array()
+        .map(Vec::as_slice)
         .unwrap_or_default();
 
     let blocklist_meta = |id: &str| -> Option<BlocklistMeta> {
@@ -521,7 +538,7 @@ pub fn derive_payload(data_path: &std::path::Path) -> (Vec<String>, Vec<BlockInf
     let mut domains: std::collections::BTreeSet<String> = Default::default();
     let mut blocks: Vec<BlockInfo> = Vec::new();
 
-    for ab in &active {
+    for ab in active {
         let start = ab.get("startTime").and_then(|v| v.as_u64()).unwrap_or(0);
         let end = ab.get("endTime").and_then(|v| v.as_u64()).unwrap_or(0);
         if one_off_pause_active(ab, now_ms) || now_ms < start || now_ms >= end {
@@ -555,7 +572,7 @@ pub fn derive_payload(data_path: &std::path::Path) -> (Vec<String>, Vec<BlockInf
         }
     }
 
-    for sch in &schedules {
+    for sch in schedules {
         let m = match match_schedule_now(sch, now_ms) {
             Some(m) => m,
             None => continue,
@@ -694,102 +711,17 @@ pub fn derive_blocked_apps(data_path: &std::path::Path) -> Vec<String> {
     apps.into_iter().collect()
 }
 
-/// Effective allowed-app set for allowlist-mode blocks at `now()`.
-/// Mirrors the frontend's `collectAllowedApps` merge.
+/// Effective allowed-app set at `now()`. The website payload contains the
+/// same live manual allow blocks, including app-only spaces.
 pub fn derive_allowed_apps(data_path: &std::path::Path) -> Vec<String> {
-    let data = match crate::data_cache::read(data_path) {
-        Some(d) => d,
-        None => return vec![],
-    };
-    let now_ms = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_millis() as u64)
-        .unwrap_or(0);
-
-    let blocklists = data
-        .get("blocklists")
-        .and_then(|v| v.as_array())
-        .cloned()
-        .unwrap_or_default();
-    let active = data
-        .get("activeBlocks")
-        .and_then(|v| v.as_array())
-        .cloned()
-        .unwrap_or_default();
-    let schedules = data
-        .get("schedules")
-        .and_then(|v| v.as_array())
-        .cloned()
-        .unwrap_or_default();
-
-    let blocklist_apps = |id: &str| -> Option<(String, Vec<String>)> {
-        blocklists
-            .iter()
-            .find(|b| b.get("id").and_then(|v| v.as_str()) == Some(id))
-            .map(|b| {
-                let mode = b
-                    .get("mode")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("blocklist")
-                    .to_string();
-                let apps: Vec<String> = b
-                    .get("apps")
-                    .and_then(|v| v.as_array())
-                    .map(|a| {
-                        a.iter()
-                            .filter_map(|v| v.as_str().map(String::from))
-                            .collect()
-                    })
-                    .unwrap_or_default();
-                (mode, apps)
-            })
-    };
-
-    let mut apps: std::collections::BTreeSet<String> = Default::default();
-
-    for ab in &active {
-        let start = ab.get("startTime").and_then(|v| v.as_u64()).unwrap_or(0);
-        let end = ab.get("endTime").and_then(|v| v.as_u64()).unwrap_or(0);
-        if one_off_pause_active(ab, now_ms) || now_ms < start || now_ms >= end {
-            continue;
-        }
-        let Some(id) = ab.get("blocklistId").and_then(|v| v.as_str()) else {
-            continue;
-        };
-        let Some((mode, block_apps)) = blocklist_apps(id) else {
-            continue;
-        };
-        if !blocklist_mode_is_allowlist(&mode) {
-            continue;
-        }
-        for app in block_apps {
-            if !crate::app_watcher::is_protected_app_name(&app) {
-                apps.insert(app);
-            }
-        }
-    }
-
-    for sch in &schedules {
-        if match_schedule_now(sch, now_ms).is_none() {
-            continue;
-        }
-        let Some(id) = sch.get("blocklistId").and_then(|v| v.as_str()) else {
-            continue;
-        };
-        let Some((mode, block_apps)) = blocklist_apps(id) else {
-            continue;
-        };
-        if !blocklist_mode_is_allowlist(&mode) {
-            continue;
-        }
-        for app in block_apps {
-            if !crate::app_watcher::is_protected_app_name(&app) {
-                apps.insert(app);
-            }
-        }
-    }
-
-    apps.into_iter().collect()
+    derive_payload(data_path)
+        .1
+        .into_iter()
+        .filter(|block| blocklist_mode_is_allowlist(&block.mode))
+        .flat_map(|block| block.apps)
+        .collect::<std::collections::BTreeSet<_>>()
+        .into_iter()
+        .collect()
 }
 
 #[derive(Debug, Clone, Copy)]

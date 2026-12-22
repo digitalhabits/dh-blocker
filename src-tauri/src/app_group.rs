@@ -64,6 +64,17 @@ pub fn write_blocklist_bytes(bytes: &[u8]) -> io::Result<()> {
             "App Group container unavailable",
         ));
     };
+    // Safari's extension lives in a separate repository and reads the mirrored
+    // raw data, so apply the same desktop lifetime limits even on initial sync
+    // before the frontend has migrated the canonical file.
+    let mut data: serde_json::Value = serde_json::from_slice(bytes)?;
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0);
+    if crate::allowlist_policy::normalise_allowlist_data(&mut data, now) {
+        return atomic_write(&target, &serde_json::to_vec(&data)?);
+    }
     atomic_write(&target, bytes)
 }
 
