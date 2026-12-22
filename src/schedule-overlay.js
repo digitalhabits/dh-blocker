@@ -420,12 +420,17 @@ export async function applyOverlayMediaToElements({
     if (emojiEl) emojiEl.textContent = blocklistEmoji || '🎯';
 }
 
+/** Windows minimises blocked apps where macOS closes them, so the copy differs. */
+export function warningCopyKey(key) {
+    return state.isWindowsDesktop ? key.replace(/Html$/, 'WindowsHtml') : key;
+}
+
 export function buildDefaultWarningSummaryHtml(names, blocklistName, letsGoLabel, plural = false) {
     const apps = joinAppListWithLimit(names, 3);
     const bl = escapeHtml(blocklistName);
     const letsGo = escapeHtml(letsGoLabel || tSettings('appBlockingLetsGo'));
     const summaryKey = `appBlockingWarningSummary${names.length === 1 ? 'Single' : 'Multi'}${plural ? 'Plural' : ''}Html`;
-    return tSettingsFmt(summaryKey, { blocklist: bl, letsGo, apps });
+    return tSettingsFmt(warningCopyKey(summaryKey), { blocklist: bl, letsGo, apps });
 }
 
 function getAllowlistWarningAppInitial(name) {
@@ -448,7 +453,7 @@ function buildAllowlistWarningNoteHtml(warnedNames, letsGoLabel) {
     const summaryKey = warnedNames.length === 1
         ? 'appBlockingAllowlistActionSingleWarnedHtml'
         : 'appBlockingAllowlistActionMultiWarnedHtml';
-    return tSettingsFmt(summaryKey, { warnedApps, letsGo });
+    return tSettingsFmt(warningCopyKey(summaryKey), { warnedApps, letsGo });
 }
 
 export function getScheduleOverlayAppsPreviewList(blocklist) {

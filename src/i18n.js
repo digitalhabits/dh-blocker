@@ -566,6 +566,23 @@ export const SETTINGS_TRANSLATIONS = {
         appBlockingClosedownFinalSingleHtml: 'Closing {apps} now…',
         appBlockingClosedownFinalMultiHtml:
             'Closing {apps} now — saving any pending dialogs in them…',
+        // Windows minimises blocked apps, and closes them only if that fails.
+        appBlockingWarningSummarySingleWindowsHtml:
+            '<strong>{blocklist}</strong> is starting — time to wrap up.<br>When you click <strong>{letsGo}</strong>, we’ll give you 30 seconds to save your work in {apps}, then we’ll minimise it. If that doesn’t work, we’ll close it.',
+        appBlockingWarningSummaryMultiWindowsHtml:
+            '<strong>{blocklist}</strong> is starting — time to wrap up.<br>When you click <strong>{letsGo}</strong>, we’ll give you 30 seconds to save your work in {apps}, then we’ll minimise them. If that doesn’t work, we’ll close them.',
+        appBlockingWarningSummarySinglePluralWindowsHtml:
+            '<strong>{blocklist}</strong> are starting — time to wrap up.<br>When you click <strong>{letsGo}</strong>, we’ll give you 30 seconds to save your work in {apps}, then we’ll minimise it. If that doesn’t work, we’ll close it.',
+        appBlockingWarningSummaryMultiPluralWindowsHtml:
+            '<strong>{blocklist}</strong> are starting — time to wrap up.<br>When you click <strong>{letsGo}</strong>, we’ll give you 30 seconds to save your work in {apps}, then we’ll minimise them. If that doesn’t work, we’ll close them.',
+        appBlockingAllowlistActionSingleWarnedWindowsHtml:
+            'When you click <strong>{letsGo}</strong>, we’ll give you 30 seconds to save your work in {warnedApps}, then we’ll minimise it.',
+        appBlockingAllowlistActionMultiWarnedWindowsHtml:
+            'When you click <strong>{letsGo}</strong>, we’ll give you 30 seconds to save your work in {warnedApps}, then we’ll minimise them.',
+        appBlockingClosedownCountdownWindowsHtml:
+            'Minimising {apps} in <strong>{seconds}s</strong> — save your work now.',
+        appBlockingClosedownFinalSingleWindowsHtml: 'Minimising {apps} now…',
+        appBlockingClosedownFinalMultiWindowsHtml: 'Minimising {apps} now…',
         appBlockingListMoreFmt: '{n} more',
         settingsFeedbackFooterHtml:
             'Feedback or suggestions? <a href="https://github.com/digitalhabits/dh-blocker/issues" target="_blank" rel="noopener noreferrer">Open an issue on GitHub</a> or email <a href="mailto:team@digitalhabits.org">team@digitalhabits.org</a>.',
@@ -1558,6 +1575,23 @@ export const SETTINGS_TRANSLATIONS = {
         appBlockingClosedownFinalSingleHtml: 'Lukker {apps} nu…',
         appBlockingClosedownFinalMultiHtml:
             'Lukker {apps} nu — giver eventuelle åbne dialoger tid i dem…',
+        // Windows minimises blocked apps, and closes them only if that fails.
+        appBlockingWarningSummarySingleWindowsHtml:
+            '<strong>{blocklist}</strong> starter — tid til at runde af.<br>Når du klikker på <strong>{letsGo}</strong>, får du 30 sekunder til at gemme dit arbejde i {apps}, derefter minimeres den. Hvis det ikke lykkes, lukkes den ned.',
+        appBlockingWarningSummaryMultiWindowsHtml:
+            '<strong>{blocklist}</strong> starter — tid til at runde af.<br>Når du klikker på <strong>{letsGo}</strong>, får du 30 sekunder til at gemme dit arbejde i {apps}, derefter minimeres de. Hvis det ikke lykkes, lukkes de ned.',
+        appBlockingWarningSummarySinglePluralWindowsHtml:
+            '<strong>{blocklist}</strong> starter — tid til at runde af.<br>Når du klikker på <strong>{letsGo}</strong>, får du 30 sekunder til at gemme dit arbejde i {apps}, derefter minimeres den. Hvis det ikke lykkes, lukkes den ned.',
+        appBlockingWarningSummaryMultiPluralWindowsHtml:
+            '<strong>{blocklist}</strong> starter — tid til at runde af.<br>Når du klikker på <strong>{letsGo}</strong>, får du 30 sekunder til at gemme dit arbejde i {apps}, derefter minimeres de. Hvis det ikke lykkes, lukkes de ned.',
+        appBlockingAllowlistActionSingleWarnedWindowsHtml:
+            'Når du klikker på <strong>{letsGo}</strong>, får du 30 sekunder til at gemme dit arbejde i {warnedApps}, derefter minimeres den.',
+        appBlockingAllowlistActionMultiWarnedWindowsHtml:
+            'Når du klikker på <strong>{letsGo}</strong>, får du 30 sekunder til at gemme dit arbejde i {warnedApps}, derefter minimeres de.',
+        appBlockingClosedownCountdownWindowsHtml:
+            'Minimerer {apps} om <strong>{seconds} sek.</strong> — gem dit arbejde nu.',
+        appBlockingClosedownFinalSingleWindowsHtml: 'Minimerer {apps} nu…',
+        appBlockingClosedownFinalMultiWindowsHtml: 'Minimerer {apps} nu…',
         appBlockingListMoreFmt: '{n} flere',
         settingsFeedbackFooterHtml:
             'Feedback eller forslag? <a href="https://github.com/digitalhabits/dh-blocker/issues" target="_blank" rel="noopener noreferrer">Opret et issue på GitHub</a> eller skriv til <a href="mailto:team@digitalhabits.org">team@digitalhabits.org</a>.',
@@ -2533,6 +2567,23 @@ export const SETTINGS_TRANSLATIONS = {
         appBlockingClosedownCountdownHtml: '{apps} 将在 <strong>{seconds}</strong> 秒后关闭。',
         appBlockingClosedownFinalSingleHtml: '正在关闭 {apps}...',
         appBlockingClosedownFinalMultiHtml: '正在关闭 {apps}...',
+        // Windows minimises blocked apps, and closes them only if that fails.
+        appBlockingWarningSummarySingleWindowsHtml:
+            '<strong>{blocklist}</strong> 即将开始 — 是时候收尾了。<br>点击 <strong>{letsGo}</strong> 后，你有 30 秒保存 {apps} 中的工作，然后我们会将它最小化。如果无法最小化，我们会关闭它。',
+        appBlockingWarningSummaryMultiWindowsHtml:
+            '<strong>{blocklist}</strong> 即将开始 — 是时候收尾了。<br>点击 <strong>{letsGo}</strong> 后，你有 30 秒保存 {apps} 中的工作，然后我们会将它们最小化。如果无法最小化，我们会关闭它们。',
+        appBlockingWarningSummarySinglePluralWindowsHtml:
+            '<strong>{blocklist}</strong> 即将开始 — 是时候收尾了。<br>点击 <strong>{letsGo}</strong> 后，你有 30 秒保存 {apps} 中的工作，然后我们会将它最小化。如果无法最小化，我们会关闭它。',
+        appBlockingWarningSummaryMultiPluralWindowsHtml:
+            '<strong>{blocklist}</strong> 即将开始 — 是时候收尾了。<br>点击 <strong>{letsGo}</strong> 后，你有 30 秒保存 {apps} 中的工作，然后我们会将它们最小化。如果无法最小化，我们会关闭它们。',
+        appBlockingAllowlistActionSingleWarnedWindowsHtml:
+            '点击 <strong>{letsGo}</strong> 后，你有 30 秒保存 {warnedApps} 中的工作，然后我们会将它最小化。',
+        appBlockingAllowlistActionMultiWarnedWindowsHtml:
+            '点击 <strong>{letsGo}</strong> 后，你有 30 秒保存 {warnedApps} 中的工作，然后我们会将它们最小化。',
+        appBlockingClosedownCountdownWindowsHtml:
+            '{apps} 将在 <strong>{seconds}</strong> 秒后最小化。',
+        appBlockingClosedownFinalSingleWindowsHtml: '正在最小化 {apps}...',
+        appBlockingClosedownFinalMultiWindowsHtml: '正在最小化 {apps}...',
         appBlockingListMoreFmt: '另有 {n} 个',
         settingsFeedbackFooterHtml: '有反馈或需要帮助？请联系 <a href="mailto:team@digitalhabits.org">team@digitalhabits.org</a>。',
         madeWith: '用心制作',
