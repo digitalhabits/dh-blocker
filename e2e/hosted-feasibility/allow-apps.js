@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { requireHosted, until } from './helpers.js';
@@ -15,6 +15,13 @@ async function changePolicy(driver, action, allowedNames, deadline) {
             const id = 'hosted-allow';
             if (step === 'start') {
                 const data = app.appData;
+                // The preceding Edge probe deliberately submitted an overlong
+                // interval. Only the persisted copy has Rust's corrected end.
+                const saved = await app.tauriAPI.loadData();
+                if (saved.activeBlocks.some(b => b.endTime > Date.now())) {
+                    throw new Error('Previous test policy is still active');
+                }
+                data.activeBlocks = saved.activeBlocks;
                 data.blocklists.push(
                     { id, name: 'Allowed apps', mode: 'allowlist', apps, websites: [] },
                     { id: 'deny', name: 'Explicit block', mode: 'blocklist', apps: [apps[1]], websites: [] },
@@ -66,6 +73,9 @@ export async function testAllowApps(driver, context, existing) {
     const deadline = Date.now() + 75_000;
     const policy = action => changePolicy(driver, action, [control.name, overlap.name], deadline);
     await policy('start');
+    const saved = JSON.parse(readFileSync(report.profile.file, 'utf8'));
+    assert.equal(saved.activeBlocks.find(b => b.id === 'hosted-allow')?.endTime, deadline);
+    event('allow-policy-persisted', { deadline, target: target.name, allowed: [control.name, overlap.name] });
     await check('allow-start', hidden);
     await until(async () => {
         const rows = await warningRows();
