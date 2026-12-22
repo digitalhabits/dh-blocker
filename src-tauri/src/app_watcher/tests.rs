@@ -483,6 +483,60 @@ fn window_events_stop_the_fast_allowlist_poll_without_slowing_anything_else() {
     );
 }
 
+fn tracked(phase: PidPhase) -> PidEntry {
+    PidEntry {
+        matched_name: "Notepad".into(),
+        phase,
+        warning_raised: false,
+        intention_only: false,
+    }
+}
+
+#[test]
+fn an_app_awaiting_acknowledgement_or_quit_keeps_the_active_cadence() {
+    let now = Instant::now();
+    assert!(!has_active_entries(&HashMap::new(), true));
+    for phase in [
+        PidPhase::AwaitingUserAck,
+        PidPhase::PreQuit { quit_at: now },
+        PidPhase::PostQuit { kill_at: now },
+    ] {
+        let entries = HashMap::from([(sysinfo::Pid::from_u32(1), tracked(phase))]);
+        assert!(has_active_entries(&entries, true), "{entries:?}");
+    }
+}
+
+#[cfg(target_os = "windows")]
+#[test]
+fn a_minimized_blocked_app_does_not_hold_the_active_cadence() {
+    use windows_block::Stage;
+
+    let interval = |entries: &HashMap<sysinfo::Pid, PidEntry>, events: Option<Duration>| {
+        next_poll_interval(
+            has_active_entries(entries, events.is_some()),
+            false,
+            false,
+            0,
+            events,
+        )
+    };
+    let hooks = Some(WINDOW_EVENTS_SAFETY_NET);
+    let mut entries = HashMap::from([(
+        sysinfo::Pid::from_u32(1),
+        tracked(PidPhase::Windows(Stage::Watching)),
+    )]);
+    assert_eq!(interval(&entries, hooks), WINDOW_EVENTS_SAFETY_NET);
+    // Nothing reports a restore without the hooks.
+    assert_eq!(interval(&entries, None), POLL_INTERVAL_ACTIVE);
+
+    // One app still being enforced keeps the whole loop on the fast cadence.
+    entries.insert(
+        sysinfo::Pid::from_u32(2),
+        tracked(PidPhase::Windows(Stage::Retry(Instant::now()))),
+    );
+    assert_eq!(interval(&entries, hooks), POLL_INTERVAL_ACTIVE);
+}
+
 #[test]
 fn allowlist_poll_cadence_bursts_after_event_wake_then_returns_to_safety_net() {
     let mac = Some(EVENTED_SAFETY_NET);

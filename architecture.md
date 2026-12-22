@@ -526,7 +526,9 @@ already on the Automation path).
 ## 8) App blocking watcher
 
 `src-tauri/src/app_watcher.rs` — in-process sysinfo poll: **2 s** idle,
-**1 s** while a countdown is running. On macOS, NSWorkspace launch/activation
+**1 s** while a countdown is running. A blocked Windows app that is minimised
+or only in the tray does not count, unless the window hooks failed to install.
+On macOS, NSWorkspace launch/activation
 events wake it instead, with a 15 s safety-net sweep.
 
 When a block starts, each running explicitly blocked app waits for “Let’s go!”

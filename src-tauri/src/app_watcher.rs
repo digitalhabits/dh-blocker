@@ -72,7 +72,8 @@ use crate::window_inventory::user_facing_window_pids;
 /// versus the old fixed 1s sweep.
 const POLL_INTERVAL: Duration = Duration::from_millis(2000);
 /// Faster cadence while at least one PID is mid-countdown (PreQuit /
-/// PostQuit) so the warning overlay and grace timers stay responsive.
+/// PostQuit) so the warning overlay and grace timers stay responsive. See
+/// `has_active_entries` for tracked apps that do not need it.
 const POLL_INTERVAL_ACTIVE: Duration = Duration::from_millis(1000);
 /// Fast follow-up cadence during the brief burst after an event wake, so a
 /// newly launched app whose window maps slightly after launch is caught right
@@ -169,16 +170,30 @@ fn wait_for_wake(wake: &WakePair, timeout: Duration) -> bool {
     woken
 }
 
+/// Whether any tracked app still needs the active cadence.
+///
+/// A blocked Windows app that is minimised or only in the tray stays tracked
+/// for as long as it runs, with nothing left to time. Restoring it or bringing
+/// it to the foreground wakes the watcher, so it can wait for the safety net.
+/// Failure direction: a window that reappears without either event stays up
+/// for `WINDOW_EVENTS_SAFETY_NET` at most. Without the hooks nothing would
+/// report a restore, so those apps keep the active cadence.
+fn has_active_entries(entries: &HashMap<sysinfo::Pid, PidEntry>, events_active: bool) -> bool {
+    entries
+        .values()
+        .any(|entry| !(events_active && entry.phase.is_waiting_for_window()))
+}
+
 /// Choose the next sleep interval for the watcher loop.
 /// Pure function so cadence transitions can be asserted without sleeping.
 fn next_poll_interval(
-    has_entries: bool,
+    has_active_entries: bool,
     allowlist_warn_pending: bool,
     allowlist_active: bool,
     allowlist_burst_remaining: u8,
     evented_safety_net: Option<Duration>,
 ) -> Duration {
-    if has_entries {
+    if has_active_entries {
         POLL_INTERVAL_ACTIVE
     } else if allowlist_warn_pending {
         Duration::from_millis(500)
@@ -1020,6 +1035,21 @@ enum PidPhase {
     Windows(windows_block::Stage),
 }
 
+impl PidPhase {
+    /// Tracked, but with no usable window and no deadline: only a window
+    /// appearing can move it on. macOS has no such phase.
+    fn is_waiting_for_window(&self) -> bool {
+        #[cfg(target_os = "windows")]
+        {
+            matches!(self, Self::Windows(windows_block::Stage::Watching))
+        }
+        #[cfg(not(target_os = "windows"))]
+        {
+            false
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum EntryOrigin {
     Blocklist,
@@ -1254,7 +1284,7 @@ fn run(
         #[cfg(not(target_os = "macos"))]
         let burst = allowlist_burst_remaining;
         let interval = next_poll_interval(
-            !entries.is_empty(),
+            has_active_entries(&entries, evented.is_some()),
             allowlist_warn_pending.load(Ordering::SeqCst),
             allow_on,
             burst,
