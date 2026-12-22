@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { command } from './native.js';
 import { readFileSync } from 'node:fs';
 import { chromium } from 'playwright';
 import { requireHosted } from './helpers.js';
@@ -46,19 +48,26 @@ async function startAllowlist(driver) {
 export async function testEdge(driver, profile, artifacts, event) {
     requireHosted();
     assert.equal(process.platform, 'win32');
-    const edge = await chromium.launch({ channel: 'msedge', headless: false, args: ['--no-first-run'] });
+    const edge = await chromium.launch({ channel: 'msedge', headless: false, args: ['--no-first-run', '--start-maximized'] });
     let page;
     try {
-        page = await edge.newPage();
+        page = await edge.newPage({ viewport: null });
         // Keep both origins offline. Playwright never supplies the block page
         // or initiates the return navigation.
         await page.route('https://*.dh-test.invalid/**', route => route.fulfill({
-            contentType: 'text/html', body: '<title>Fixture</title><button>Read article</button>',
+            contentType: 'text/html', body: '<title>DH-Edge-Fixture</title><button>Read article</button>',
         }));
         const permitted = 'https://' + allowed + '/study';
         await page.goto(permitted);
         await page.bringToFront();
         await page.getByRole('button').click();
+        const session = await edge.newBrowserCDPSession();
+        const { processInfo } = await session.send('SystemInfo.getProcessInfo');
+        const owner = processInfo.find(p => p.type === 'browser');
+        assert(owner?.id > 0, 'No Edge browser PID');
+        const focus = fileURLToPath(new URL('./fixtures/focus-edge.ps1', import.meta.url));
+        const active = command('powershell.exe', ['-NoProfile', '-File', focus, '-BrowserPid', String(owner.id)]);
+        event('edge-foreground', { active });
         const deadline = await startAllowlist(driver);
         const saved = JSON.parse(readFileSync(profile.file, 'utf8'));
         assert.equal(saved.activeBlocks.find(b => b.id === id)?.endTime, deadline);
