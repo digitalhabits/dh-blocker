@@ -95,6 +95,10 @@ function toggleEditorSection(key) {
 
 // ── When to block ─────────────────────────────────────────────────────────
 
+function isManualOnlyEditor() {
+    return !state.isIOS && getSelectedBlocklistModalMode() === 'allowlist';
+}
+
 export function getWhenToBlockKind() {
     return WHEN_TO_BLOCK_KINDS.includes(state.editorKind) ? state.editorKind : 'manual';
 }
@@ -105,7 +109,7 @@ export function getWhenToBlockKind() {
  * flipping back restores what was there.
  */
 export function setWhenToBlockKind(kind, { fromUser = false } = {}) {
-    const allow = getSelectedBlocklistModalMode() === 'allowlist';
+    const allow = isManualOnlyEditor();
     document.getElementById('when-kind-toggle')?.classList.toggle('hidden', allow);
     const hint = document.getElementById('when-manual-hint');
     if (hint) hint.textContent = tSettings(allow ? 'whenAllowHint' : 'whenManualHint');
@@ -230,7 +234,7 @@ export function applyEditorScheduleForBlocklist(blocklistId) {
     const existingIndex = state.appData.schedules.findIndex((s) => s.blocklistId === blocklistId);
     const existing = existingIndex >= 0 ? state.appData.schedules[existingIndex] : null;
 
-    if (when.kind === 'manual' || state.appData.blocklists.some(bl => bl.id === blocklistId && bl.mode === 'allowlist')) {
+    if (when.kind === 'manual' || (!state.isIOS && state.appData.blocklists.some(bl => bl.id === blocklistId && bl.mode === 'allowlist'))) {
         if (!existing) return false;
         state.appData.schedules.splice(existingIndex, 1);
         return true;
@@ -414,7 +418,7 @@ export function updateEditorSummaries() {
     setSummary('what', formatEditorItemCounts(counts));
 
     const kind = getWhenToBlockKind();
-    let whenText = getSelectedBlocklistModalMode() === 'allowlist'
+    let whenText = isManualOnlyEditor()
         ? tSettings('whenAllowSummary') : formatScheduleWhenSummary(kind, { segments: state.scheduleSegments });
     if (kind !== 'manual' && getUntilMode() === 'date' && state.scheduleRepeatDate) {
         whenText += ` · ${tSettingsFmt('untilDateSummaryFmt', { date: formatDateForDisplay(new Date(state.scheduleRepeatDate)) })}`;
@@ -632,7 +636,7 @@ export function applyFocusSpaceEditorLanguage() {
     setText('when-kind-daily', tSettings('whenDaily'));
     setText('when-kind-weekly', tSettings('whenWeekly'));
     setText('when-kind-manual', tSettings('whenManual'));
-    setText('when-manual-hint', tSettings(getSelectedBlocklistModalMode() === 'allowlist' ? 'whenAllowHint' : 'whenManualHint'));
+    setText('when-manual-hint', tSettings(isManualOnlyEditor() ? 'whenAllowHint' : 'whenManualHint'));
     setText('add-segment-label', tSettings('add'));
     setText('until-label', tSettings('untilLabel'));
     setText('until-forever', tSettings('untilWhenIStop'));

@@ -54,7 +54,7 @@ export async function loadData() {
         shouldSave = true;
     }
     state.appData.blocklists = (state.appData.blocklists || []).map((bl) => normalizeBlocklist(bl));
-    if (enforceAllowLimits(state.appData)) shouldSave = true;
+    if (!state.isIOS && enforceAllowLimits(state.appData)) shouldSave = true;
     if (migrateLegacyQuickStartBlocklists(state.appData)) {
         shouldSave = true;
     }
