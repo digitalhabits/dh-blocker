@@ -6,6 +6,10 @@ final class Delegate: NSObject, NSApplicationDelegate {
     let identity = CommandLine.arguments[2]
     var window: NSWindow!
     var timer: Timer!
+    var unhideCount = 0
+    func applicationDidUnhide(_ notification: Notification) {
+        unhideCount += 1
+    }
     func write(_ name: String, _ value: String) {
         try! value.write(to: directory.appendingPathComponent(name), atomically: true, encoding: .utf8)
     }
@@ -26,7 +30,7 @@ final class Delegate: NSObject, NSApplicationDelegate {
         draft.stringValue = UUID().uuidString
         window.contentView!.addSubview(draft)
         var previous = ""
-        var shown = ""
+        var beforeShow = 0
         window.center()
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
@@ -35,14 +39,17 @@ final class Delegate: NSObject, NSApplicationDelegate {
             if let nonce = try? String(contentsOf: directory.appendingPathComponent("request"), encoding: .utf8) {
                 if nonce.hasPrefix("show:") && nonce != previous {
                     previous = nonce
+                    beforeShow = unhideCount
                     NSApp.unhide(nil)
                     window.makeKeyAndOrderFront(nil)
                     NSApp.activate(ignoringOtherApps: true)
-                    shown = !NSApp.isHidden && window.isVisible ? "visible" : "invisible"
                 }
+                // AppKit unhides asynchronously. A second hide can arrive before
+                // the next timer tick, so require a fresh native notification.
+                if nonce == previous && unhideCount == beforeShow { return }
                 if nonce.hasPrefix("window:") || nonce.hasPrefix("show:") {
                     let state = NSApp.isHidden ? "hidden" : (window.isVisible && !window.isMiniaturized ? "visible" : "invisible")
-                    write("window-state", [nonce, String(ProcessInfo.processInfo.processIdentifier), nonce == previous ? shown : state, draft.stringValue].joined(separator: "|"))
+                    write("window-state", [nonce, String(ProcessInfo.processInfo.processIdentifier), nonce == previous ? "visible" : state, draft.stringValue].joined(separator: "|"))
                 }
                 write("response", nonce)
             }
