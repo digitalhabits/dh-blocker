@@ -45,6 +45,20 @@ export const screens = [
         platform: 'windows', viewport: DESKTOP,
     },
     {
+        name: 'pause-allow-expiry', platform: 'windows', viewport: DESKTOP,
+        fixture: {
+            ...fixtures.manualRunning,
+            blocklists: [{ ...fixtures.manualRunning.blocklists[0], mode: 'allowlist', name: 'Writing' }],
+            activeBlocks: [{ ...fixtures.manualRunning.activeBlocks[0], isAlwaysOn: false, endTime: Date.now() + 1800000 }],
+        },
+        clip: '#override-modal .modal-content',
+        prepare: async (page) => {
+            await page.click('.blocklist-card[data-id="bl-manual"] .blocklist-switch');
+            await page.locator('#unlock-duration-select').selectOption('120');
+            await page.locator('#confirm-override-btn').getByText('End session').waitFor();
+        },
+    },
+    {
         name: 'pause-flow-verified', fixture: fixtures.manualRunning, platform: 'windows', viewport: DESKTOP,
         clip: '#override-modal .modal-content',
         prepare: async (page) => {

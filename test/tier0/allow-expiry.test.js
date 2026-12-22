@@ -59,3 +59,13 @@ test('expired legacy intervals only constrain sessions they overlap', () => {
     enforceAllowLimits(fresh, now);
     expect(fresh.activeBlocks[0].endTime).toBe(now + 23 * hour);
 });
+
+test('small WebView clock skew is clamped without extending the 24-hour limit', () => {
+    for (const skew of [1, 5000, 5001]) {
+        const data = fixture(manual('a', 0, { startTime: now + skew }));
+        enforceAllowLimits(data, now);
+        if (skew > 5000) expect(data.activeBlocks).toEqual([]);
+        else expect(data.activeBlocks).toEqual([{ blocklistId: 'a', startTime: now, endTime: now + 24 * hour }]);
+        expect(enforceAllowLimits(data, now)).toBe(false);
+    }
+});

@@ -3,12 +3,15 @@
 // cannot reset the clock. Ordinary blocklists keep their own timing.
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+// Match allowlist_policy.rs. A slightly fast WebView must not lose a start.
+const START_SKEW_MS = 5000;
+
 function allowIds(data) {
     return new Set(data.blocklists.filter(bl => bl.mode === 'allowlist').map(bl => bl.id));
 }
 
 function validInterval(block, now) {
-    return Number.isSafeInteger(block.startTime) && block.startTime > 0 && block.startTime <= now
+    return Number.isSafeInteger(block.startTime) && block.startTime > 0 && block.startTime <= now + START_SKEW_MS
         && Number.isSafeInteger(block.endTime) && block.endTime > block.startTime;
 }
 
@@ -21,7 +24,8 @@ export function allowDeadline(data, now = Date.now(), ids = allowIds(data)) {
     let overlapEnd = 0;
     let deadline = 0;
     for (const block of intervals) {
-        if (block.startTime >= overlapEnd) deadline = block.startTime + DAY_MS;
+        const start = Math.min(now, block.startTime);
+        if (start >= overlapEnd) deadline = start + DAY_MS;
         overlapEnd = Math.max(overlapEnd, block.endTime);
         deadline = Math.min(deadline, block.endTime);
     }
@@ -42,6 +46,10 @@ export function enforceAllowLimits(data, now = Date.now()) {
     const kept = blocks.filter(block => {
         if (!ids.has(block.blocklistId)) return true;
         if (!validInterval(block, now) || block.endTime <= now || end <= now) return false;
+        if (block.startTime > now) {
+            block.startTime = now;
+            changed = true;
+        }
         if (block.isPaused && (!block.pauseEndTime || block.pauseEndTime > end)) {
             block.pauseEndTime = end;
             changed = true;

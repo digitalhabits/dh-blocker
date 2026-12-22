@@ -1780,15 +1780,22 @@ export function cloneOverrideDifficulty(raw) {
 }
 
 /** Updating duration must not reopen the controller or discard typed words. */
-export function updatePauseDialogDuration() {
+export function updatePauseDialogDuration({ tick = false } = {}) {
     const select = document.getElementById('unlock-duration-select');
     if (!select) return;
     if (!PAUSE_MINUTE_OPTIONS.includes(Number(select.value))) select.value = String(getLastBreakMinutes(state.appData.settings));
     const never = Number(select.value) === 0;
     const space = state.appData.blocklists.find(bl => bl.id === state.pendingPauseSpaceId);
-    getChallengeController('override').setConfirmLabel(never
+    const block = !state.isIOS && isAllowlistBlocklist(space)
+        ? state.appData.activeBlocks.find(b => b.id === state.overrideBlockId && b.blocklistId === space.id)
+        : null;
+    const endsSession = block && !never && Date.now() + Number(select.value) * 60000 >= block.endTime;
+    if (tick && select.dataset.endsSession === String(!!endsSession)) return;
+    select.dataset.endsSession = String(!!endsSession);
+    const label = document.getElementById('unlock-duration-label');
+    if (label) label.textContent = tSettings(endsSession ? 'allowBreakLength' : 'unlockDuration');
+    getChallengeController('override').setConfirmLabel(endsSession ? tSettings('endAllowSession') : never
         ? tSettingsFmt('switchTurnOffFmt', { name: space?.name || '' })
         : tSettingsFmt('pauseForDuration', { duration: formatUnlockDurationLabel(Number(select.value)) }));
-    // "Pause for …" shows pause bars; "Turn off …" (never) keeps the stop square.
-    setOverrideConfirmIcon(never ? OVERRIDE_ICON_STOP : OVERRIDE_ICON_PAUSE);
+    setOverrideConfirmIcon(never || endsSession ? OVERRIDE_ICON_STOP : OVERRIDE_ICON_PAUSE);
 }

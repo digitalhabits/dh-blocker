@@ -435,7 +435,8 @@ Before manual checks, run the automated allowlist coverage: Tier 1 Category 14
 - [ ] Two concurrent allowlists (e.g. `github.com` / `wikipedia.org`): both load, everything else blocked (union)
 - [ ] Allowlist + blocklist overlap: blocklist blocking `github.com` runs alongside → `github.com` blocked (blocklist wins), block page attributes the blocklist space
 - [ ] Pause allowlist → all sites usable; resume → allowlist semantics return (not blocklist)
-- [ ] Schedule segment on an allowlist: enforcement flips at segment boundaries
+- [ ] Upgrade with a scheduled Allow space. Check its sites and apps survive, its schedule is removed and it stays off at the former start time. Ordinary schedules still run.
+- [ ] Start two Allow spaces at different times. Both show the same deadline. Choose a break covering the remaining time and check the button says “End session”. Neither space restarts after expiry.
 - [ ] Stop all: browsing fully restored; parked block-page tabs recover (Automation channel)
 
 ### Apps (macOS and Windows)
@@ -460,7 +461,7 @@ space active. Log: `~/Library/Logs/com.reddblock/Digital Habits Blocker.log`
 
 - [ ] Manual start → warning names the non-allowed app only, with the ~30 s countdown; Claude is never named, warned or quit
 - [ ] Log shows `allowlist block-start` for the non-allowed app and **no** `block-start sighting` line — one naming Claude means the fix has regressed
-- [ ] Scheduled start (segment in ~2 min, same apps open) → same warning and log lines at segment start; the non-allowed app is not left to be caught later as an `allowlist sighting`
+- [ ] Confirm the desktop Allow editor offers only manual starts. After expiry, the non-allowed app opens normally and no new warning appears.
 - [ ] After acknowledging: countdown runs, non-allowed app is politely quit, Claude stays open
 
 ### Diagnostics
