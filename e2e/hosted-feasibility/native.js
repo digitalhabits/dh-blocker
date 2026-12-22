@@ -107,8 +107,9 @@ export async function heartbeat(handle, { writeRequest = writeFileSync, prefix =
 }
 // The same nonce binds native window state and the unsaved draft to this
 // event-loop response. A stale report from a previous launch cannot pass.
-export async function windowState(handle, show = false) {
-    const nonce = await heartbeat(handle, { prefix: show ? 'show:' : 'window:' });
+export async function windowState(handle, action = 'window') {
+    assert(['window', 'show', 'hide'].includes(action), 'Unknown window action');
+    const nonce = await heartbeat(handle, { prefix: action + ':' });
     let fields;
     await until(() => {
         fields = read(handle.directory, 'window-state').split('|');

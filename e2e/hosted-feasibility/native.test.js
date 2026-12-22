@@ -42,13 +42,14 @@ test('window probes bind the draft to the current request and child PID', async 
     let pid = 42;
     const timer = setInterval(() => {
         const nonce = readFileSync(path.join(directory, 'request'), 'utf8');
-        const state = nonce.startsWith('show:') ? 'visible' : 'hidden';
+        const state = nonce.startsWith('hide:') ? 'hidden' : 'visible';
         writeFileSync(file, [nonce, pid, state, draft].join('|'));
         writeFileSync(path.join(directory, 'response'), nonce);
     }, 40);
     try {
-        assert.deepEqual(await windowState(handle), { state: 'hidden', draft });
-        assert.deepEqual(await windowState(handle, true), { state: 'visible', draft });
+        assert.deepEqual(await windowState(handle), { state: 'visible', draft });
+        assert.deepEqual(await windowState(handle, 'hide'), { state: 'hidden', draft });
+        assert.deepEqual(await windowState(handle, 'show'), { state: 'visible', draft });
         pid = 43;
         await assert.rejects(windowState(handle), /Wrong process/);
     } finally {

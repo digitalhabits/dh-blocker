@@ -530,6 +530,8 @@ Use **Actions → Live desktop enforcement → Run workflow** on GitHub. Each pl
 
 Both platforms check that a non-allowed app stays alive with its draft intact while hidden on macOS or minimised on Windows. The fixture asks to show itself again. Blocker must put it away again and restore it on pause and expiry. A control stays usable, while a third app on both lists must close after acknowledgement. The harness sets up rules and pauses through the test interface.
 
+An app hidden or minimised before blocking must stay that way through pause and expiry. Another app launches during enforcement. A second Allow space makes it usable alongside the first space’s allowed app. Stopping only the second space must restrict the new app again and leave the first deadline unchanged.
+
 The Windows job also seeds a timed rule for a run-owned WinForms process, checks the warning PID, acknowledges the warning and observes a polite close. After expiry the target must reopen with its saved marker and the control must remain usable.
 
 The Windows job launches headed Edge with a disposable profile. Playwright serves offline pages on the reserved `example.com` and `example.org` domains. The app saves a website-only allowlist with a backdated start and an excessively long requested duration. The Rust watcher must redirect the outside page to the bundled block page and restore it automatically at the 24-hour limit. The VM clock stays unchanged.

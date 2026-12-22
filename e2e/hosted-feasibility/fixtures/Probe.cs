@@ -27,6 +27,7 @@ class Probe {
         // This draft is generated once per process and is never loaded from disk.
         var draft = new TextBox { Text = Guid.NewGuid().ToString(), Left = 30, Top = 15, Width = 400 };
         form.Controls.Add(draft);
+        string previousHide = null;
         string previous = null;
         string shown = null;
         var timer = new Timer { Interval = 200 };
@@ -35,13 +36,17 @@ class Probe {
             try {
                 if (!File.Exists(request)) return;
                 var nonce = File.ReadAllText(request);
+                if (nonce.StartsWith("hide:") && nonce != previousHide) {
+                    previousHide = nonce;
+                    form.WindowState = FormWindowState.Minimized;
+                }
                 if (nonce.StartsWith("show:") && nonce != previous) {
                     previous = nonce;
                     form.WindowState = FormWindowState.Normal;
                     form.Activate();
                     shown = form.Visible && form.WindowState != FormWindowState.Minimized ? "visible" : "invisible";
                 }
-                if (nonce.StartsWith("window:") || nonce.StartsWith("show:")) {
+                if (nonce.StartsWith("hide:") || nonce.StartsWith("window:") || nonce.StartsWith("show:")) {
                     string state = !form.Visible ? "invisible" : form.WindowState == FormWindowState.Minimized ? "minimised" : "visible";
                     File.WriteAllText(Path.Combine(directory, "window-state"), nonce + "|" + Process.GetCurrentProcess().Id + "|" + (nonce == previous ? shown : state) + "|" + draft.Text);
                 }

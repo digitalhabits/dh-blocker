@@ -448,15 +448,15 @@ For the overlap check, choose an allowed app that can safely close.
 - [ ] The desktop Allow editor offers only manual starts. Start the space and check the “Let's go!” card shows the allowed apps without a quit countdown for the excluded app.
 - [ ] On macOS, the excluded app hides. On Windows, its windows minimise. Its process stays alive. Both allowed apps stay visible and usable after dismissing the card.
 - [ ] Bring the excluded app back. It hides or minimises again without quitting. A newly opened excluded app behaves the same way.
+- [ ] Start a second Allow space that permits the newly opened app. Both spaces' apps must be usable and other apps must stay restricted. Stop only the second space. Its app should hide or minimise again while the first space keeps its original deadline.
 - [ ] Pause the space. The excluded app returns with the same PID and draft. Resume and confirm the restriction takes effect again.
 - [ ] Stop the space and repeat with natural expiry. Windows put away by Blocker return with their contents intact. Independently hidden or minimised windows stay put. Apps remain usable afterwards.
 - [ ] While Allow is active, explicitly block one allowed app. Only that app gets a quit warning and the 30-second countdown after acknowledgement. The other allowed app stays usable and the excluded app stays running.
 - [ ] Blocker and protected system apps remain available. On macOS, check a non-allowed full-screen app is covered and becomes usable again on release.
 
-The **Live desktop enforcement** workflow checks ordinary native windows,
-repeat enforcement, pause, expiry and explicit block precedence on hosted
-Windows and macOS. Check full-screen Spaces, protected apps and existing
-window arrangements manually.
+The **Live desktop enforcement** workflow also checks fresh launches,
+overlapping spaces and an app hidden or minimised before the session.
+Check full-screen Spaces, protected apps and multi-window layouts manually.
 
 ### Diagnostics
 
