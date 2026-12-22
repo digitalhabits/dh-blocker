@@ -82,7 +82,7 @@
     } catch {
       // Keep whatever was passed; an unparseable address is still shown.
     }
-    const room = blocklistName || (da ? "klasserummet" : "the classroom");
+    const room = blocklistName || (da ? "klasseværelset" : "the classroom");
     const allow = blockMode === "allowlist";
     document.querySelector("h1").textContent = da ? "Blokeret i timen" : "Blocked during class";
     if (subtitleEl) {
@@ -96,7 +96,7 @@
     }
     document.getElementById("row-url").hidden = true;
     if (endsAt) {
-      setText("ends-label", da ? "Klasserummet slutter" : "Classroom ends");
+      setText("ends-label", da ? "Klasseværelset slutter" : "Classroom ends");
       const renderLeft = () => {
         const minutes = Math.ceil((endsAt - Date.now()) / 60000);
         const left = da

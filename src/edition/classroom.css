@@ -307,6 +307,10 @@
     gap: 8px;
 }
 
+.classroom-open-kind {
+    margin-top: 10px;
+}
+
 .classroom-chip {
     display: inline-flex;
     align-items: center;

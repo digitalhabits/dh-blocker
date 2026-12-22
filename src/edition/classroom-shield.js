@@ -15,7 +15,7 @@ const COPY = {
         heading: 'Blokeret i timen',
         notAllowed: (app, room) => `${app} er ikke en af de apps, der virker i ${room}.`,
         blocked: (app, room) => `${app} er blokeret i ${room}.`,
-        endsLabel: 'Klasserummet slutter',
+        endsLabel: 'Klasseværelset slutter',
         left: (n) => `${n} ${n === 1 ? 'minut' : 'minutter'} tilbage`,
     },
 };

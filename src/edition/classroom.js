@@ -36,7 +36,7 @@ const COPY = {
         codeLabel: 'Classroom code', find: 'Find classroom',
         nextCode: 'Next lesson? Enter a classroom code', join: 'Join',
         previewCode: (code) => `Classroom ${code}`, until: (time, teacher) => teacher ? `Until ${time} with ${teacher}` : `Until ${time}`,
-        onlyThese: 'Only these will work', theseBlocked: 'These will be blocked', none: 'None',
+        onlyThese: 'Only these will work', openWebsites: 'All websites work as usual.', openApps: 'All apps work as usual.', theseBlocked: 'These will be blocked', none: 'None',
         browserTip: 'To visit an allowed website, use a browser the classroom also allows.',
         missing: (apps) => `Not found on this computer: ${apps}.`,
         leaveRule: (code, words) => `If you need to leave early, you can ${!code ? `type ${words} words` : words ? `enter a code from your teacher or type ${words} words` : 'enter a code from your teacher'} (your teacher will see that you left).`,
@@ -65,44 +65,44 @@ const COPY = {
         errWrongCode: 'That code didn’t match.', errTooManyCodes: 'Too many wrong codes. Wait 30 seconds, then try again.', orCode: 'Or type the leave code from your teacher:', errDevice: 'This computer couldn’t finish that. Try again.',
     },
     da: {
-        tabClassroom: 'Klasserum', tabSelf: 'For mig selv',
+        tabClassroom: 'Klasseværelse', tabSelf: 'For mig selv',
         joinTitle: 'Deltag i din klasse', joinLead: 'Skriv den kode, din lærer viser dig.',
-        codeLabel: 'Klasserummets kode', find: 'Find klasserum',
+        codeLabel: 'Klasseværelsets kode', find: 'Find klasseværelse',
         nextCode: 'Næste lektion? Skriv en kode', join: 'Deltag',
-        previewCode: (code) => `Klasserum ${code}`, until: (time, teacher) => teacher ? `Indtil ${time} med ${teacher}` : `Indtil ${time}`,
-        onlyThese: 'Kun disse virker', theseBlocked: 'Disse blokeres', none: 'Ingen',
-        browserTip: 'Brug en browser, som klasserummet også tillader, for at besøge en tilladt hjemmeside.',
+        previewCode: (code) => `Klasseværelse ${code}`, until: (time, teacher) => teacher ? `Indtil ${time} med ${teacher}` : `Indtil ${time}`,
+        onlyThese: 'Kun disse virker', openWebsites: 'Alle hjemmesider virker som normalt.', openApps: 'Alle apps virker som normalt.', theseBlocked: 'Disse blokeres', none: 'Ingen',
+        browserTip: 'Brug en browser, som klasseværelset også tillader, for at besøge en tilladt hjemmeside.',
         missing: (apps) => `Findes ikke på denne computer: ${apps}.`,
         leaveRule: (code, words) => `Hvis du har brug for at gå før tid, kan du ${!code ? `skrive ${words} ord` : words ? `indtaste en kode fra din lærer eller skrive ${words} ord` : 'indtaste en kode fra din lærer'} (din lærer kan se, at du er gået).`,
         privacy: 'Din lærer kan se, om blokeringen er slået til. Intet andet.',
         nameLabel: 'Dit navn', nameHint: 'Din lærer ser dette navn.',
-        cancel: 'Annullér', joinClassroom: 'Deltag i klasserummet',
+        cancel: 'Annullér', joinClassroom: 'Deltag i klasseværelset',
         roomWhen: (teacher, time, left) => `${teacher ? `Med ${teacher} · slutter` : 'Slutter'} ${time} · ${left}`,
         checkedIn: (name) => `Deltager som ${name}`,
         minutesLeft: (n) => n === 1 ? '1 minut tilbage' : `${n} minutter tilbage`,
         leave: 'Forlad', worksNow: 'Det virker lige nu', blockedNow: 'Det er blokeret lige nu',
         websites: 'Hjemmesider', apps: 'Apps', allWebsites: 'Alle hjemmesider', allApps: 'Alle apps',
-        restOff: 'Alt andet er slået fra, til klasserummet slutter.',
+        restOff: 'Alt andet er slået fra, til klasseværelset slutter.',
         ownKeepRunning: 'Dine egne fokusrum kører videre under lektionen.', seeThem: 'Se dem',
         ended: (name) => `${name} er slut`, excused: (name) => `Din lærer har fritaget dig fra ${name}`,
         left: (name) => `Du forlod ${name}`, dismiss: 'Luk',
         leaveTitle: (name) => `Forlad ${name}?`, leaveLead: 'Hvis du har brug for noget, kan du spørge din lærer i stedet.',
         typeThis: 'Skriv følgende for at gå:', typeHere: 'Skriv det her',
         enterCode: 'Skriv koden fra din lærer.', codeFromTeacher: 'Lærerens kode',
-        stay: 'Bliv i klasserummet', leaveClassroom: 'Forlad klasserummet',
-        errCode: 'Skriv en kode som KLM-482.', errNotFound: 'Intet klasserum fundet. Tjek koden med din lærer.',
-        errEnded: 'Dette klasserum er slut.', errFull: 'Dette klasserum kan ikke tage flere elever.',
-        errOffline: 'Kunne ikke nå klasserumstjenesten. Tjek din forbindelse, og prøv igen.',
-        errService: 'Klasserumstjenesten kunne ikke gøre det færdigt. Prøv igen.',
-        errRules: 'Klasserummets regler kunne ikke tjekkes. Bed din lærer om en ny kode.',
-        errName: 'Skriv det navn, din lærer skal se.', errSave: 'Klasserummet kunne ikke gemmes på denne computer. Prøv at deltage igen.',
+        stay: 'Bliv i klasseværelset', leaveClassroom: 'Forlad klasseværelset',
+        errCode: 'Skriv en kode som KLM-482.', errNotFound: 'Intet klasseværelse fundet. Tjek koden med din lærer.',
+        errEnded: 'Dette klasseværelse er slut.', errFull: 'Dette klasseværelse kan ikke tage flere elever.',
+        errOffline: 'Kunne ikke nå klasseværelsestjenesten. Tjek din forbindelse, og prøv igen.',
+        errService: 'Klasseværelsestjenesten kunne ikke gøre det færdigt. Prøv igen.',
+        errRules: 'Klasseværelsets regler kunne ikke tjekkes. Bed din lærer om en ny kode.',
+        errName: 'Skriv det navn, din lærer skal se.', errSave: 'Klasseværelset kunne ikke gemmes på denne computer. Prøv at deltage igen.',
         errWrongCode: 'Koden passede ikke.', errTooManyCodes: 'For mange forkerte koder. Vent 30 sekunder, og prøv igen.', orCode: 'Eller skriv koden fra din lærer:', errDevice: 'Denne computer kunne ikke gøre det færdigt. Prøv igen.',
     },
 };
 
 const PRIVACY_LEAD = {
     en: 'When you join a classroom, your teacher sees the name you confirm and whether blocking is on. Your teacher never sees which websites or apps you use.',
-    da: 'Når du deltager i et klasserum, ser din lærer det navn, du bekræfter, og om blokeringen er slået til. Din lærer ser aldrig, hvilke hjemmesider eller apps du bruger.',
+    da: 'Når du deltager i et klasseværelse, ser din lærer det navn, du bekræfter, og om blokeringen er slået til. Din lærer ser aldrig, hvilke hjemmesider eller apps du bruger.',
     'zh-CN': '加入课堂时，老师会看到你确认的姓名以及拦截是否开启。老师永远看不到你使用了哪些网站或应用。',
 };
 
@@ -239,6 +239,8 @@ function showJoin() {
 function previewHtml({ room, code, missingApps }) {
     const allow = room.mode === 'allowlist';
     const chip = (item, icon = '') => `<span class="classroom-chip">${icon && `<img class="classroom-chip-icon" src="${escapeHtml(icon)}" alt="">`}${escapeHtml(item)}</span>`;
+    // An allow list naming only one kind of thing leaves the other kind alone.
+    const open = allow && (!room.apps.length ? 'openApps' : !room.websites.length && 'openWebsites');
     const chips = [...room.websites.map((site) => chip(site)), ...room.apps.map((app) => chip(app, appIconUrl(app)))];
     const notes = [
         t('privacy'),
@@ -254,6 +256,7 @@ function previewHtml({ room, code, missingApps }) {
         <div class="classroom-card classroom-chips-card">
             <p class="classroom-rules-title">${t(allow ? 'onlyThese' : 'theseBlocked')}</p>
             <div class="classroom-chips">${chips.join('')}</div>
+            ${open ? `<p class="classroom-muted classroom-open-kind">${t(open)}</p>` : ''}
         </div>
         <ul class="classroom-notes">${notes.map((note) => `<li>${note}</li>`).join('')}</ul>
         ${missingApps.length ? `<p class="form-hint warning">${escapeHtml(t('missing', missingApps.join(', ')))}</p>` : ''}
