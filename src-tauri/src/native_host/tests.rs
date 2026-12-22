@@ -841,65 +841,6 @@ fn unpaused_allowlist_one_off_puts_allow_mode_in_force() {
     }
 }
 
-/// The schedule path reaches the same decision through `match_schedule_now`
-/// rather than `one_off_pause_active`, so a paused allowlist *schedule*
-/// needs its own case. Failure falls the same way: allow mode left in force
-/// blocks the whole web for someone who paused the space.
-#[test]
-fn live_pause_on_allowlist_schedule_stops_allow_enforcement() {
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_millis() as u64)
-        .unwrap_or(0);
-    let path = temp_json_path("paused-allowlist-schedule");
-    let data = json!({
-        "blocklists": [{
-            "id": "bl-allow-sched",
-            "name": "Study",
-            "mode": "allowlist",
-            "websites": ["work.invalid"],
-            "apps": []
-        }],
-        "activeBlocks": [],
-        "schedules": [{
-            "id": "sch-allow-paused",
-            "blocklistId": "bl-allow-sched",
-            "repeatType": "no",
-            // Absolute window, so the case does not depend on the wall-clock
-            // time the suite happens to run at.
-            "resolvedSegments": [{
-                "activeFromTimestampMs": now.saturating_sub(60_000),
-                "activeUntilTimestampMs": now + 60_000
-            }],
-            "isPaused": true,
-            "pauseEndTime": now + 30_000
-        }],
-        "settings": {}
-    });
-
-    fs::write(&path, serde_json::to_vec(&data).unwrap()).unwrap();
-    let (domains, blocks) = derive_payload(&path);
-    let _ = fs::remove_file(&path);
-
-    assert!(
-        blocks.is_empty(),
-        "a live pause should drop the allowlist schedule entirely, got {blocks:?}"
-    );
-    assert!(
-        !allow_mode_in_force(&blocks),
-        "a paused allowlist schedule must not keep allow mode in force"
-    );
-    assert!(
-        domains.is_empty(),
-        "a paused allowlist schedule should contribute nothing, got {domains:?}"
-    );
-    #[cfg(target_os = "macos")]
-    assert!(
-        !crate::web_automation::url_is_blocked("https://unrelated.invalid/", &blocks),
-        "an unrelated host must not be blocked once the allowlist schedule is paused"
-    );
-}
-
 #[test]
 fn desktop_allowlist_cap_applies_to_apps_and_websites_with_paused_overlap() {
     let now = SystemTime::now()

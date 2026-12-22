@@ -3,6 +3,9 @@
 use serde_json::Value;
 use std::collections::HashSet;
 
+// Match src/allow-expiry.js. Clamp small WebView clock differences to now
+// so a just-started session is enforced immediately without extending it.
+const START_SKEW_MS: u64 = 5_000;
 const MAX_ALLOWLIST_MS: u64 = 24 * 60 * 60 * 1000;
 
 /// Cap overlapping manual allow blocks together, including paused blocks.
@@ -11,7 +14,7 @@ const MAX_ALLOWLIST_MS: u64 = 24 * 60 * 60 * 1000;
 /// cap has passed, so an old later-ending block cannot restart enforcement
 /// merely because the earliest block has expired.
 ///
-/// Invalid, future-starting and expired allow blocks fail towards releasing
+/// Invalid, far-future and expired allow blocks fail towards releasing
 /// allow-mode enforcement. Blocklist-mode entries are left untouched.
 pub(crate) fn normalise_allowlist_data(data: &mut Value, now_ms: u64) -> bool {
     let allow_ids: HashSet<String> = data["blocklists"]
@@ -45,10 +48,22 @@ pub(crate) fn normalise_allowlist_data(data: &mut Value, now_ms: u64) -> bool {
         return changed;
     };
     let count = active.len();
-    active.retain(|record| {
-        !is_allow(record)
-            || matches!((record["startTime"].as_u64(), record["endTime"].as_u64()),
-                (Some(start), Some(end)) if start > 0 && start <= now_ms && end > start)
+    active.retain_mut(|record| {
+        if !is_allow(record) {
+            return true;
+        }
+        let (Some(start), Some(end)) = (record["startTime"].as_u64(), record["endTime"].as_u64())
+        else {
+            return false;
+        };
+        if start == 0 || start > now_ms.saturating_add(START_SKEW_MS) || end <= start {
+            return false;
+        }
+        if start > now_ms {
+            record["startTime"] = Value::from(now_ms);
+            changed = true;
+        }
+        true
     });
     changed |= active.len() != count;
 
@@ -109,6 +124,26 @@ mod tests {
     use serde_json::json;
 
     #[test]
+    fn small_webview_clock_skew_is_clamped_without_extending_expiry() {
+        let now = 100_000u64;
+        for skew in [1, 5_000, 5_001] {
+            let mut data = json!({
+                "blocklists": [{"id": "a", "mode": "allowlist"}],
+                "activeBlocks": [{"blocklistId": "a", "startTime": now + skew,
+                                  "endTime": now + skew + MAX_ALLOWLIST_MS}]
+            });
+            assert!(normalise_allowlist_data(&mut data, now));
+            if skew > 5_000 {
+                assert_eq!(data["activeBlocks"], json!([]));
+            } else {
+                assert_eq!(data["activeBlocks"][0]["startTime"], now);
+                assert_eq!(data["activeBlocks"][0]["endTime"], now + MAX_ALLOWLIST_MS);
+            }
+            assert!(!normalise_allowlist_data(&mut data, now));
+        }
+    }
+
+    #[test]
     fn migration_caps_legacy_manual_blocks_and_removes_only_allow_schedules() {
         let now = 2 * MAX_ALLOWLIST_MS;
         let start = now - MAX_ALLOWLIST_MS / 2;
@@ -160,7 +195,7 @@ mod tests {
                  "endTime": now - 100},
                 {"id": "new", "blocklistId": "allow", "startTime": now - 50,
                  "endTime": now + 10_000},
-                {"id": "future", "blocklistId": "allow", "startTime": now + 1,
+                {"id": "future", "blocklistId": "allow", "startTime": now + 5001,
                  "endTime": now + 10_000},
                 {"id": "invalid", "blocklistId": "allow", "endTime": now + 10_000}
             ]
