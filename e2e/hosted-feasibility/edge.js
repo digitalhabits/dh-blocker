@@ -29,6 +29,7 @@ async function startAllowlist(driver) {
         window.__edgeProbe = null;
         (async () => {
             await app.tauriAPI.setBlockingMethod('edge', 'automation');
+            await app.tauriAPI.minimizeWindow();
             const deadline = Date.now() + 30_000;
             app.appData.blocklists.push({ id: ruleId, name: 'Edge test', mode: 'allowlist', websites: [host], apps: [] });
             app.appData.activeBlocks.push({
@@ -66,12 +67,12 @@ export async function testEdge(driver, profile, artifacts, event) {
         const owner = processInfo.find(p => p.type === 'browser');
         assert(owner?.id > 0, 'No Edge browser PID');
         const focus = fileURLToPath(new URL('./fixtures/focus-edge.ps1', import.meta.url));
-        const active = command('powershell.exe', ['-NoProfile', '-File', focus, '-BrowserPid', String(owner.id)]);
-        event('edge-foreground', { active });
         const deadline = await startAllowlist(driver);
         const saved = JSON.parse(readFileSync(profile.file, 'utf8'));
         assert.equal(saved.activeBlocks.find(b => b.id === id)?.endTime, deadline);
         event('edge-deadline-persisted', { deadline });
+        const active = command('powershell.exe', ['-NoProfile', '-File', focus, '-BrowserPid', String(owner.id)]);
+        event('edge-foreground', { active });
         await page.waitForTimeout(3500);
         assert.equal(page.url(), permitted);
         await page.goto(outside);

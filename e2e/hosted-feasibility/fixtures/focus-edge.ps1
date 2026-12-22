@@ -11,6 +11,7 @@ using System.Runtime.InteropServices;
 public static class EdgeFocus {
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hwnd);
+    [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int width, int height, uint flags);
     [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hwnd, int show);
     [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hwnd, out Rectangle rect);
     [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(Point point);
@@ -26,6 +27,11 @@ if ($edge.ProcessName -ne 'msedge' -or !$window -or $edge.MainWindowTitle -notli
 }
 # CDP brings a tab to the front inside Edge. The watcher needs the OS foreground.
 [void][EdgeFocus]::ShowWindow($window, 3)
+# The Blocker window may still cover Edge after warning acknowledgement.
+# Raise only our disposable browser without moving or resizing it.
+if (![EdgeFocus]::SetWindowPos($window, [IntPtr](-1), 0, 0, 0, 0, 3)) {
+    throw 'Could not raise the fixture window'
+}
 [void][EdgeFocus]::SetForegroundWindow($window)
 Start-Sleep -Milliseconds 400
 # An inactive window may be denied foreground activation. Only click if the
