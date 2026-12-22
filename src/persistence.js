@@ -1,4 +1,5 @@
 // App data persistence and platform blocking synchronisation.
+import { enforceAllowLimits } from './allow-expiry.js';
 import { state } from './state.js';
 import { tauriAPI } from './tauri-api.js';
 import { normalizeBlocklist, isProtectedDomain, collectActiveIOSManualBlockPayload, healFocusSpaceColors, healWwwWebsiteEntries, iosManualSyncAction, migrateLegacyQuickStartBlocklists } from './blocklist-utils.js';
@@ -53,6 +54,7 @@ export async function loadData() {
         shouldSave = true;
     }
     state.appData.blocklists = (state.appData.blocklists || []).map((bl) => normalizeBlocklist(bl));
+    if (enforceAllowLimits(state.appData)) shouldSave = true;
     if (migrateLegacyQuickStartBlocklists(state.appData)) {
         shouldSave = true;
     }

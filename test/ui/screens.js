@@ -743,16 +743,15 @@ export const screens = [
         },
     },
     {
-        // …and on an allow-only space, where stricter means allowing less.
-        name: 'editor-editing-options-allow',
+        // A legacy allow schedule opens as a manual space after migration.
+        name: 'editor-allow-manual',
         fixture: fixtures.allowScheduleOff,
         platform: 'mac',
         viewport: DESKTOP,
         clip: '#time-picker-container',
         prepare: async (page) => {
-            await page.click('#editor-section-advanced-header');
-            await page.click('#schedule-strictness-dropdown-btn');
-            await page.waitForSelector('#schedule-strictness-dropdown-menu:not(.hidden)');
+            await page.click('#editor-section-when-header');
+            await page.waitForSelector('#when-manual-hint:visible');
         },
     },
     {

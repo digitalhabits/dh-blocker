@@ -89,7 +89,7 @@ export function collectActiveIOSEnforcementSources(now = Date.now()) {
         if (isSchedulePausedNow(schedule, now)) continue;
         if (!isScheduleSegmentActiveNow(schedule, nowDate)) continue;
         const blocklist = state.appData.blocklists.find((bl) => bl.id === schedule.blocklistId);
-        if (!blocklist) continue;
+        if (!blocklist || isBlocklistAllowlistMode(blocklist)) continue;
         sources.push({ kind: 'schedule', blocklist, schedule });
     }
     return sources;

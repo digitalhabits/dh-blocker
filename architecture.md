@@ -673,6 +673,15 @@ registration must succeed before a timed pause commits; failure retains blocking
 
 ### 9.4 Merge semantics
 
+Allow-only spaces start manually. All overlapping allow-only spaces share
+an absolute deadline at most 24 hours after the first start, including
+pauses, sleep and restarts. Each stores the deadline so stopping one space
+cannot extend another. A break through expiry leaves the space off.
+On upgrade, remove allow schedules while retaining their spaces and lists.
+Cap existing sessions from their original start and release expired or
+invalid intervals. Fail open for allow mode when expiry cannot be established.
+Ordinary blocklist schedules and manual blocks keep their existing timing.
+
 Effective website blocking is the union of active one-off and currently active
 schedule segments. Shared domains stay blocked while any source is active.
 When any **allowlist** source is active, the effective website policy becomes

@@ -5,6 +5,7 @@ import { getChallengeController } from './challenge-controller.js';
 import { tauriAPI } from './tauri-api.js';
 import { escapeHtml, cleanUrlForDisplay, getContrastTextColor, getEnteringChipColor, setSpaceTitle } from './utils.js';
 import { tSettings, tSettingsFmt } from './i18n.js';
+import { allowDeadline } from './allow-expiry.js';
 import { ALWAYS_ON_END_TIME, ensureIOSBlocklistSelectionReady, getBlocklistIOSPayload, getBlocklistIOSScreenTimeSelection, getBlocklistModalLockedApps, getBlocklistRegularApps, isAllowlistBlocklist, isBlockAlwaysOn, formatSpaceTitleLabel } from './blocklist-utils.js';
 import { DEFAULT_OVERRIDE_WORDS, getMaxOverrideCountForType, getMaxOverrideWords, getMinOverrideCountForType, getOverrideWordsSliderMax, getOverrideEstimatedMinutes, migrateOverrideDifficultyToWords, normalizeCustomOverrideText, normalizeOverrideCount, normalizeOverrideType } from './override-challenge.js';
 import { reportIOSScheduleSyncFailure, syncIOSSchedules } from './schedule-engine.js';
@@ -141,7 +142,10 @@ function renderConfirmTimingRows(prefix, blocklist, { schedule = null, block = n
     if (durationEl) {
         if (schedule) durationEl.textContent = formatScheduleWhenSummary(deriveWhenToBlockKind(schedule), schedule);
         else if (block && !isBlockAlwaysOn(block)) durationEl.textContent = formatBlockTimeRemainingShort((block.endTime - Date.now()) / 60000);
-        else durationEl.textContent = tSettings('startConfirmDurationManual');
+        else if (isAllowlistBlocklist(blocklist)) {
+            const now = Date.now();
+            durationEl.textContent = formatBlockTimeRemainingShort((allowDeadline(state.appData, now) - now) / 60000);
+        } else durationEl.textContent = tSettings('startConfirmDurationManual');
     }
     const minutes = getLastBreakMinutes(state.appData.settings);
     const unlockRow = document.getElementById(`${prefix}-unlock-row`);
@@ -1012,7 +1016,7 @@ export function deselectBlocklist() {
 }
 
 /**
- * Turn a Manual space on: create its always-on block and enforce it. No
+ * Turn a Manual space on: create its block and enforce it. No
  * confirmation step — the effort barrier is on the way out, not in. Returns
  * true on success; failures alert and leave the data untouched.
  */
@@ -1023,12 +1027,14 @@ export async function startManualBlock(blocklistId) {
     if (!ensureIOSBlocklistSelectionReady(blocklist, 'starting this block')) return false;
     if (!await ensureIOSAllowlistStartable(blocklist)) return false;
 
+    const startTime = Date.now();
+    const allow = isAllowlistBlocklist(blocklist);
     const block = {
         id: generateId(),
         blocklistId,
-        startTime: Date.now(),
-        endTime: ALWAYS_ON_END_TIME,
-        isAlwaysOn: true,
+        startTime,
+        endTime: allow ? allowDeadline(state.appData, startTime) : ALWAYS_ON_END_TIME,
+        isAlwaysOn: !allow,
     };
 
     let result = { success: true };
@@ -1532,6 +1538,14 @@ export async function stopFocusSpaceTarget({ block = null, schedule = null, minu
         unlockMinutes,
     );
     if (!outcome) return null;
+    // Keep the original deadline for an early manual resume, but never book
+    // an automatic restart at or after expiry.
+    const throughExpiry = block && isAllowlistBlocklist(blocklist) && outcome.until >= block.endTime;
+    if (throughExpiry) {
+        block.isPaused = true;
+        block.pauseEndTime = block.endTime;
+        outcome.until = block.endTime;
+    }
     stopAppBlockingLetsGoVoice();
     console.log('[stop] Applying stop', { blocklistId, kind: outcome.kind, until: outcome.until || null });
     let restoreTimedIOSBlocking = null;
@@ -1541,7 +1555,7 @@ export async function stopFocusSpaceTarget({ block = null, schedule = null, minu
     // and native one-off activity have explicitly succeeded. The deadline in
     // `outcome` is computed once before the await and is the exact timestamp
     // sent to native registration.
-    if (state.isIOS && outcome.kind === 'unlocked') {
+    if (state.isIOS && outcome.kind === 'unlocked' && !throughExpiry) {
         const wasPaused = target?.isPaused === true;
         const activityName = (schedule ? 'redd-schedule-resume-' : 'redd-block-resume-') + target.id;
         const registerIOSResume = async (deadline) => {
@@ -1642,10 +1656,11 @@ export async function stopFocusSpaceTarget({ block = null, schedule = null, minu
         await saveData();
     } catch (error) {
         if (rollbackTimedIOSPause) await rollbackTimedIOSPause();
-        else if (turnsOffIOSSchedule) restorePreviousPause();
+        else if (turnsOffIOSSchedule || (state.isIOS && throughExpiry)) restorePreviousPause();
         throw error;
     }
 
+    if (state.isIOS && throughExpiry) await cancelIOSRestart(block);
     if (turnsOffIOSSchedule) {
         // A saved indefinite pause retains its schedule ID. Clear the schedule
         // store only after saving succeeds, then reapply the other schedules.

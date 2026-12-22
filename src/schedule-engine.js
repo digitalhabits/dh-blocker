@@ -166,39 +166,20 @@ export function getSingleOccurrenceSegmentDates(schedule, segment) {
     };
 }
 
-/**
- * Flatten schedules into the iOS Screen Time plugin payload.
- *
- * Extracted from syncIOSSchedules so the per-entry `mode` below can be
- * tested; the sync itself is async and talks to Tauri.
- *
- * Each entry carries `mode` so Swift knows whether its domains/tokens are
- * ALLOWED or BLOCKED items — IOSPolicyResolver unions the allow-mode entries
- * and subtracts the blocked ones. Without it every entry defaulted to blocked
- * semantics, so an allow-mode focus space on a *schedule* blocked exactly the
- * sites and apps it was meant to permit. (The manual/one-off path already sent
- * mode via collectActiveIOSManualBlockPayload, so only schedules were affected.)
- *
- * Category tokens are deliberately still sent on allow-mode entries: Swift
- * ignores them there (it collects categories only from non-allowlist entries),
- * and keeping the data means nothing is lost if the space switches back.
- */
+/** Only ordinary blocklists can be registered with Screen Time as schedules. */
 export function buildIOSScheduleEntries() {
     const flatEntries = [];
     for (const schedule of state.appData.schedules || []) {
         if (!schedule.segments || schedule.segments.length === 0) continue;
         const blocklist = state.appData.blocklists.find(bl => bl.id === schedule.blocklistId);
-        // Same filter as the manual payload: a protected domain must never ship,
-        // and in allow mode it would also eat into the 50-exception budget.
+        if (isAllowlistBlocklist(blocklist)) continue;
         const domains = (blocklist?.websites || []).filter((d) => !isProtectedDomain(d));
         const iosPayload = getBlocklistIOSPayload(blocklist);
         const blocklistEmoji = blocklist?.emoji ?? null;
         const blocklistName = blocklist?.name ?? null;
         const bc = blocklist?.color;
         const blocklistColorHex = typeof bc === 'string' && bc.length > 0 ? bc : null;
-        // Tells Swift whether these domains/tokens are ALLOWED or BLOCKED items.
-        // Same convention as the manual payload: 'allowlist' or null.
-        const mode = isAllowlistBlocklist(blocklist) ? 'allowlist' : null;
+        const mode = null;
         if (isNonRepeatingSchedule(schedule)) {
             const occurrences = resolveOneShotOccurrences(schedule);
             occurrences.forEach((occurrence, occurrenceIdx) => {
