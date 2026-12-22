@@ -123,8 +123,10 @@ export async function saveFocusSpace(tags) {
     const pendingRestart = state.isIOS && blocklist.mode === 'allowlist'
         && state.appData.activeBlocks.some(b => b.blocklistId === blocklist.id
             && b.isPaused && b.pauseEndTime && b.pauseEndTime < b.endTime && b.endTime > nowMs);
-    if (getWhenToBlockKind() !== 'manual' || pendingRestart) {
-        if (!ensureIOSBlocklistSelectionReady(blocklist, 'saving this schedule')) return;
+    const scheduled = getWhenToBlockKind() !== 'manual';
+    if (scheduled || pendingRestart) {
+        const action = scheduled ? 'saving this schedule' : 'saving this focus space';
+        if (!ensureIOSBlocklistSelectionReady(blocklist, action)) return;
         if (!await ensureIOSAllowlistStartable(blocklist)) return;
     }
 
