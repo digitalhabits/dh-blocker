@@ -85,6 +85,8 @@ export const SETTINGS_TRANSLATIONS = {
         iosScreentimeDeniedNote:
             'Screen Time access was denied. Please tap the button again, or enable Digital Habits: Blocker in Settings > Screen Time > Apps With Screen Time Access.',
         iosScreentimeFailedNoteFmt: 'Screen Time access failed: {error}',
+        iosManualSyncFailedFmt: 'Screen Time could not update manual blocking. Reopen the app to retry. {error}',
+        iosStopAllFailedFmt: 'Could not stop all iOS blocking. Press Stop all to retry. {error}',
         iosAutomaticRestartFailed: 'Automatic restart could not be scheduled. Please try again.',
         // iOS start warnings (notifications before a focus space starts)
         iosNotificationsOnboardingTitle: 'Get a heads-up before blocking begins',
@@ -1090,6 +1092,8 @@ export const SETTINGS_TRANSLATIONS = {
         iosScreentimeDeniedNote:
             'Adgang til Screen Time blev nægtet. Tryk på knappen igen, eller slå Digital Habits: Blocker til under Indstillinger > Skærmtid > Apps med skærmtid-adgang.',
         iosScreentimeFailedNoteFmt: 'Screen Time-adgang mislykkedes: {error}',
+        iosManualSyncFailedFmt: 'Skærmtid kunne ikke opdatere manuel blokering. Åbn appen igen for at prøve igen. {error}',
+        iosStopAllFailedFmt: 'Kunne ikke stoppe al blokering på iOS. Tryk på Stop alle for at prøve igen. {error}',
         iosAutomaticRestartFailed: 'Automatisk genstart kunne ikke planlægges. Prøv igen.',
         // iOS start warnings (notifications before a focus space starts)
         iosNotificationsOnboardingTitle: 'Få besked, før blokeringen begynder',
@@ -2063,6 +2067,8 @@ export const SETTINGS_TRANSLATIONS = {
         iosScreentimeRequestingBtn: '正在请求访问…',
         iosScreentimeDeniedNote: '屏幕使用时间授权被拒绝。请再次点按按钮，或在“设置 > 屏幕使用时间 > 具有屏幕使用时间访问权限的 App”中启用 Digital Habits: Blocker。',
         iosScreentimeFailedNoteFmt: '屏幕使用时间访问失败：{error}',
+        iosManualSyncFailedFmt: '屏幕使用时间无法更新手动屏蔽。请重新打开应用重试。{error}',
+        iosStopAllFailedFmt: '无法停止所有 iOS 屏蔽。请点击“全部停止”重试。{error}',
         iosAutomaticRestartFailed: '无法安排自动重新启用。请重试。',
         // iOS start warnings (notifications before a focus space starts)
         iosNotificationsOnboardingTitle: '在屏蔽开始前收到提醒',

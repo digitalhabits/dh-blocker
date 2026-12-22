@@ -472,7 +472,13 @@ export function iosManualSyncAction({ hasActiveBlocks, hasSchedules }) {
     return hasSchedules ? 'clear-manual' : 'clear-all';
 }
 
-export function collectActiveIOSManualBlockPayload(now = Date.now(), { resuming = null } = {}) {
+/** A Manual block enforced right now. A timed pause ends at its deadline, before the tick clears it. */
+export function isManualBlockInForce(block, now = Date.now()) {
+    const paused = block.isPaused && !(block.pauseEndTime <= now);
+    return block.startTime <= now && block.endTime > now && !paused;
+}
+
+export function collectActiveIOSManualBlockPayload(now = Date.now(), activeBlocks = state.appData.activeBlocks) {
     const allDomains = new Set();
     const allowedDomains = new Set();
     const allowedAppTokenData = new Set();
@@ -482,8 +488,8 @@ export function collectActiveIOSManualBlockPayload(now = Date.now(), { resuming 
     let displayWinner = null;
     let allowlistDisplayWinner = null;
 
-    for (const block of state.appData.activeBlocks || []) {
-        if (block.startTime > now || block.endTime <= now || (block.isPaused && block !== resuming)) continue;
+    for (const block of activeBlocks || []) {
+        if (!isManualBlockInForce(block, now)) continue;
         const blocklist = state.appData.blocklists.find(bl => bl.id === block.blocklistId);
         if (!blocklist) continue;
 

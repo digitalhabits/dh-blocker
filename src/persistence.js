@@ -1,7 +1,7 @@
 // App data persistence and platform blocking synchronisation.
 import { state } from './state.js';
 import { tauriAPI } from './tauri-api.js';
-import { normalizeBlocklist, isProtectedDomain, collectActiveIOSManualBlockPayload, healFocusSpaceColors, healWwwWebsiteEntries, iosManualSyncAction, migrateLegacyQuickStartBlocklists } from './blocklist-utils.js';
+import { normalizeBlocklist, isManualBlockInForce, isProtectedDomain, collectActiveIOSManualBlockPayload, healFocusSpaceColors, healWwwWebsiteEntries, iosManualSyncAction, migrateLegacyQuickStartBlocklists } from './blocklist-utils.js';
 import { isSchedulePausedNow, buildPersistedAppData } from './schedule-engine.js';
 import { updateBlockedApps } from './blocking-platform.js';
 import { normalizeLoadedEulaState } from './onboarding.js';
@@ -140,12 +140,38 @@ export async function saveData() {
     await tauriAPI.saveData(buildPersistedAppData());
 }
 
-export async function syncBlockingState({ resuming = null, isManualStop = false } = {}) {
+let iosOperationTail = Promise.resolve();
+
+/**
+ * Run one iOS manual-policy change at a time. Each Screen Time call replaces the
+ * whole manual policy, so an operation still waiting on one must not be
+ * overtaken by a sync that read the state before it finished.
+ *
+ * Inside `operation`, sync with applyBlockingState. syncBlockingState joins this
+ * queue and would wait for the operation it was called from, forever.
+ * Desktop runs the operation directly.
+ */
+export function runIOSOperation(operation) {
+    if (!state.isIOS) return operation();
+    const result = iosOperationTail.then(operation);
+    iosOperationTail = result.then(() => {}, () => {});
+    return result;
+}
+
+export function syncBlockingState(options) {
+    return runIOSOperation(() => applyBlockingState(options));
+}
+
+/**
+ * Sync without queueing: only for code already inside runIOSOperation.
+ * `activeBlocks` lets iOS try a change before it is recorded in the app data.
+ */
+export async function applyBlockingState({ activeBlocks = state.appData.activeBlocks, isManualStop = false, pruneRestarts = false } = {}) {
     const allDomains = new Set();
     const now = Date.now();
 
-    const isActive = block => block.startTime <= now && block.endTime > now && (!block.isPaused || block === resuming);
-    state.appData.activeBlocks
+    const isActive = block => isManualBlockInForce(block, now);
+    activeBlocks
         .filter(isActive)
         .forEach(block => {
             const blocklist = state.appData.blocklists.find(bl => bl.id === block.blocklistId);
@@ -183,16 +209,22 @@ export async function syncBlockingState({ resuming = null, isManualStop = false 
     // Active iOS blocks always reach Screen Time, including app-only blocks.
     if (state.isIOS) {
         try {
-            const manualPayload = collectActiveIOSManualBlockPayload(now, { resuming });
-            const hasActiveBlocks = state.appData.activeBlocks.some(isActive);
+            const manualPayload = collectActiveIOSManualBlockPayload(now, activeBlocks);
+            const hasActiveBlocks = activeBlocks.some(isActive);
             // The monitor can start a segment just before its wall-clock minute.
             // Only clear both channels when there are no schedules left.
             const action = iosManualSyncAction({ hasActiveBlocks, hasSchedules: !!state.appData.schedules?.length });
+            // Launch only: a space deleted just before the app was killed can leave its
+            // automatic restart booked, which would bring back a block no space owns.
+            const pausedBlockIds = pruneRestarts
+                ? activeBlocks.filter(block => block.isPaused && block.pauseEndTime > now && block.endTime > now
+                    && state.appData.blocklists.some(bl => bl.id === block.blocklistId)).map(block => block.id)
+                : undefined;
             if (action !== 'start') {
                 console.log(`[syncBlockingState] iOS: no manual blocks, ${action}`);
                 const cleared = action === 'clear-manual'
-                    ? await tauriAPI.screentimeClearManualBlock()
-                    : await tauriAPI.screentimeClearBlock();
+                    ? await tauriAPI.screentimeClearManualBlock(pausedBlockIds)
+                    : await tauriAPI.screentimeClearBlock(pausedBlockIds);
                 if (cleared?.success === false) return cleared;
                 state.lastBlockedDomains = new Set();
                 return { success: true };
@@ -203,6 +235,7 @@ export async function syncBlockingState({ resuming = null, isManualStop = false 
                 console.log('[syncBlockingState] iOS: starting Screen Time block for', manualPayload.domains);
             }
             if (isManualStop) manualPayload.isManualStop = true;
+            if (pausedBlockIds) manualPayload.pausedBlockIds = pausedBlockIds;
             const result = await tauriAPI.screentimeStartBlock(manualPayload);
             if (result?.success !== true) return { success: false, error: result?.error || 'Screen Time did not confirm the block' };
             state.lastBlockedDomains = new Set(manualPayload.domains);

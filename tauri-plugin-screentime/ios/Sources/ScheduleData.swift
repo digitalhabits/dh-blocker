@@ -289,6 +289,20 @@ struct SharedManualBlockStore {
     static func removeResumePayload(blockId: String) {
         sharedDefaults?.removeObject(forKey: resumePayloadKeyPrefix + blockId)
     }
+
+    /// Drop restart payloads whose block is gone. Returns the removed block ids.
+    static func removeOrphanedResumePayloads(
+        retaining blockIds: Set<String>, defaults: UserDefaults? = sharedDefaults
+    ) -> [String] {
+        guard let defaults else { return [] }
+        return defaults.dictionaryRepresentation().keys.compactMap { key in
+            guard key.hasPrefix(resumePayloadKeyPrefix) else { return nil }
+            let blockId = String(key.dropFirst(resumePayloadKeyPrefix.count))
+            guard !blockIds.contains(blockId) else { return nil }
+            defaults.removeObject(forKey: key)
+            return blockId
+        }
+    }
     
     static func saveBlockEndState(blockId: String, _ data: ManualBlockStatePayload) {
         guard let defaults = sharedDefaults,
