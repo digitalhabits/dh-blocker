@@ -1,15 +1,124 @@
 //! Explicit Windows blocklists. The sweep owns all timers and refreshes the
 //! process and window snapshots before acting. Allow mode never enters here.
-use super::{UserFacingWindow, POSTQUIT_GRACE};
+use super::{block_window_app_pid, is_block_window, BlockWindowTraits, POSTQUIT_GRACE};
 use std::process::{Child, Stdio};
 use std::time::{Duration, Instant};
-use windows::Win32::Foundation::ERROR_ACCESS_DENIED;
+use windows::core::BOOL;
+use windows::Win32::Foundation::{ERROR_ACCESS_DENIED, HWND, LPARAM, RECT};
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetWindowThreadProcessId, ShowWindowAsync, SW_MINIMIZE,
+    EnumChildWindows, EnumWindows, GetClassNameW, GetWindow, GetWindowLongW, GetWindowRect,
+    GetWindowThreadProcessId, IsIconic, IsWindowVisible, ShowWindowAsync, GWL_EXSTYLE, GWL_STYLE,
+    GW_OWNER, SW_MINIMIZE, WS_CAPTION, WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
 };
 
 const VERIFY: Duration = Duration::from_millis(500);
 const RETRY: Duration = Duration::from_secs(1);
+
+/// A window through which an explicitly blocked app can be used.
+pub(super) struct BlockWindow {
+    hwnd: HWND,
+    /// Process that owns the HWND: ApplicationFrameHost.exe for Store apps.
+    window_pid: u32,
+    /// Process the window belongs to as far as the user is concerned.
+    app_pid: u32,
+    iconic: bool,
+}
+
+pub(super) fn collect_block_windows() -> Vec<BlockWindow> {
+    unsafe extern "system" fn collect(hwnd: HWND, lparam: LPARAM) -> BOOL {
+        let windows = &mut *(lparam.0 as *mut Vec<BlockWindow>);
+        if is_target(hwnd) {
+            let window_pid = window_pid(hwnd);
+            let class = class_name(hwnd);
+            let core_pid = if class == "ApplicationFrameWindow" {
+                core_window_pid(hwnd, window_pid)
+            } else {
+                None
+            };
+            if let Some(app_pid) = block_window_app_pid(window_pid, &class, core_pid) {
+                windows.push(BlockWindow {
+                    hwnd,
+                    window_pid,
+                    app_pid,
+                    iconic: IsIconic(hwnd).as_bool(),
+                });
+            }
+        }
+        BOOL(1)
+    }
+    let mut windows = Vec::new();
+    unsafe {
+        let _ = EnumWindows(
+            Some(collect),
+            LPARAM(&mut windows as *mut Vec<BlockWindow> as isize),
+        );
+    }
+    windows
+}
+
+unsafe fn is_target(hwnd: HWND) -> bool {
+    if !IsWindowVisible(hwnd).as_bool() || super::is_windows_cloaked_window(hwnd) {
+        return false;
+    }
+    let mut rect = RECT::default();
+    if GetWindowRect(hwnd, &mut rect).is_err() {
+        return false; // The window is already gone.
+    }
+    let style = GetWindowLongW(hwnd, GWL_STYLE) as u32;
+    let ex_style = GetWindowLongW(hwnd, GWL_EXSTYLE) as u32;
+    let owner = GetWindow(hwnd, GW_OWNER).unwrap_or_default();
+    is_block_window(BlockWindowTraits {
+        width: rect.right - rect.left,
+        height: rect.bottom - rect.top,
+        iconic: IsIconic(hwnd).as_bool(),
+        covered_by_owner: owner != HWND::default()
+            && !IsIconic(owner).as_bool()
+            && is_target(owner),
+        tool_or_noactivate: ex_style & (WS_EX_TOOLWINDOW.0 | WS_EX_NOACTIVATE.0) != 0,
+        caption_or_taskbar: style & WS_CAPTION.0 == WS_CAPTION.0
+            || ex_style & WS_EX_APPWINDOW.0 != 0,
+    })
+}
+
+unsafe fn window_pid(hwnd: HWND) -> u32 {
+    let mut pid = 0;
+    GetWindowThreadProcessId(hwnd, Some(&mut pid));
+    pid
+}
+
+unsafe fn class_name(hwnd: HWND) -> String {
+    let mut buf = [0u16; 256];
+    let len = GetClassNameW(hwnd, &mut buf).max(0) as usize;
+    String::from_utf16_lossy(&buf[..len])
+}
+
+/// The app inside a Store-style frame, if its CoreWindow is attached.
+unsafe fn core_window_pid(frame: HWND, frame_pid: u32) -> Option<u32> {
+    struct Search {
+        frame_pid: u32,
+        found: Option<u32>,
+    }
+    unsafe extern "system" fn visit(child: HWND, lparam: LPARAM) -> BOOL {
+        let search = &mut *(lparam.0 as *mut Search);
+        let pid = window_pid(child);
+        if pid != 0 && pid != search.frame_pid && class_name(child) == "Windows.UI.Core.CoreWindow"
+        {
+            search.found = Some(pid);
+            return BOOL(0);
+        }
+        BOOL(1)
+    }
+    let mut search = Search {
+        frame_pid,
+        found: None,
+    };
+    let _ = EnumChildWindows(
+        Some(frame),
+        Some(visit),
+        LPARAM(&mut search as *mut Search as isize),
+    );
+    search.found
+}
 
 #[derive(Debug)]
 pub(super) enum Stage {
@@ -58,20 +167,13 @@ impl Stage {
         }
     }
 
-    pub(super) fn advance(&mut self, process: &sysinfo::Process, windows: &[UserFacingWindow]) {
+    pub(super) fn advance(&mut self, process: &sysinfo::Process, windows: &[BlockWindow]) {
         let pid = process.pid().as_u32();
         // iconic comes from IsIconic in this sweep's EnumWindows callback.
         // Confirm ownership again before using a possibly recycled HWND.
         let targets = || {
             windows.iter().filter(|w| {
-                if w.pid != pid || w.iconic {
-                    return false;
-                }
-                let mut owner = 0;
-                unsafe {
-                    GetWindowThreadProcessId(w.hwnd, Some(&mut owner));
-                }
-                owner == pid
+                w.app_pid == pid && !w.iconic && unsafe { window_pid(w.hwnd) } == w.window_pid
             })
         };
         let denied = match self {
@@ -203,7 +305,6 @@ mod tests {
     #[test]
     #[ignore = "requires a Windows desktop and the hosted WinForms probe"]
     fn windows_block_desktop() {
-        use super::super::collect_user_facing_windows;
         use windows::Win32::UI::WindowsAndMessaging::SW_RESTORE;
         let binary = std::path::PathBuf::from(
             std::env::var_os("DH_WINDOWS_PROBE").expect("set DH_WINDOWS_PROBE"),
@@ -251,8 +352,8 @@ mod tests {
                     assert_eq!(exit.success(), mode == "resist");
                     break;
                 }
-                let windows = collect_user_facing_windows();
-                let Some(window) = windows.iter().find(|w| w.pid == pid) else {
+                let windows = collect_block_windows();
+                let Some(window) = windows.iter().find(|w| w.app_pid == pid) else {
                     continue;
                 };
                 stage.advance(process, &windows);
