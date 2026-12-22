@@ -8,8 +8,17 @@ on:
     paths:
       - '.github/workflows/ios-native-ci.yml'
       - '.github/workflows/release.yml'
-      - 'scripts/**'
-      - 'src/**'
+      - 'scripts/ios-test/**'
+      - 'scripts/*ios*'
+      - 'scripts/xcodebuild'
+      - 'scripts/*icon*'
+      - 'scripts/build-env.js'
+      - 'scripts/run-tauri.js'
+      - 'scripts/load-dotenv.js'
+      - 'scripts/bump-version.sh'
+      - 'scripts/only-pnpm.js'
+      # ci.yml builds frontend-only PRs with the production Vite config.
+      # Keep the full device archive on main for those changes.
       - 'src-tauri/**'
       - 'tauri-plugin-screentime/**'
       - 'assets/**'
@@ -22,7 +31,15 @@ on:
     paths:
       - '.github/workflows/ios-native-ci.yml'
       - '.github/workflows/release.yml'
-      - 'scripts/**'
+      - 'scripts/ios-test/**'
+      - 'scripts/*ios*'
+      - 'scripts/xcodebuild'
+      - 'scripts/*icon*'
+      - 'scripts/build-env.js'
+      - 'scripts/run-tauri.js'
+      - 'scripts/load-dotenv.js'
+      - 'scripts/bump-version.sh'
+      - 'scripts/only-pnpm.js'
       - 'src/**'
       - 'src-tauri/**'
       - 'tauri-plugin-screentime/**'
@@ -49,7 +66,7 @@ jobs:
       - name: Select release Xcode
         run: sudo xcode-select -s /Applications/Xcode_26.6.app
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: pnpm

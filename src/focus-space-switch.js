@@ -1,6 +1,6 @@
 // The on/off switch on every focus-space card.
 //
-//   Manual space   ON  = an always-on block exists and is not paused
+//   Manual space   ON  = a live block exists and is not paused
 //                  OFF = no block, or the block is paused
 //   Daily/Weekly   ON  = its schedule record exists and is not paused
 //                  OFF = the schedule is paused (open-ended = switched off,
@@ -92,7 +92,7 @@ export async function setFocusSpaceEnabled(blocklistId, on, now = Date.now()) {
 
 /**
  * The confirmed "on": resume a paused schedule or block, or start a new
- * always-on block for a Manual space. Never asks anything — this falls
+ * block for a Manual space. Never asks anything — this falls
  * toward blocking. Returns true when the space is now on.
  */
 export async function turnFocusSpaceOn(blocklistId, now = Date.now()) {

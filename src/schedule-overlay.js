@@ -1423,10 +1423,13 @@ export async function openScheduleOverlayCustomiseModal(blocklist) {
         subtitleEl.textContent = tSettings('scheduleOverlayCustomiseSubtitle');
     }
 
-    await loadScheduleOverlayCustomiseSelection(
+    const loaded = loadScheduleOverlayCustomiseSelection(
         initialPresetId || SCHEDULE_OVERLAY_DEFAULT_PRESET_VALUE,
     );
+    syncScheduleOverlayCustomiseDirtyState();
+    // The fields are filled in already; don't hold the dialog back for its image and voice clip.
     document.getElementById('schedule-overlay-customise-modal')?.classList.remove('hidden');
+    await loaded;
 }
 
 export async function resetScheduleOverlayImageAsset() {

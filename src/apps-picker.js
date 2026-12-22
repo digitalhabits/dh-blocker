@@ -144,6 +144,12 @@ export async function openInstalledAppsPicker() {
                 cb.closest('.app-picker-item').classList.toggle('checked', cb.checked);
                 updateAddButton();
             });
+            // Browsers only toggle a checkbox on Space.
+            cb.addEventListener('keydown', (e) => {
+                if (e.key !== 'Enter' || e.repeat) return;
+                e.preventDefault();
+                cb.click();
+            });
         });
     }
 

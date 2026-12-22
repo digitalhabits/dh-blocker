@@ -362,6 +362,7 @@ fn a_students_own_allow_space_still_hides_system_settings_in_a_room_that_only_bl
 }
 
 #[test]
+#[cfg(target_os = "macos")] // the cover is macOS only
 fn the_full_screen_cover_speaks_about_the_lesson_when_the_classroom_is_the_reason() {
     use crate::allow_shield::build_shield_payload;
 

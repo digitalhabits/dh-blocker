@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en" class="app-blocking-warning-window-mode">
+<head>
+<meta charset="utf-8">
+<title>Digital Habits: Blocker</title>
+<!-- Start alert on every display but the main one: the app's own styles and
+     card markup, so it looks like the main alert. -->
+<link rel="stylesheet" href="styles.css">
+<script>
+    // No app state in this window: follow the system theme.
+    if (matchMedia('(prefers-color-scheme: dark)').matches) document.documentElement.classList.add('dark-mode-pending');
+    document.addEventListener('DOMContentLoaded', () => {
+        if (document.documentElement.classList.contains('dark-mode-pending')) document.body.classList.add('dark-mode');
+    });
+</script>
+</head>
+<body class="app-blocking-warning-window-mode">
+<div class="app-container">
+    <div class="app-blocking-warning-overlay" id="app-blocking-warning-overlay">
+        <div class="app-blocking-warning-panel-wrap">
+            <div class="app-blocking-warning-card">
+                <div class="app-blocking-warning-media"><div class="app-blocking-warning-emoji">💪</div></div>
+                <h2 class="app-blocking-warning-heading">Downtime is starting</h2>
+                <p class="app-blocking-warning-summary">Click <strong>'Let's go!'</strong> on the screen showing the Blocker alert to get started.</p>
+            </div>
+        </div>
+    </div>
+</div>
+</body>
+</html>

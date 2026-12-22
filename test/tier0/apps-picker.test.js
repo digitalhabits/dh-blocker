@@ -199,3 +199,17 @@ test('the title says allow in an allow space and block in a block space', async 
     await openInstalledAppsPicker();
     expect(title()).toBe('Select Apps to Block');
 });
+
+test('Enter ticks and unticks the focused app', async () => {
+    await openInstalledAppsPicker();
+    const add = document.getElementById('app-picker-add-btn');
+    const enter = (init) => row('Slack').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ...init }));
+    enter();
+    expect(row('Slack').checked).toBe(true);
+    expect(add.textContent).toBe('Add Selected (1)');
+    enter({ repeat: true });
+    expect(row('Slack').checked).toBe(true);
+    enter();
+    expect(row('Slack').checked).toBe(false);
+    expect(add.disabled).toBe(true);
+});

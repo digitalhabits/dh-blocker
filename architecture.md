@@ -20,8 +20,9 @@ code paths.
   the default; each of the four can be switched to the extension path instead
   (`settings.blockingMethods`, `src-tauri/src/blocking_method.rs`). **Firefox on
   macOS** still uses the **Digital Habits: Focus extension** + native-messaging host
-  (`src-tauri/src/native_host.rs`). **Windows:** defaults to the extension + native host. Chrome, Edge, Brave,
-  and Firefox can opt into foreground address-bar UI Automation; confirmed
+  (`src-tauri/src/native_host.rs`). **Windows:** fresh installs use foreground address-bar UI Automation for Chrome,
+  Edge, Brave and Firefox. Existing installs default to the extension + native
+  host and can opt into Automation; confirmed
   native-messaging policy blocks also default Chromium browsers to Automation.
   Explicit saved choices win (see section 5.3).
 - **Compliance enforcer** (`src-tauri/src/enforcer.rs`) — 5 s scan tick,
@@ -353,13 +354,14 @@ and countdown rows render identically on Automation and extension paths.
 
 ### 5.3 Windows UI Automation and extension selection
 
-Chrome, Edge, Brave and Firefox default to Extension. Settings exposes
+On a fresh install, first launch saves Automation for Chrome, Edge, Brave and
+Firefox. Existing installs default to Extension. Settings exposes
 Automation / Extension per installed browser in `settings.blockingMethods`,
 using the same persisted selection as macOS. Missing or invalid Windows
 values mean Extension unless native-messaging policy is confirmed to block
 Chrome, Edge or Brave: those browsers default to Automation without the policy
-popup. An explicit saved selection wins over that default. This applies to
-upgrades and fresh installs alike; an installed extension is not removed.
+popup. An explicit saved selection wins over that default; an installed
+extension is not removed.
 Policy read failures retain Extension; Firefox has no supported policy fallback.
 
 - The 1 s watcher acts on the foreground window's active tab. Background
@@ -378,9 +380,17 @@ Policy read failures retain Extension; Firefox has no supported policy fallback.
   `BraveOmniboxViewViews`. Firefox requires a direct-child `nav-bar` toolbar
   with a `urlbar-input` combo box, never a matching input in page content.
 - Redirect/restore decisions use `block_page`; navigation uses UIA SetValue
-  then SendInput, guarded by foreground and address-bar focus checks.
-- Failures allow that tick: missing controls, unparseable text or an address
-  bar the user is editing cause no input. No broad input-box fallback exists.
+  then SendInput, guarded by foreground and address-bar focus checks. Shift and
+  Ctrl are released before Enter, which they would turn into a new window.
+- Failures allow that tick: missing controls or unparseable text cause no
+  input. No broad input-box fallback exists.
+- While the address bar has focus its text is never judged. A block waits two
+  ticks, then acts on the last address the window showed or was sent to;
+  restores wait until focus leaves.
+- Text typed but never entered is not the open page. Chromium marks it by turning
+  `LocationIconView` from a button into an image, and it is treated as typing;
+  Firefox is judged by its page document's URL instead. If either cannot be read,
+  the bar's text is used.
 
 Automation needs no extension or permission-grant prompt on Windows. Setup
 and the opt-in compliance enforcer do not require an extension for automation
@@ -533,6 +543,12 @@ Schedule and manual app lists merge in the frontend, which sends
 policy: `apps`, `newly_added`, `allowed_apps`, `allowlist_active`,
 `allowlist_newly_started`.
 
+**Snoozing a scheduled start** ("Snooze for 2 mins") saves `snoozedUntil` on the
+schedule. `match_schedule_now` and `isScheduleSegmentActiveNow` both treat the
+schedule as not running until then, so apps, websites and allow mode all wait and
+the normal start warning follows. It is kept until the segment ends, which is what
+limits it to once per start. It is not a pause, which would unlock editing.
+
 **Allow-mode app blocking** inverts the target set: while an allowlist with
 apps is active, any visible regular app **not** on the allowed union is hidden
 non-destructively (`sweep_allowlist`) rather than quit:
@@ -658,6 +674,16 @@ confirmed pause. Turning a space back on never requires a challenge. iOS resume
 registration must succeed before a timed pause commits; failure retains blocking.
 
 ### 9.4 Merge semantics
+
+On macOS and Windows, allow-only spaces start manually. Overlapping spaces share
+an absolute deadline at most 24 hours after the first start, including
+pauses, sleep and restarts. Each stores the deadline so stopping one space
+cannot extend another. A break through expiry leaves the space off.
+On upgrade, remove allow schedules while retaining their spaces and lists.
+Cap existing sessions from their original start and release expired or
+invalid intervals. Fail open for allow mode when expiry cannot be established.
+Ordinary blocklists keep their existing timing. On iOS, allow-only spaces
+retain scheduling and unlimited manual sessions.
 
 Effective website blocking is the union of active one-off and currently active
 schedule segments. Shared domains stay blocked while any source is active.

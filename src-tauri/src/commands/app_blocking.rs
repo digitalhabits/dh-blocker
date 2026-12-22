@@ -39,6 +39,13 @@ pub fn set_blocked_apps(
     allowlist_newly_started: bool,
     state: State<AppWatcherState>,
 ) {
+    // A delayed WebView push must not reinstate an expired allowlist or a
+    // legacy allowlist schedule. The disk resolver owns the allow-mode cap.
+    let _ = (allowed_apps, allowlist_active); // Retain the frontend command parameters.
+    let allowed_apps =
+        crate::native_host::derive_allowed_apps(&super::canonical_data_path_static());
+    let allowlist_active = !allowed_apps.is_empty();
+    let allowlist_newly_started = allowlist_active && allowlist_newly_started;
     let mut slot = state.0.lock().expect("app-watcher lock");
     if slot.is_none() {
         *slot = Some(app_watcher::start(Some(app)));
@@ -92,27 +99,6 @@ pub fn app_blocking_bring_forward_then_quit_again(pids: Vec<u32>) {
 pub fn lets_go_acknowledge(app: AppHandle) {
     crate::app_watcher::user_acknowledge_warning();
     crate::app_watcher::force_dismiss_warning_overlay(Some(&app));
-}
-
-/// User clicked "Snooze for 2 mins" on a schedule-block warning. Dismiss
-/// the always-on-top overlay without transitioning awaiting PIDs to
-/// PreQuit — the watcher keeps them in `AwaitingUserAck` until the user
-/// clicks "Let's go!" (or the snooze timer re-shows the overlay).
-#[tauri::command]
-pub fn snooze_blocking_warning(app: AppHandle) {
-    crate::app_watcher::force_dismiss_warning_overlay(Some(&app));
-}
-
-/// Re-enter panel mode after a schedule snooze expires. The frontend
-/// re-renders the overlay DOM; this restores compact-window chrome and
-/// brings the blocked apps forward again.
-#[tauri::command]
-pub fn reshow_blocking_warning(app: AppHandle, pids: Vec<u32>) {
-    crate::app_watcher::blocking_warning_begin(Some(&app));
-    crate::commands::show_blocking_warning_shell_without_stealing_focus(&app);
-    for pid in pids {
-        crate::commands::activate_external_process_by_pid(pid);
-    }
 }
 
 /// Restore normal window geometry when the frontend has no warning overlay

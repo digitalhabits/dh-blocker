@@ -95,6 +95,10 @@ function toggleEditorSection(key) {
 
 // ── When to block ─────────────────────────────────────────────────────────
 
+function isManualOnlyEditor() {
+    return !state.isIOS && getSelectedBlocklistModalMode() === 'allowlist';
+}
+
 export function getWhenToBlockKind() {
     return WHEN_TO_BLOCK_KINDS.includes(state.editorKind) ? state.editorKind : 'manual';
 }
@@ -105,7 +109,11 @@ export function getWhenToBlockKind() {
  * flipping back restores what was there.
  */
 export function setWhenToBlockKind(kind, { fromUser = false } = {}) {
-    const next = WHEN_TO_BLOCK_KINDS.includes(kind) ? kind : 'manual';
+    const allow = isManualOnlyEditor();
+    document.getElementById('when-kind-toggle')?.classList.toggle('hidden', allow);
+    const hint = document.getElementById('when-manual-hint');
+    if (hint) hint.textContent = tSettings(allow ? 'whenAllowHint' : 'whenManualHint');
+    const next = !allow && WHEN_TO_BLOCK_KINDS.includes(kind) ? kind : 'manual';
     state.editorKind = next;
 
     document.querySelectorAll('#when-kind-toggle .editor-segmented-btn').forEach((btn) => {
@@ -226,7 +234,7 @@ export function applyEditorScheduleForBlocklist(blocklistId) {
     const existingIndex = state.appData.schedules.findIndex((s) => s.blocklistId === blocklistId);
     const existing = existingIndex >= 0 ? state.appData.schedules[existingIndex] : null;
 
-    if (when.kind === 'manual') {
+    if (when.kind === 'manual' || (!state.isIOS && state.appData.blocklists.some(bl => bl.id === blocklistId && bl.mode === 'allowlist'))) {
         if (!existing) return false;
         state.appData.schedules.splice(existingIndex, 1);
         return true;
@@ -410,7 +418,8 @@ export function updateEditorSummaries() {
     setSummary('what', formatEditorItemCounts(counts));
 
     const kind = getWhenToBlockKind();
-    let whenText = formatScheduleWhenSummary(kind, { segments: state.scheduleSegments });
+    let whenText = isManualOnlyEditor()
+        ? tSettings('whenAllowSummary') : formatScheduleWhenSummary(kind, { segments: state.scheduleSegments });
     if (kind !== 'manual' && getUntilMode() === 'date' && state.scheduleRepeatDate) {
         whenText += ` · ${tSettingsFmt('untilDateSummaryFmt', { date: formatDateForDisplay(new Date(state.scheduleRepeatDate)) })}`;
     }
@@ -627,14 +636,13 @@ export function applyFocusSpaceEditorLanguage() {
     setText('when-kind-daily', tSettings('whenDaily'));
     setText('when-kind-weekly', tSettings('whenWeekly'));
     setText('when-kind-manual', tSettings('whenManual'));
-    setText('when-manual-hint', tSettings('whenManualHint'));
+    setText('when-manual-hint', tSettings(isManualOnlyEditor() ? 'whenAllowHint' : 'whenManualHint'));
     setText('add-segment-label', tSettings('add'));
     setText('until-label', tSettings('untilLabel'));
     setText('until-forever', tSettings('untilWhenIStop'));
     setText('until-date', tSettings('untilDate'));
     setText('editor-pending-label', tSettings('pendingChangesLabel'));
     setText('unlock-duration-label', tSettings('unlockDuration'));
-    setText('pause-never-warning', tSettings('pauseNeverWarning'));
     PAUSE_MINUTE_OPTIONS.forEach((minutes) => setText(`unlock-option-${minutes}`, tSettings(minutes === 0 ? 'pauseNever' : `unlock_${minutes}`)));
     ['editor-duplicate-btn', 'editor-delete-btn'].forEach((id, i) => {
         const el = document.getElementById(id);

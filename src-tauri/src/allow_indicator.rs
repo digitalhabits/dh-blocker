@@ -230,6 +230,11 @@ mod tests {
         };
         assert!(read(&data).is_none());
         data["settings"]["eulaAcceptedRevision"] = json!(1);
+        assert!(read(&data).is_none(), "undated allowlists are inactive");
+        data["activeBlocks"][0]["startTime"] = json!(std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_millis() as u64);
         let state = read(&data).unwrap();
         assert_eq!(state.websites.unwrap(), BTreeSet::from(["work.org".into()]));
         assert!(state.apps.unwrap().is_empty());

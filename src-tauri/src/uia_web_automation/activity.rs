@@ -77,7 +77,7 @@ fn monitor_desktop(gate: &Gate) -> windows::core::Result<()> {
             ..Default::default()
         };
         if RegisterClassW(&wc) == 0 {
-            return Err(windows::core::Error::from_win32());
+            return Err(windows::core::Error::from_thread());
         }
         // A hidden top-level window receives session and power notifications.
         let hwnd = CreateWindowExW(

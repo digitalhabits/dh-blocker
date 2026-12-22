@@ -1,4 +1,5 @@
 // App data persistence and platform blocking synchronisation.
+import { enforceAllowLimits } from './allow-expiry.js';
 import { state } from './state.js';
 import { tauriAPI } from './tauri-api.js';
 import { normalizeBlocklist, isProtectedDomain, collectActiveIOSManualBlockPayload, healFocusSpaceColors, healWwwWebsiteEntries, iosManualSyncAction, migrateLegacyQuickStartBlocklists } from './blocklist-utils.js';
@@ -10,6 +11,7 @@ import { migrateLegacyRepeatType } from './when-to-block.js';
 import { getMaxOverrideWords, migrateOverrideDifficultyToWords } from './override-challenge.js';
 import { getLastBreakMinutes } from './unlock-duration.js';
 import { isScheduleSegmentActiveNow } from './schedule-editor.js';
+import { WINDOWS_BLOCKING_METHOD_KEYS } from './browser-blocking-method.js';
 
 export async function loadData() {
     state.appData = await tauriAPI.loadData();
@@ -52,6 +54,7 @@ export async function loadData() {
         shouldSave = true;
     }
     state.appData.blocklists = (state.appData.blocklists || []).map((bl) => normalizeBlocklist(bl));
+    if (!state.isIOS && enforceAllowLimits(state.appData)) shouldSave = true;
     if (migrateLegacyQuickStartBlocklists(state.appData)) {
         shouldSave = true;
     }
@@ -110,6 +113,17 @@ export async function loadData() {
 
     if (shouldSave) {
         await saveData();
+    }
+
+    // Fresh installs need no extension: Automation on Windows, Accessibility for Firefox on macOS.
+    // Existing installs keep the extension default. Set by command because saveData() drops
+    // blockingMethods once a data file exists, and only the command wakes the macOS Firefox watcher.
+    if (!hasSeenAnyOnboarding()) {
+        for (const [key, method] of state.isWindowsDesktop ? WINDOWS_BLOCKING_METHOD_KEYS.map((k) => [k, 'automation'])
+            : state.isMacOSDesktop ? [['firefox', 'accessibility']] : []) {
+            if (state.appData.settings.blockingMethods?.[key]) continue;
+            state.appData.settings.blockingMethods = await tauriAPI.setBlockingMethod(key, method);
+        }
     }
 }
 

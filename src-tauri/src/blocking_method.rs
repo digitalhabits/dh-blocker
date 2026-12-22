@@ -1,6 +1,7 @@
 //! Per-browser desktop website blocking method (Automation vs extension).
 //!
 //! Windows defaults to Extension, except confirmed native-messaging policy blocks.
+//! Fresh Windows installs save Automation for every browser on first launch.
 //! Explicit choices override defaults. macOS supported browsers default to Automation,
 //! and users may opt into the ReDD Focus extension path for instant redirects.
 //!

@@ -11,7 +11,7 @@ import {
     lastAutomationPermissionByKey, lastOnboardingState, openExtensionSetupOverlay,
     refreshAutomationPermissionStatus, renderBrowserInstallButtons, safariUsesExtensionMode,
     startMigrationPolling, startWebAutomationWatcher, stopMigrationPolling,
-    syncMigrationPostHeader, updateBehaviourChangeBanner, wireEnforcementToggle,
+    syncEnforcementToggleSectionVisual, syncMigrationPostHeader, updateBehaviourChangeBanner, wireEnforcementToggle,
 } from './enforcement.js';
 import {
     applyEulaOnboardingLanguage, applyMigrationOverlayStaticCopy, applyRebrandOnboardingLanguage,
@@ -298,9 +298,16 @@ export async function resolveEnforcementCopyFirefoxInstalled(state) {
     return enforcementCopyFirefoxInstalled;
 }
 
+/** Windows with some browsers on Automation, which enforcement skips. */
+function enforcementExtensionOnlyNote() {
+    const browsers = lastOnboardingState?.browsers || {};
+    return state.isWindowsDesktop && Object.keys(browsers).some(key => browsers[key]?.installed && browserUsesAutomation(key, browsers[key]))
+        ? ` ${tSettings('enforcementExtensionOnlyNote')}` : '';
+}
+
 export function migrationEnforcementDescHtml(firefoxInstalled = enforcementCopyFirefoxInstalled) {
     if (!state.isMacOSDesktop) {
-        return tSettings('migrationEnforcementDescExtension');
+        return tSettings('migrationEnforcementDescExtension') + enforcementExtensionOnlyNote();
     }
     return tSettings(firefoxInstalled
         ? 'migrationEnforcementDescMacFirefox'
@@ -311,7 +318,7 @@ export function settingsEnforcementHintHtml(firefoxInstalled = enforcementCopyFi
     // Classroom never uses the extension, so only the Automation wording applies.
     if (AUTOMATION_ONLY) return tSettings('settingsEnforcementRowHintMacAutomation');
     if (!state.isMacOSDesktop) {
-        return tSettings('settingsEnforcementRowHintExtension');
+        return tSettings('settingsEnforcementRowHintExtension') + enforcementExtensionOnlyNote();
     }
     return tSettings(firefoxInstalled
         ? 'settingsEnforcementRowHintMacFirefox'
@@ -322,6 +329,12 @@ export async function applyEnforcementDescCopy(state) {
     await resolveEnforcementCopyFirefoxInstalled(state);
     setHtmlById('enforcement-toggle-desc-text', migrationEnforcementDescHtml());
     setHtmlById('settings-enforcement-toggle-desc-text', settingsEnforcementHintHtml());
+    // Enforcement does nothing once every Windows browser is on Automation. The saved choice is kept.
+    const unused = windowsBrowserSetupIsAutomatic(lastOnboardingState?.browsers);
+    for (const id of ['enforcement-toggle-section', 'settings-enforcement-row']) {
+        document.getElementById(id)?.classList.toggle('hidden', unused);
+    }
+    syncEnforcementToggleSectionVisual();
 }
 
 export function setHtmlById(id, html) {

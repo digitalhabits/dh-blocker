@@ -1625,7 +1625,7 @@
                     activeBlocks: [live(manualAllow.id), live(block.id)],
                     schedules: [createMockSchedule(schedAllow.id, [allDay])],
                 });
-                assertEqual(r.allowedApps, ['Notes', 'Xcode'], 'T210: allowedApps unions manual and schedule allow-mode apps, minus protected apps and block-mode spaces');
+                assertEqual(r.allowedApps, ['Notes'], 'T210: only manual allow-mode apps contribute, excluding protected apps');
                 assertEqual(r.allowlistActive, true, 'T210: allowlistActive is set while an allow-mode space is on');
                 assertEqual(r.apps, ['Slack'], 'T210: the kill list is untouched by the allow-mode spaces');
             })();
@@ -1810,7 +1810,7 @@
             (function T217() {
                 const allow = space('allow 1', 'allowlist', ['Claude']);
                 transition([allow], {}, { schedules: [createMockSchedule(allow.id, [allDay])] });
-                assertEqual(internals.isAppBlockingWarningScheduleEligible(['Chess']), true, 'T217: an allow-only space started by its schedule offers the snooze');
+                assertEqual(internals.isAppBlockingWarningScheduleEligible(['Chess']), false, 'T217: a legacy allow schedule cannot offer a snooze');
                 transition([allow], {}, { activeBlocks: [live(allow.id)] });
                 assertEqual(internals.isAppBlockingWarningScheduleEligible(['Chess']), false, 'T217: started by hand, it does not');
             })();
@@ -3250,10 +3250,10 @@
 
         (function T137() {
             const h = makeHarness();
-            h.controller.open({ text: 'abc', progressColor: '#ff0000' });
-            assert(h.elements.progressBarEl.style.background.length > 0, 'T137: a progress colour is applied');
+            // The bar's colour comes from the stylesheet (the accent green), the
+            // same for every focus space: a pale space colour was hard to see.
             h.controller.open({ text: 'abc' });
-            assert(h.elements.progressBarEl.style.background.length > 0, 'T137: a default gradient is applied when no colour is given');
+            assert(h.elements.progressBarEl.style.background === '', 'T137: opening sets no inline progress colour');
         })();
 
         // ---- Enter routes through the confirm button ----
@@ -3548,15 +3548,30 @@
             } finally {
                 internals.closeBlocklistModal();
             }
-            // An allow-only space starts on Never, and a block space opened after it is back on 10.
+            const previousIOS = internals.isIOS;
+            internals.isIOS = true;
+            try {
+                internals.openBlocklistModal(null, { mode: 'allowlist' });
+                internals.setWhenToBlockKind('daily');
+                assert(!document.getElementById('when-kind-toggle').classList.contains('hidden'), 'iOS allow-only spaces offer schedules');
+                assert(!document.getElementById('when-times').classList.contains('hidden'), 'iOS allow-only spaces can select Daily');
+            } finally {
+                internals.closeBlocklistModal();
+                internals.isIOS = previousIOS;
+            }
+            // The shared editor must restore scheduling controls for ordinary spaces.
             internals.openBlocklistModal(null, { mode: 'allowlist' });
             try {
+                internals.setWhenToBlockKind('daily');
+                assertEqual(document.getElementById('when-kind-toggle').classList.contains('hidden'), !internals.isIOS, 'Only desktop hides allow-only scheduling');
+                assertEqual(document.getElementById('when-times').classList.contains('hidden'), !internals.isIOS, 'Only desktop disallows Daily');
                 assertEqual(document.getElementById('unlock-duration-select')?.value, '10', 'T183: creating an allow-only space does not change the pause preference');
             } finally {
                 internals.closeBlocklistModal();
             }
             internals.openBlocklistModal();
             try {
+                assert(!document.getElementById('when-kind-toggle').classList.contains('hidden'), 'Ordinary spaces still offer schedules');
                 assertEqual(document.getElementById('unlock-duration-select')?.value, '10', 'T183: a block space after an allow-only one is back on 10 minutes');
             } finally {
                 internals.closeBlocklistModal();

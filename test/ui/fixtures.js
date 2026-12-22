@@ -218,9 +218,7 @@ export const longStartAlertName = {
 };
 
 /**
- * Scheduled spaces that are switched off, so the "Editing" dropdown is unlocked
- * and can be opened — one block space and one allow-only space, whose options
- * have to describe opposite directions.
+ * An ordinary switched-off schedule and a legacy allow schedule for migration.
  */
 const switchedOffSchedule = (blocklist) => ({
     blocklists: [blocklist],

@@ -10,6 +10,8 @@ pub(super) struct Pending {
     entries: HashMap<String, usize>,
     /// In-flight destinations stay in memory; only counts are persisted.
     restoring: HashMap<String, String>,
+    /// What each window last showed: the address we read, or where we sent it.
+    shown: HashMap<String, String>,
 }
 
 impl Pending {
@@ -32,6 +34,7 @@ impl Pending {
             path,
             entries,
             restoring: HashMap::new(),
+            shown: HashMap::new(),
         }
     }
 
@@ -44,6 +47,7 @@ impl Pending {
         blocks: &[BlockInfo],
         page: &str,
     ) -> Option<String> {
+        self.shown.insert(key.to_owned(), text.to_owned());
         if let Some(expected) = self.restoring.get(key) {
             if block_page::address_bar_text_to_url(text).as_ref() == Some(expected) {
                 self.restored(key);
@@ -53,9 +57,20 @@ impl Pending {
         block_page::plan_address_bar_action(text, blocks, page)
     }
 
+    /// The bar holds the user's typing, so judge what the window last showed.
+    pub fn plan_while_editing(
+        &self,
+        key: &str,
+        blocks: &[BlockInfo],
+        page: &str,
+    ) -> Option<String> {
+        block_page::plan_address_bar_action(self.shown.get(key)?, blocks, page)
+    }
+
     /// Called only after navigation succeeds. A restore remains pending until
     /// a later observation confirms its destination in this same window.
     pub fn navigated(&mut self, key: &str, target: &str, page: &str) {
+        self.shown.insert(key.to_owned(), target.to_owned());
         if block_page::is_block_page_url(target, page) {
             self.redirected(key);
         } else {
@@ -86,6 +101,7 @@ impl Pending {
         let before = self.entries.len();
         self.entries.retain(|key, _| live(key));
         self.restoring.retain(|key, _| live(key));
+        self.shown.retain(|key, _| live(key));
         if self.entries.len() != before {
             self.save();
         }
@@ -114,12 +130,11 @@ mod tests {
 
     const PAGE: &str = "file:///C:/Blocker/blocked/blocked.html";
 
-    #[test]
-    fn redirect_expiry_and_restore_require_observed_completion() {
-        let blocks = vec![crate::native_host::BlockInfo {
+    fn blocking(domain: &str) -> Vec<BlockInfo> {
+        vec![BlockInfo {
             blocklist_id: "one".into(),
             mode: "blocklist".into(),
-            domains: vec!["example.com".into()],
+            domains: vec![domain.into()],
             apps: vec![],
             name: None,
             emoji: None,
@@ -127,7 +142,12 @@ mod tests {
             source: "manual",
             ends_at: None,
             started_at: None,
-        }];
+        }]
+    }
+
+    #[test]
+    fn redirect_expiry_and_restore_require_observed_completion() {
+        let blocks = blocking("example.com");
         let mut pending = Pending::default();
         let parked = pending
             .plan("window:1", "example.com/", &blocks, PAGE)
@@ -151,6 +171,28 @@ mod tests {
         pending.redirected("window:1");
         pending.plan("window:1", "example.com/", &[], PAGE);
         assert_eq!(pending.count("window:1"), 1);
+    }
+
+    #[test]
+    fn typing_after_a_redirect_does_not_redirect_again() {
+        let blocks = blocking("example.com");
+        let mut pending = Pending::default();
+        assert_eq!(pending.plan_while_editing("window:1", &blocks, PAGE), None);
+        // The cursor stays in the bar on a blocked page: still redirected.
+        let parked = pending
+            .plan("window:1", "example.com/", &blocks, PAGE)
+            .unwrap();
+        assert_eq!(
+            pending.plan_while_editing("window:1", &blocks, PAGE),
+            Some(parked.clone())
+        );
+        // Now on the block page, and the bar has not been readable since.
+        pending.navigated("window:1", &parked, PAGE);
+        assert_eq!(pending.plan_while_editing("window:1", &blocks, PAGE), None);
+        // Once the bar shows the site again, it is blocked again.
+        assert!(pending
+            .plan("window:1", "example.com/", &blocks, PAGE)
+            .is_some());
     }
 
     #[test]

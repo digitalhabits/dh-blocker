@@ -115,7 +115,7 @@ fn derive_blocked_apps_uses_resolved_one_shot_windows() {
 }
 
 #[test]
-fn derive_allowed_apps_uses_resolved_one_shot_windows() {
+fn derive_allowed_apps_ignores_legacy_allowlist_schedule() {
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis() as u64)
@@ -159,11 +159,11 @@ fn derive_allowed_apps_uses_resolved_one_shot_windows() {
     let apps = derive_allowed_apps(&path);
     let _ = fs::remove_file(&path);
 
-    assert_eq!(apps, vec!["Mail".to_string()]);
+    assert!(apps.is_empty());
 }
 
 #[test]
-fn derive_payload_keeps_one_shot_allowlist_schedule_metadata() {
+fn derive_payload_ignores_legacy_one_shot_allowlist_schedule() {
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis() as u64)
@@ -213,13 +213,7 @@ fn derive_payload_keeps_one_shot_allowlist_schedule_metadata() {
         domains.is_empty(),
         "allowlist domains should not leak into legacy flat blacklist payload"
     );
-    assert_eq!(blocks.len(), 1);
-    assert_eq!(blocks[0].blocklist_id, "bl-allow-web");
-    assert_eq!(blocks[0].mode, "allowlist");
-    assert_eq!(blocks[0].source, "schedule");
-    assert_eq!(blocks[0].domains, vec!["docs.example.com".to_string()]);
-    assert_eq!(blocks[0].started_at, Some(active_from));
-    assert_eq!(blocks[0].ends_at, Some(active_until));
+    assert!(blocks.is_empty());
 }
 
 #[test]
@@ -258,9 +252,39 @@ fn derive_payload_keeps_allowlist_only_websites_out_of_legacy_blocklist() {
     assert_eq!(blocks.len(), 1);
     assert_eq!(blocks[0].mode, "allowlist");
     assert_eq!(
+        allowlist_expiry(&blocks),
+        Some(UNIX_EPOCH + Duration::from_millis(blocks[0].ends_at.unwrap()))
+    );
+    assert_eq!(
         blocks[0].domains,
         vec!["github.com".to_string(), "docs.rs".to_string()]
     );
+}
+
+#[test]
+#[cfg(feature = "classroom")]
+fn the_host_wakes_at_whichever_ends_first_the_allow_block_or_the_classroom() {
+    let block = |mode: &str, source: &'static str, ends_at: u64| BlockInfo {
+        blocklist_id: source.into(),
+        name: None,
+        emoji: None,
+        color: None,
+        mode: mode.into(),
+        domains: vec![],
+        apps: vec![],
+        source,
+        ends_at: Some(ends_at),
+        started_at: None,
+    };
+    let at = |ms| Some(UNIX_EPOCH + Duration::from_millis(ms));
+    // A block-mode classroom has a deadline of its own.
+    let room = block("blocklist", "classroom", 2_000);
+    assert_eq!(next_deadline(std::slice::from_ref(&room)), at(2_000));
+    for own_end in [1_000, 3_000] {
+        let blocks = [block("allowlist", "activeBlock", own_end), room.clone()];
+        assert_eq!(next_deadline(&blocks), at(own_end.min(2_000)));
+    }
+    assert_eq!(next_deadline(&[]), None);
 }
 
 #[test]
@@ -577,6 +601,51 @@ fn pause_without_end_time_does_not_suppress_enforcement() {
     );
 }
 
+/// "Snooze for 2 mins" delays the whole start: websites and apps alike, and
+/// for allow spaces too. It ends by itself.
+#[test]
+fn a_snoozed_schedule_blocks_nothing_until_the_snooze_ends() {
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0);
+    let derive = |snoozed_until: u64| {
+        let all_day = json!([{
+            "startHour": 0, "startMinute": 0, "endHour": 0, "endMinute": 0,
+            "days": [0, 1, 2, 3, 4, 5, 6]
+        }]);
+        let path = write_temp_json(
+            "snoozed-schedule",
+            &json!({
+                "blocklists": [
+                    { "id": "block", "name": "Work", "mode": "blocklist",
+                      "websites": ["example.invalid"], "apps": ["Mail"] },
+                    { "id": "allow", "name": "Allow", "mode": "allowlist",
+                      "websites": ["allowed.invalid"], "apps": ["Notes"] }
+                ],
+                "activeBlocks": [],
+                "schedules": [
+                    { "blocklistId": "block", "segments": all_day, "snoozedUntil": snoozed_until },
+                    { "blocklistId": "allow", "segments": all_day, "snoozedUntil": snoozed_until }
+                ],
+                "settings": {}
+            }),
+        );
+        let counts = (
+            derive_payload(&path).1.len(),
+            derive_blocked_apps(&path).len(),
+            derive_allowed_apps(&path).len(),
+        );
+        let _ = fs::remove_file(&path);
+        counts
+    };
+    assert_eq!(derive(now + 60_000), (0, 0, 0));
+    // Only the ordinary blocklist resumes. Legacy allow schedules stay inactive.
+    assert_eq!(derive(now.saturating_sub(1)), (1, 1, 0));
+    // A snooze lasts 2 minutes, so one ending further off means the clock was set back.
+    assert_eq!(derive(now + 4 * 3_600_000), (1, 1, 0));
+}
+
 /// A schedule with `isPaused` and no `pauseEndTime` is switched off.
 ///
 /// This is the one shape where schedules and one-off blocks deliberately
@@ -798,115 +867,48 @@ fn unpaused_allowlist_one_off_puts_allow_mode_in_force() {
     }
 }
 
-/// The schedule path reaches the same decision through `match_schedule_now`
-/// rather than `one_off_pause_active`, so a paused allowlist *schedule*
-/// needs its own case. Failure falls the same way: allow mode left in force
-/// blocks the whole web for someone who paused the space.
 #[test]
-fn live_pause_on_allowlist_schedule_stops_allow_enforcement() {
+fn desktop_allowlist_cap_applies_to_apps_and_websites_with_paused_overlap() {
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis() as u64)
         .unwrap_or(0);
-    let path = temp_json_path("paused-allowlist-schedule");
+    let hour = 60 * 60 * 1000;
     let data = json!({
-        "blocklists": [{
-            "id": "bl-allow-sched",
-            "name": "Study",
-            "mode": "allowlist",
-            "websites": ["work.invalid"],
-            "apps": []
-        }],
-        "activeBlocks": [],
-        "schedules": [{
-            "id": "sch-allow-paused",
-            "blocklistId": "bl-allow-sched",
-            "repeatType": "no",
-            // Absolute window, so the case does not depend on the wall-clock
-            // time the suite happens to run at.
-            "resolvedSegments": [{
-                "activeFromTimestampMs": now.saturating_sub(60_000),
-                "activeUntilTimestampMs": now + 60_000
-            }],
-            "isPaused": true,
-            "pauseEndTime": now + 30_000
-        }],
-        "settings": {}
+        "blocklists": [
+            {"id": "earlier", "mode": "allowlist", "websites": ["old.invalid"], "apps": ["Notes"]},
+            {"id": "later", "mode": "allowlist", "websites": ["work.invalid"], "apps": ["Mail"]},
+            {"id": "blocked", "websites": ["social.invalid"], "apps": ["Safari"]}
+        ],
+        "activeBlocks": [
+            {"blocklistId": "earlier", "startTime": now - 23 * hour, "endTime": now + 100 * hour,
+             "isAlwaysOn": true, "isPaused": true, "pauseEndTime": now + hour},
+            {"blocklistId": "later", "startTime": now - hour, "endTime": now + 100 * hour},
+            {"blocklistId": "blocked", "startTime": now - 30 * hour, "endTime": now + 100 * hour}
+        ],
+        "schedules": []
     });
-
-    fs::write(&path, serde_json::to_vec(&data).unwrap()).unwrap();
+    let path = write_temp_json("capped-allow-overlap", &data);
     let (domains, blocks) = derive_payload(&path);
+    assert_eq!(domains, vec!["social.invalid"]);
+    assert_eq!(blocks.len(), 2);
+    assert_eq!(blocks[0].blocklist_id, "later");
+    assert_eq!(blocks[0].ends_at, Some(now + hour));
+    assert_eq!(derive_allowed_apps(&path), vec!["Mail"]);
+    assert_eq!(derive_blocked_apps(&path), vec!["Safari"]);
     let _ = fs::remove_file(&path);
 
-    assert!(
-        blocks.is_empty(),
-        "a live pause should drop the allowlist schedule entirely, got {blocks:?}"
-    );
-    assert!(
-        !allow_mode_in_force(&blocks),
-        "a paused allowlist schedule must not keep allow mode in force"
-    );
-    assert!(
-        domains.is_empty(),
-        "a paused allowlist schedule should contribute nothing, got {domains:?}"
-    );
-    #[cfg(target_os = "macos")]
-    assert!(
-        !crate::web_automation::url_is_blocked("https://unrelated.invalid/", &blocks),
-        "an unrelated host must not be blocked once the allowlist schedule is paused"
-    );
-}
-
-/// The schedule control, for the same reason as the one-off control: it
-/// proves the fixture is otherwise live, so the case above would catch a
-/// change in either direction.
-#[test]
-fn unpaused_allowlist_schedule_puts_allow_mode_in_force() {
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_millis() as u64)
-        .unwrap_or(0);
-    let path = temp_json_path("unpaused-allowlist-schedule");
-    let data = json!({
-        "blocklists": [{
-            "id": "bl-allow-sched",
-            "name": "Study",
-            "mode": "allowlist",
-            "websites": ["work.invalid"],
-            "apps": []
-        }],
-        "activeBlocks": [],
-        "schedules": [{
-            "id": "sch-allow-paused",
-            "blocklistId": "bl-allow-sched",
-            "repeatType": "no",
-            "resolvedSegments": [{
-                "activeFromTimestampMs": now.saturating_sub(60_000),
-                "activeUntilTimestampMs": now + 60_000
-            }]
-        }],
-        "settings": {}
-    });
-
-    fs::write(&path, serde_json::to_vec(&data).unwrap()).unwrap();
-    let (_domains, blocks) = derive_payload(&path);
+    // After that initial session has exceeded 24h, the later block cannot
+    // keep the allowlist alive even with un-migrated disk data.
+    let mut expired = data;
+    expired["activeBlocks"][0]["startTime"] = json!(now - 25 * hour);
+    let path = write_temp_json("expired-allow-overlap", &expired);
+    let (domains, blocks) = derive_payload(&path);
+    assert_eq!(domains, vec!["social.invalid"]);
+    assert_eq!(blocks.len(), 1);
+    assert_eq!(blocks[0].blocklist_id, "blocked");
+    assert!(derive_allowed_apps(&path).is_empty());
     let _ = fs::remove_file(&path);
-
-    assert_eq!(
-        blocks.len(),
-        1,
-        "unpaused allowlist schedule should yield one block"
-    );
-    assert_eq!(blocks[0].mode, "allowlist");
-    assert!(
-        allow_mode_in_force(&blocks),
-        "an unpaused allowlist schedule must put allow mode in force, got {blocks:?}"
-    );
-    #[cfg(target_os = "macos")]
-    assert!(
-        crate::web_automation::url_is_blocked("https://unrelated.invalid/", &blocks),
-        "allow mode from a schedule should block a host outside the allowlist"
-    );
 }
 
 #[test]

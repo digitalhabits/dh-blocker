@@ -45,6 +45,20 @@ export const screens = [
         platform: 'windows', viewport: DESKTOP,
     },
     {
+        name: 'pause-allow-expiry', platform: 'windows', viewport: DESKTOP,
+        fixture: {
+            ...fixtures.manualRunning,
+            blocklists: [{ ...fixtures.manualRunning.blocklists[0], mode: 'allowlist', name: 'Writing' }],
+            activeBlocks: [{ ...fixtures.manualRunning.activeBlocks[0], isAlwaysOn: false, endTime: Date.now() + 1800000 }],
+        },
+        clip: '#override-modal .modal-content',
+        prepare: async (page) => {
+            await page.click('.blocklist-card[data-id="bl-manual"] .blocklist-switch');
+            await page.locator('#unlock-duration-select').selectOption('120');
+            await page.locator('#confirm-override-btn').getByText('End session').waitFor();
+        },
+    },
+    {
         name: 'pause-flow-verified', fixture: fixtures.manualRunning, platform: 'windows', viewport: DESKTOP,
         clip: '#override-modal .modal-content',
         prepare: async (page) => {
@@ -72,7 +86,19 @@ export const screens = [
             await page.click('.blocklist-card[data-id="bl-manual"] .blocklist-switch');
             if (await select.inputValue() !== '5') throw new Error('Confirmed duration was not remembered');
             await select.selectOption('0');
-            if (!await page.locator('#pause-never-warning').isVisible()) throw new Error('Missing Never recommendation');
+            if (!await page.locator('#confirm-override-btn').innerText().then(t => t.includes('Turn off'))) throw new Error('Never did not switch the button to Turn off');
+            // The duration sits right under the title, before the summary card.
+            if (await page.locator('#override-modal .start-confirm-header-room + #unlock-duration-row + .start-confirm-summary-card').count() !== 1) throw new Error('Pause duration is not directly under the title');
+            // The progress bar lies on the typing box's bottom edge, and the
+            // scrolling text area stops above it, so typed text never runs under it.
+            const geometry = await page.evaluate(() => {
+                const box = document.querySelector('#override-modal .challenge-input-wrap').getBoundingClientRect();
+                const text = document.getElementById('challenge-input').getBoundingClientRect();
+                const bar = document.getElementById('challenge-progress-bar').getBoundingClientRect();
+                return { barOnEdge: Math.abs(bar.bottom - box.bottom) < 0.5, gap: bar.top - text.bottom };
+            });
+            if (!geometry.barOnEdge) throw new Error('Challenge progress is not on the typing box edge');
+            if (geometry.gap < 2) throw new Error(`Typed text can run under the progress bar (gap ${geometry.gap}px)`);
             const nextWords = await page.locator('#challenge-text').innerText();
             await page.locator('#challenge-input').fill(nextWords);
             await page.click('#confirm-override-btn');
@@ -731,16 +757,15 @@ export const screens = [
         },
     },
     {
-        // …and on an allow-only space, where stricter means allowing less.
-        name: 'editor-editing-options-allow',
+        // A legacy allow schedule opens as a manual space after migration.
+        name: 'editor-allow-manual',
         fixture: fixtures.allowScheduleOff,
         platform: 'mac',
         viewport: DESKTOP,
         clip: '#time-picker-container',
         prepare: async (page) => {
-            await page.click('#editor-section-advanced-header');
-            await page.click('#schedule-strictness-dropdown-btn');
-            await page.waitForSelector('#schedule-strictness-dropdown-menu:not(.hidden)');
+            await page.click('#editor-section-when-header');
+            await page.waitForSelector('#when-manual-hint:visible');
         },
     },
     {
@@ -833,7 +858,7 @@ async function assertCompactPhonePause(page) {
     const labelFits = await page.locator('#unlock-duration-label').evaluate(el =>
         el.getBoundingClientRect().height <= parseFloat(getComputedStyle(el).lineHeight) * 2 + 1);
     if (!labelFits) throw new Error('Pause duration label wraps into more than two lines');
-    for (const selector of ['.start-confirm-summary-card', '.challenge-word-instruction', '#pause-never-warning', '.challenge-progress']) {
+    for (const selector of ['.start-confirm-summary-card', '.challenge-word-instruction', '.challenge-progress']) {
         if (await page.locator(`#override-modal ${selector}`).isVisible()) throw new Error(`Redundant phone pause content: ${selector}`);
     }
     for (const selector of ['#unlock-duration-select', '#challenge-word-progress', '#challenge-current-word', '#challenge-word-input', '#confirm-override-btn']) {

@@ -14,6 +14,9 @@ on:
     branches: [main]
     paths:
       - 'src-tauri/**'
+      - '!src-tauri/gen/apple/**'
+      - 'tauri-plugin-screentime/**'
+      - '!tauri-plugin-screentime/ios/**'
       - 'scripts/build-safari-bridge.sh'
       - 'scripts/*msix*.ps1'
       - '.github/workflows/rust-ci.yml'
@@ -23,6 +26,9 @@ on:
     branches: [main]
     paths:
       - 'src-tauri/**'
+      - '!src-tauri/gen/apple/**'
+      - 'tauri-plugin-screentime/**'
+      - '!tauri-plugin-screentime/ios/**'
       - 'scripts/build-safari-bridge.sh'
       - 'scripts/*msix*.ps1'
       - '.github/workflows/rust-ci.yml'
@@ -42,20 +48,14 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24
-          cache: pnpm
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: src-tauri
-      - run: pnpm install --frozen-lockfile
-      # `tauri_build::build()` (invoked from src-tauri/build.rs) validates that
-      # the configured frontendDist — ../dist — exists, so the lib does not
-      # compile on a clean checkout until the frontend has been built once.
-      - run: pnpm vite:build
+      # Tauri checks that frontendDist exists. These debug checks use devUrl
+      # and never package the frontend. ci.yml builds the real bundle.
+      - run: mkdir -p dist
+        shell: bash
       # `--lib` scopes the run to backend unit tests.
       # build.rs compiles the Swift SafariServices bridge first; macOS runners
       # ship the Xcode toolchain it needs.
@@ -94,11 +94,6 @@ jobs:
         os: [macos-latest, windows-latest]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24
-          cache: pnpm
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
         with:
           components: clippy
@@ -106,9 +101,10 @@ jobs:
         with:
           workspaces: src-tauri
           key: clippy-${{ matrix.os }}
-      - run: pnpm install --frozen-lockfile
-      # Same reason as the test job: build.rs validates that ../dist exists.
-      - run: pnpm vite:build
+      # Tauri checks that frontendDist exists. These debug checks use devUrl
+      # and never package the frontend. ci.yml builds the real bundle.
+      - run: mkdir -p dist
+        shell: bash
       # `--lib --bins --tests` covers the native-host entrypoint and unit tests.
       - name: cargo clippy --lib --bins --tests
         working-directory: src-tauri

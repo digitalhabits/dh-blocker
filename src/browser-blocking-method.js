@@ -1,6 +1,7 @@
 // Pure method policy, mirrored by src-tauri/src/blocking_method.rs.
 // Missing/invalid Windows choices retain Extension unless policy confirms
-// native messaging is blocked; an explicit saved choice always wins.
+// native messaging is blocked; an explicit saved choice always wins. Fresh
+// Windows installs save Automation for every browser (loadData in persistence.js).
 // Firefox is here for macOS because it has a method *choice* (extension, the
 // default, or accessibility) — not because it can be automated. It has no
 // AppleScript dictionary for tabs, so it is deliberately absent from

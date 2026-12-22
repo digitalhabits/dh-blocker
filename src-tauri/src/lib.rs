@@ -143,6 +143,8 @@ tauri_nspanel::tauri_panel! {
 pub mod allow_indicator;
 #[cfg(target_os = "macos")]
 pub mod allow_shield;
+#[cfg(not(target_os = "ios"))]
+mod allowlist_policy;
 #[cfg(target_os = "macos")]
 pub mod app_group;
 #[cfg(not(target_os = "ios"))]
@@ -748,7 +750,7 @@ pub fn run() {
             #[cfg(all(feature = "classroom", any(target_os = "macos", target_os = "windows")))]
             classroom_checkin::register(app);
 
-            // Windows UI Automation is opt-in (or a policy fallback). The watcher
+            // Windows UI Automation: fresh installs, opt-in or policy fallback. The watcher
             // sleeps while no browser uses it and checks each browser's method
             // before acting.
             #[cfg(target_os = "windows")]
@@ -991,8 +993,6 @@ fn all_commands() -> impl Fn(tauri::ipc::Invoke) -> bool {
         allow_shield::return_to_desktop_from_shield,
         commands::app_blocking_bring_forward_then_quit_again,
         commands::lets_go_acknowledge,
-        commands::snooze_blocking_warning,
-        commands::reshow_blocking_warning,
         commands::reconcile_blocking_warning_shell,
         commands::list_pending_blocking_warnings,
         commands::resize_blocking_warning_inner_size,
@@ -1079,8 +1079,6 @@ fn all_commands() -> impl Fn(tauri::ipc::Invoke) -> bool {
         commands::clear_blocked_apps,
         commands::app_blocking_bring_forward_then_quit_again,
         commands::lets_go_acknowledge,
-        commands::snooze_blocking_warning,
-        commands::reshow_blocking_warning,
         commands::reconcile_blocking_warning_shell,
         commands::list_pending_blocking_warnings,
         commands::resize_blocking_warning_inner_size,

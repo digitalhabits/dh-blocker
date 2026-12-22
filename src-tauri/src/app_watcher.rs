@@ -1759,6 +1759,9 @@ fn sweep_allowlist(
     #[cfg(target_os = "macos")]
     let mut fullscreen_frontmost: Option<(u32, String, bool)> = None;
     let mut asked_frontmost_to_hide = false;
+    // Listed once per sweep, and only if something needs minimising.
+    #[cfg(target_os = "windows")]
+    let mut sweep_windows: Option<Vec<UserFacingWindow>> = None;
 
     for (pid, proc_name, display_name, app_exe, is_frontmost) in targets {
         if blocklist_matched.contains(&pid) || is_protected_process(&proc_name, pid) {
@@ -1795,7 +1798,9 @@ fn sweep_allowlist(
         }
 
         // A frontmost app in a native full-screen Space cannot be hidden by
-        // AppKit: cover it instead. Anything else is asked to hide.
+        // AppKit: cover it instead. It is still asked to hide, so its ordinary
+        // windows on other displays go; that hide does not hand focus away
+        // from the cover. Anything else is asked to hide.
         #[cfg(target_os = "macos")]
         if is_frontmost {
             let full_screen = fullscreen_displays.contains_key(&pid.as_u32());
@@ -1805,11 +1810,19 @@ fn sweep_allowlist(
                 fullscreen_frontmost = Some((pid.as_u32(), display_name.clone(), named));
             }
             if full_screen {
+                hide_allowlist_app(pid, &proc_name);
                 continue;
             }
         }
 
+        #[cfg(target_os = "macos")]
         let hid = hide_allowlist_app(pid, &proc_name);
+        #[cfg(target_os = "windows")]
+        let hid = hide_allowlist_app(
+            pid,
+            &proc_name,
+            sweep_windows.get_or_insert_with(collect_user_facing_windows),
+        );
         if is_frontmost {
             asked_frontmost_to_hide = true;
             // AppKit reports NO when hiding the active app even though the hide
@@ -2010,13 +2023,22 @@ fn handoff_focus_after_hide_macos(
 /// crash or uninstall can never leave windows permanently invisible, and never
 /// blocks the watcher thread on a hung target message loop.
 #[cfg(target_os = "windows")]
-fn hide_allowlist_app(pid: sysinfo::Pid, name: &str) -> bool {
-    use windows::Win32::UI::WindowsAndMessaging::{ShowWindowAsync, SW_MINIMIZE};
+fn hide_allowlist_app(pid: sysinfo::Pid, name: &str, windows: &[UserFacingWindow]) -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GetWindowThreadProcessId, ShowWindowAsync, SW_MINIMIZE,
+    };
 
     let target_pid = pid.as_u32();
     let mut minimized = false;
-    for window in collect_user_facing_windows() {
-        if window.pid == target_pid && !window.iconic {
+    for window in windows {
+        if window.pid != target_pid || window.iconic {
+            continue;
+        }
+        // The list is from earlier in the sweep: a closed window's handle
+        // can be reused by another process, so check who owns it now.
+        let mut owner = 0u32;
+        let _ = unsafe { GetWindowThreadProcessId(window.hwnd, Some(&mut owner)) };
+        if owner == target_pid {
             let _ = unsafe { ShowWindowAsync(window.hwnd, SW_MINIMIZE) };
             // Remembered so it can be brought back when allow mode ends.
             restore::note((target_pid, window.hwnd.0 as isize), false, true);

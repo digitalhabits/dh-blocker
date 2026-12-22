@@ -207,6 +207,49 @@ describe('policy-blocked browsers on Windows', () => {
         expect(summary).toBe('Install in Chrome');
     });
 
+    test('the banner headline names Focus only while a browser still needs it', async () => {
+        const { bannerHeadlineKey } = await setUpWindows();
+        const { state } = await import('../../src/state.js');
+        const browsers = { edge: edge({ profiles: [] }), chrome: edge({ profiles: [] }) };
+        expect(bannerHeadlineKey(browsers, ['chrome', 'edge'])).toBe('setupBrowsersBannerHeadlineReady');
+        state.appData.settings.blockingMethods.chrome = 'extension';
+        expect(bannerHeadlineKey(browsers, ['chrome', 'edge'])).toBe('setupBrowsersBannerHeadline');
+    });
+
+    test('the banner and enforcement are hidden only when every browser is on Automation', async () => {
+        const { updateBehaviourChangeBanner } = await setUpWindows();
+        const { state } = await import('../../src/state.js');
+        const { invoke } = await import('@tauri-apps/api/core');
+        document.body.innerHTML = `
+            <div id="behaviour-change-banner"><p id="setup-banner-headline"></p><p id="behaviour-change-text"></p></div>
+            <div id="enforcement-toggle-section"><p id="enforcement-toggle-desc-text"></p></div>
+            <div id="settings-enforcement-row"><p id="settings-enforcement-toggle-desc-text"></p>
+                <input type="checkbox" class="enforcement-toggle-input" checked></div>
+            <div id="settings-grace-row"></div>`;
+        const hidden = () => ['behaviour-change-banner', 'enforcement-toggle-section', 'settings-enforcement-row', 'settings-grace-row']
+            .map(id => document.getElementById(id).classList.contains('hidden'));
+        const text = (id) => document.getElementById(id).textContent;
+        const show = async (methods) => {
+            state.appData.settings.blockingMethods = methods;
+            await updateBehaviourChangeBanner({ browsers: { chrome: edge(), edge: edge() } });
+        };
+        invoke.mockImplementation(async (cmd) => (cmd === 'get_enforcement_enabled' ? false : []));
+
+        await show({ chrome: 'automation', edge: 'automation' });
+        expect(hidden()).toEqual([true, true, true, true]);
+
+        await show({ chrome: 'automation', edge: 'extension' });
+        expect(hidden()).toEqual([false, false, false, false]);
+        expect(text('setup-banner-headline')).toBe('Finish setting up your browsers');
+        expect(text('enforcement-toggle-desc-text')).toContain('Only applies to browsers using the extension blocking mechanism.');
+        expect(text('settings-enforcement-toggle-desc-text')).toContain('Only applies to browsers using the extension blocking mechanism.');
+
+        await show({ chrome: 'extension', edge: 'extension' });
+        expect(hidden()).toEqual([false, false, false, false]);
+        expect(text('enforcement-toggle-desc-text')).not.toContain('Only applies');
+        invoke.mockImplementation(async () => []);
+    });
+
     test('macOS Firefox and mobile platforms retain extension semantics', async () => {
         const { browserBlockingMethod } = await setUp();
         const { state } = await import('../../src/state.js');

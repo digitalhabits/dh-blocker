@@ -14,6 +14,29 @@ final class Driver: XCTestCase {
         continueAfterFailure = false
     }
 
+    #if targetEnvironment(simulator)
+    func testSceneLifecycle() throws {
+        // Works before Screen Time authorisation. An empty scene or splash
+        // screen must not count as a successful launch.
+        func checkContent(_ phase: String) throws {
+            XCTAssertTrue(blocker.wait(for: .runningForeground, timeout: 15))
+            XCTAssertTrue(web.buttons.firstMatch.waitForExistence(timeout: 20))
+            try observe(web, name: phase, includeTree: false)
+        }
+
+        blocker.launch()
+        try checkContent("Cold launch")
+        XCUIDevice.shared.press(.home)
+        XCTAssertTrue(blocker.wait(for: .runningBackground, timeout: 10)
+            || blocker.state == .runningBackgroundSuspended)
+        blocker.activate()
+        try checkContent("Foreground")
+        blocker.terminate()
+        blocker.launch()
+        try checkContent("Relaunch")
+    }
+    #endif
+
     func testReadWebViewAndCaptureSafari() throws {
         blocker.activate()
         try observe(blocker, name: "Blocker home")

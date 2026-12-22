@@ -19,14 +19,13 @@ if (missing) {
   console.log(`[run-tauri] Loaded ${count} variable(s) from .env`);
 }
 
-const args = ['tauri', ...process.argv.slice(2)];
-const cmd = process.platform === 'win32' ? 'npx.cmd' : 'npx';
-
-const result = spawnSync(cmd, args, {
+// Run the CLI's entry with this Node, not via npx: on Windows the .bin/tauri.cmd
+// shim can resolve its own folder wrongly and look outside node_modules.
+const tauri = require.resolve('@tauri-apps/cli/tauri.js', { paths: [repoRoot] });
+const result = spawnSync(process.execPath, [tauri, ...process.argv.slice(2)], {
   cwd: repoRoot,
   env: getBuildEnvironment(process.env),
   stdio: 'inherit',
-  shell: true,
 });
 
 process.exit(result.status === null ? 1 : result.status);

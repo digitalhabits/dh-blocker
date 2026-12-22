@@ -119,37 +119,23 @@ pub fn run() -> ! {
 
     // Push once on connect.
     let (domains, blocks) = derive_payload(&data_path);
-    #[cfg(feature = "classroom")]
-    let mut room_deadline = classroom_deadline(&blocks);
+    let mut expiry = next_deadline(&blocks);
     send_payload(&domains, &blocks, false);
 
     // On any refresh signal (file-watch or poll tick), re-derive and
     // push. Stdin events only keep lifecycle/logging wired up.
     loop {
-        #[cfg(not(feature = "classroom"))]
-        let event = rx.recv();
-        #[cfg(feature = "classroom")]
-        let event = match room_deadline {
-            Some(deadline) => {
-                let delay = Duration::from_millis(
-                    deadline.saturating_sub(crate::classroom_policy::clock_ms()),
-                );
-                match rx.recv_timeout(delay) {
-                    Ok(event) => Ok(event),
-                    Err(mpsc::RecvTimeoutError::Timeout) => Ok(HostEvent::Refresh),
-                    Err(mpsc::RecvTimeoutError::Disconnected) => Err(mpsc::RecvError),
-                }
-            }
-            None => rx.recv(),
+        // Wake at the absolute deadline even with a suspended WebView and
+        // a quiet extension. Keep the normal poll for other transitions.
+        let event = match expiry {
+            Some(end) => rx.recv_timeout(end.duration_since(SystemTime::now()).unwrap_or_default()),
+            None => rx.recv().map_err(|_| mpsc::RecvTimeoutError::Disconnected),
         };
         match event {
-            Ok(HostEvent::Refresh) => {
+            Ok(HostEvent::Refresh) | Err(mpsc::RecvTimeoutError::Timeout) => {
                 log_to_file("refresh signal; deriving payload");
                 let (domains, blocks) = derive_payload(&data_path);
-                #[cfg(feature = "classroom")]
-                {
-                    room_deadline = classroom_deadline(&blocks);
-                }
+                expiry = next_deadline(&blocks);
                 send_payload(&domains, &blocks, false);
             }
             // A full payload, not a bare flag: older extensions replace their
@@ -157,10 +143,7 @@ pub fn run() -> ! {
             Ok(HostEvent::OpenSettings) => {
                 let key = std::fs::read_to_string(&settings_path).unwrap_or_default();
                 let (domains, blocks) = derive_payload(&data_path);
-                #[cfg(feature = "classroom")]
-                {
-                    room_deadline = classroom_deadline(&blocks);
-                }
+                expiry = next_deadline(&blocks);
                 send_payload(&domains, &blocks, opens_settings_for(&key, &launcher));
             }
             Ok(HostEvent::Recv(s)) => {
@@ -420,6 +403,30 @@ fn spawn_file_watcher(
     });
 }
 
+fn allowlist_expiry(blocks: &[BlockInfo]) -> Option<SystemTime> {
+    blocks
+        .iter()
+        .filter(|block| blocklist_mode_is_allowlist(&block.mode))
+        .filter_map(|block| block.ends_at)
+        .min()
+        .and_then(|ms| UNIX_EPOCH.checked_add(Duration::from_millis(ms)))
+}
+
+/// When the rules next change by themselves: an allow block or the classroom
+/// ends. The host wakes then instead of waiting for the next poll.
+fn next_deadline(blocks: &[BlockInfo]) -> Option<SystemTime> {
+    let expiry = allowlist_expiry(blocks);
+    #[cfg(feature = "classroom")]
+    let expiry = expiry
+        .into_iter()
+        .chain(
+            classroom_deadline(blocks)
+                .and_then(|ms| UNIX_EPOCH.checked_add(Duration::from_millis(ms))),
+        )
+        .min();
+    expiry
+}
+
 fn spawn_poller(tx: mpsc::Sender<HostEvent>) {
     std::thread::spawn(move || loop {
         std::thread::sleep(POLL_INTERVAL);
@@ -485,6 +492,28 @@ type BlocklistMeta = (
 /// ascending by `endsAt`. This is the single source of truth for what the
 /// extension sees on every frame.
 pub fn derive_payload(data_path: &std::path::Path) -> (Vec<String>, Vec<BlockInfo>) {
+    #[cfg(feature = "classroom")]
+    if let Some(room) =
+        crate::classroom_policy::active_room(data_path, crate::classroom_policy::clock_ms())
+            .filter(|room| !room.websites.is_empty())
+    {
+        let info = classroom_block_info(&room);
+        // Personal rules cannot widen the room or block its required sites.
+        if room.is_allowlist() {
+            return (Vec::new(), vec![info]);
+        }
+        let (domains, mut blocks) = derive_personal_payload(data_path);
+        let mut domains: std::collections::BTreeSet<String> = domains.into_iter().collect();
+        domains.extend(info.domains.iter().cloned());
+        blocks.push(info);
+        blocks.sort_by_key(|b| b.ends_at.unwrap_or(u64::MAX));
+        return (domains.into_iter().collect(), blocks);
+    }
+    derive_personal_payload(data_path)
+}
+
+/// `derive_payload` without the classroom: only the user's own blocks.
+fn derive_personal_payload(data_path: &std::path::Path) -> (Vec<String>, Vec<BlockInfo>) {
     // mtime-keyed parse cache: this runs on every watcher/enforcer tick,
     // but the file only changes on user actions. The derivation below
     // stays live (it depends on now()); only the parse is cached.
@@ -497,31 +526,19 @@ pub fn derive_payload(data_path: &std::path::Path) -> (Vec<String>, Vec<BlockInf
         .map(|d| d.as_millis() as u64)
         .unwrap_or(0);
 
-    #[cfg(feature = "classroom")]
-    let classroom = match crate::classroom_policy::active_room(data_path, now_ms)
-        .filter(|room| !room.websites.is_empty())
-    {
-        // Personal rules cannot widen the room or block its required sites.
-        Some(room) if room.is_allowlist() => {
-            return (Vec::new(), vec![classroom_block_info(&room)])
-        }
-        room => room.map(|room| classroom_block_info(&room)),
-    };
-
-    let blocklists = data
-        .get("blocklists")
-        .and_then(|v| v.as_array())
-        .cloned()
+    let mut data = (*data).clone();
+    crate::allowlist_policy::normalise_allowlist_data(&mut data, now_ms);
+    let blocklists = data["blocklists"]
+        .as_array()
+        .map(Vec::as_slice)
         .unwrap_or_default();
-    let active = data
-        .get("activeBlocks")
-        .and_then(|v| v.as_array())
-        .cloned()
+    let active = data["activeBlocks"]
+        .as_array()
+        .map(Vec::as_slice)
         .unwrap_or_default();
-    let schedules = data
-        .get("schedules")
-        .and_then(|v| v.as_array())
-        .cloned()
+    let schedules = data["schedules"]
+        .as_array()
+        .map(Vec::as_slice)
         .unwrap_or_default();
 
     let blocklist_meta = |id: &str| -> Option<BlocklistMeta> {
@@ -563,7 +580,7 @@ pub fn derive_payload(data_path: &std::path::Path) -> (Vec<String>, Vec<BlockInf
     let mut domains: std::collections::BTreeSet<String> = Default::default();
     let mut blocks: Vec<BlockInfo> = Vec::new();
 
-    for ab in &active {
+    for ab in active {
         let start = ab.get("startTime").and_then(|v| v.as_u64()).unwrap_or(0);
         let end = ab.get("endTime").and_then(|v| v.as_u64()).unwrap_or(0);
         if one_off_pause_active(ab, now_ms) || now_ms < start || now_ms >= end {
@@ -597,7 +614,7 @@ pub fn derive_payload(data_path: &std::path::Path) -> (Vec<String>, Vec<BlockInf
         }
     }
 
-    for sch in &schedules {
+    for sch in schedules {
         let m = match match_schedule_now(sch, now_ms) {
             Some(m) => m,
             None => continue,
@@ -627,11 +644,6 @@ pub fn derive_payload(data_path: &std::path::Path) -> (Vec<String>, Vec<BlockInf
         }
     }
 
-    #[cfg(feature = "classroom")]
-    if let Some(room) = classroom {
-        domains.extend(room.domains.iter().cloned());
-        blocks.push(room);
-    }
     blocks.sort_by_key(|b| b.ends_at.unwrap_or(u64::MAX));
     (domains.into_iter().collect(), blocks)
 }
@@ -779,8 +791,8 @@ pub(crate) fn derive_personal_blocked_apps(data_path: &std::path::Path) -> Vec<S
     apps.into_iter().collect()
 }
 
-/// Effective allowed-app set for allowlist-mode blocks at `now()`.
-/// Mirrors the frontend's `collectAllowedApps` merge.
+/// Effective allowed-app set at `now()`. The website payload contains the
+/// same live manual allow blocks, including app-only spaces.
 pub fn derive_allowed_apps(data_path: &std::path::Path) -> Vec<String> {
     #[cfg(feature = "classroom")]
     if let Some(room) =
@@ -791,100 +803,17 @@ pub fn derive_allowed_apps(data_path: &std::path::Path) -> Vec<String> {
     derive_personal_allowed_apps(data_path)
 }
 
+/// The user's own allowed apps. Read from the personal payload, never from
+/// `derive_payload`: that one carries the classroom, whose apps are not theirs.
 pub(crate) fn derive_personal_allowed_apps(data_path: &std::path::Path) -> Vec<String> {
-    let data = match crate::data_cache::read(data_path) {
-        Some(d) => d,
-        None => return vec![],
-    };
-    let now_ms = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_millis() as u64)
-        .unwrap_or(0);
-
-    let blocklists = data
-        .get("blocklists")
-        .and_then(|v| v.as_array())
-        .cloned()
-        .unwrap_or_default();
-    let active = data
-        .get("activeBlocks")
-        .and_then(|v| v.as_array())
-        .cloned()
-        .unwrap_or_default();
-    let schedules = data
-        .get("schedules")
-        .and_then(|v| v.as_array())
-        .cloned()
-        .unwrap_or_default();
-
-    let blocklist_apps = |id: &str| -> Option<(String, Vec<String>)> {
-        blocklists
-            .iter()
-            .find(|b| b.get("id").and_then(|v| v.as_str()) == Some(id))
-            .map(|b| {
-                let mode = b
-                    .get("mode")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("blocklist")
-                    .to_string();
-                let apps: Vec<String> = b
-                    .get("apps")
-                    .and_then(|v| v.as_array())
-                    .map(|a| {
-                        a.iter()
-                            .filter_map(|v| v.as_str().map(String::from))
-                            .collect()
-                    })
-                    .unwrap_or_default();
-                (mode, apps)
-            })
-    };
-
-    let mut apps: std::collections::BTreeSet<String> = Default::default();
-
-    for ab in &active {
-        let start = ab.get("startTime").and_then(|v| v.as_u64()).unwrap_or(0);
-        let end = ab.get("endTime").and_then(|v| v.as_u64()).unwrap_or(0);
-        if one_off_pause_active(ab, now_ms) || now_ms < start || now_ms >= end {
-            continue;
-        }
-        let Some(id) = ab.get("blocklistId").and_then(|v| v.as_str()) else {
-            continue;
-        };
-        let Some((mode, block_apps)) = blocklist_apps(id) else {
-            continue;
-        };
-        if !blocklist_mode_is_allowlist(&mode) {
-            continue;
-        }
-        for app in block_apps {
-            if !crate::app_watcher::is_protected_app_name(&app) {
-                apps.insert(app);
-            }
-        }
-    }
-
-    for sch in &schedules {
-        if match_schedule_now(sch, now_ms).is_none() {
-            continue;
-        }
-        let Some(id) = sch.get("blocklistId").and_then(|v| v.as_str()) else {
-            continue;
-        };
-        let Some((mode, block_apps)) = blocklist_apps(id) else {
-            continue;
-        };
-        if !blocklist_mode_is_allowlist(&mode) {
-            continue;
-        }
-        for app in block_apps {
-            if !crate::app_watcher::is_protected_app_name(&app) {
-                apps.insert(app);
-            }
-        }
-    }
-
-    apps.into_iter().collect()
+    derive_personal_payload(data_path)
+        .1
+        .into_iter()
+        .filter(|block| blocklist_mode_is_allowlist(&block.mode))
+        .flat_map(|block| block.apps)
+        .collect::<std::collections::BTreeSet<_>>()
+        .into_iter()
+        .collect()
 }
 
 #[cfg(feature = "classroom")]
@@ -1005,6 +934,16 @@ fn match_schedule_now(schedule: &Value, now_ms: u64) -> Option<ScheduleMatch> {
             Some(end) if end <= now_ms => {} // timed pause already over
             _ => return None,                // still paused, or switched off
         }
+    }
+    // "Snooze for 2 mins" puts off this start; the schedule then runs as usual.
+    // One ending further off means the clock was set back, so it is ignored
+    // rather than stretched. Mirrors `isScheduleSnoozedNow` in schedule-editor.js.
+    if schedule
+        .get("snoozedUntil")
+        .and_then(|v| v.as_u64())
+        .is_some_and(|until| until > now_ms && until <= now_ms + 2 * 60 * 1000)
+    {
+        return None;
     }
     let segments = schedule
         .get("resolvedSegments")

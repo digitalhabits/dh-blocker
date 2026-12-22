@@ -248,8 +248,9 @@ pub fn show_blocking_warning_shell_without_stealing_focus(app: &AppHandle) {
 #[cfg(target_os = "windows")]
 pub fn show_blocking_warning_shell_without_stealing_focus(app: &AppHandle) {
     use windows::Win32::UI::WindowsAndMessaging::{
-        SetWindowPos, ShowWindow, HWND_TOP, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW,
-        SW_SHOWNOACTIVATE,
+        GetWindowLongW, SetWindowPos, ShowWindow, GWL_EXSTYLE, HWND_NOTOPMOST, HWND_TOP,
+        HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW, SW_SHOWNOACTIVATE,
+        WS_EX_TOPMOST,
     };
 
     let Some(win) = app.get_webview_window("main") else {
@@ -261,6 +262,16 @@ pub fn show_blocking_warning_shell_without_stealing_focus(app: &AppHandle) {
             let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
             let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW | SWP_NOACTIVATE;
             let _ = SetWindowPos(hwnd, Some(HWND_TOP), 0, 0, 0, 0, flags);
+            // Windows can report success yet ignore the first always-on-top request
+            // after launch. Asking again does nothing; switching it off and on works.
+            if crate::app_watcher::blocking_warning_shell_active()
+                && !installer_zorder_yield_active()
+                && GetWindowLongW(hwnd, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0 == 0
+            {
+                // Not win.set_always_on_top: tao would hide a window it last saw in the tray.
+                let _ = SetWindowPos(hwnd, Some(HWND_NOTOPMOST), 0, 0, 0, 0, flags);
+                let _ = SetWindowPos(hwnd, Some(HWND_TOPMOST), 0, 0, 0, 0, flags);
+            }
         },
         Err(_) => {
             let _ = win.unminimize();
@@ -641,11 +652,12 @@ fn create_aux_blocking_warning_windows(app: &AppHandle, main_x: i32, main_y: i32
 
         let label = format!("blocking-warning-aux-{idx}");
         let warning_size = monitor_logical_size(monitor);
-        let html = aux_blocking_warning_html();
-        let url = WebviewUrl::External("about:blank".parse().unwrap());
         // Match main-window yield: stay on all Spaces, but don't float above
         // Installer while an in-app reinstall is in progress.
         let always_on_top = !installer_zorder_yield_active();
+        // A bundled page, not a script writing into about:blank: on Windows
+        // that left the other displays blank white.
+        let url = WebviewUrl::App("blocking-warning-aux.html".into());
         let builder = WebviewWindowBuilder::new(app, &label, url)
             .title("")
             .decorations(false)
@@ -653,16 +665,7 @@ fn create_aux_blocking_warning_windows(app: &AppHandle, main_x: i32, main_y: i32
             .always_on_top(always_on_top)
             .visible_on_all_workspaces(true)
             .inner_size(warning_size.width, warning_size.height)
-            .position(pos.x as f64, pos.y as f64)
-            .initialization_script(format!(
-                r#"
-                window.addEventListener('DOMContentLoaded', () => {{
-                    document.open();
-                    document.write({html:?});
-                    document.close();
-                }});
-                "#
-            ));
+            .position(pos.x as f64, pos.y as f64);
 
         match builder.build() {
             Ok(window) => {
@@ -691,51 +694,6 @@ fn close_aux_blocking_warning_windows(app: &AppHandle) {
             let _ = window.close();
         }
     }
-}
-
-#[cfg(not(target_os = "ios"))]
-fn aux_blocking_warning_html() -> &'static str {
-    r#"<!doctype html>
-<html>
-<head>
-<meta charset="utf-8">
-<style>
-html, body {
-  margin: 0;
-  width: 100%;
-  height: 100%;
-  overflow: hidden;
-  background: #ffffff;
-  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-}
-body {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-.card {
-  width: min(560px, calc(100vw - 96px));
-  box-sizing: border-box;
-  padding: 40px 48px;
-  border-radius: 24px;
-  background: #ffffff;
-  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.18);
-  color: #1f2937;
-  text-align: center;
-}
-.emoji { font-size: 56px; line-height: 1; margin-bottom: 18px; }
-h1 { margin: 0 0 14px; font-size: 32px; line-height: 1.15; }
-p { margin: 0; font-size: 15px; line-height: 1.5; font-weight: 650; }
-</style>
-</head>
-<body>
-  <div class="card">
-    <div class="emoji">💪</div>
-    <h1>Downtime is starting</h1>
-    <p>Use the main Digital Habits: Blocker warning and click <strong>Let's go!</strong> to start your wrap-up time.</p>
-  </div>
-</body>
-</html>"#
 }
 
 /// Sets main window **inner** logical size from measured webview content (no
