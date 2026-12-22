@@ -111,7 +111,13 @@ mod tests {
         assert!(try_lock(&dir).unwrap().is_none());
         assert!(!claim_account(&dir));
         drop(first);
-        assert!(try_lock(&dir).unwrap().is_some());
+        // A process spawned by a parallel test can share the descriptor until
+        // it execs, which keeps the lock held for a moment.
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while try_lock(&dir).unwrap().is_none() {
+            assert!(Instant::now() < deadline, "the lock was never released");
+            std::thread::sleep(Duration::from_millis(10));
+        }
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
