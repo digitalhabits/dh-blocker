@@ -7,8 +7,10 @@ import { chromium } from 'playwright';
 import { requireHosted } from './helpers.js';
 
 const day = 86_400_000;
-const allowed = 'allowed.dh-test.invalid';
-const outside = 'https://outside.dh-test.invalid/article';
+// The watcher navigates by typing into the address bar. Chromium searches for
+// .invalid addresses instead of opening them, so use the reserved .test domain.
+const allowed = 'allowed.dh-fixture.test';
+const outside = 'https://outside.dh-fixture.test/article';
 const id = 'windows-edge-allow';
 
 export function checkRedirect(url, deadline) {
@@ -55,7 +57,7 @@ export async function testEdge(driver, profile, artifacts, event) {
         page = await edge.newPage({ viewport: null });
         // Keep both origins offline. Playwright never supplies the block page
         // or initiates the return navigation.
-        await page.route('https://*.dh-test.invalid/**', route => route.fulfill({
+        await page.route('https://*.dh-fixture.test/**', route => route.fulfill({
             contentType: 'text/html', body: '<title>DH-Edge-Fixture</title><button>Read article</button>',
         }));
         const permitted = 'https://' + allowed + '/study';

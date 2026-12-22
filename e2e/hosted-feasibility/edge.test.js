@@ -5,7 +5,7 @@ import { checkRedirect } from './edge.js';
 test('Edge must land on the bundled page for this rule, URL and deadline', () => {
     const url = new URL('file:///C:/test/blocked/blocked.html');
     url.search = new URLSearchParams({
-        u: 'https://outside.dh-test.invalid/article', id: 'windows-edge-allow', mode: 'allowlist', endsAt: '1000',
+        u: 'https://outside.dh-fixture.test/article', id: 'windows-edge-allow', mode: 'allowlist', endsAt: '1000',
     }).toString();
     checkRedirect(url.href, 1000);
     for (const key of ['u', 'id', 'mode', 'endsAt']) {
@@ -15,5 +15,5 @@ test('Edge must land on the bundled page for this rule, URL and deadline', () =>
     }
     assert.throws(() => checkRedirect(url.href, 999));
     assert.throws(() => checkRedirect(url.href.replace('blocked.html', 'other.html'), 1000));
-    assert.throws(() => checkRedirect('https://outside.dh-test.invalid/article', 1000));
+    assert.throws(() => checkRedirect('https://outside.dh-fixture.test/article', 1000));
 });
