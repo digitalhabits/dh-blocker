@@ -4,7 +4,7 @@ use reqwest::{Client, RequestBuilder};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
-const SERVICE_URL: &str = "https://apis.digitalhabits.org/classroom";
+const SERVICE_URL: &str = "https://classroom.digitalhabits.org";
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_RESPONSE_BYTES: usize = 256 * 1024;
 
