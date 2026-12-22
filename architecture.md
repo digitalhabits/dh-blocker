@@ -550,7 +550,10 @@ Executable-specific rules remain independent.
 
 Explicit access denial skips that step's wait. A successful minimize, a
 tray-only process or no detectable regular window stops escalation to avoid
-killing background helpers. Background work can continue. Foreground and
+killing background helpers. Store-app windows belong to
+`ApplicationFrameHost.exe`, so they are traced to the app through its child
+`CoreWindow`. Untitled windows and windows with a hidden owner count here,
+unlike in allow mode; borderless tool and no-activate windows (toasts) do not. Background work can continue. Foreground and
 restore events wake the watcher to minimize again. Once the block ends the
 user can restore the window. A process exit clears its pending work.
 

@@ -1559,7 +1559,7 @@ fn sweep(
             if let PidPhase::Windows(stage) = &mut entry.phase {
                 stage.advance(
                     proc_,
-                    block_windows.get_or_init(collect_user_facing_windows),
+                    block_windows.get_or_init(windows_block::collect_block_windows),
                 );
                 if matches!(stage, windows_block::Stage::Watching) && entry.warning_raised {
                     emit_warning_hide(app, pid.as_u32(), &entry.matched_name, HideReason::Resolved);
@@ -2141,8 +2141,53 @@ struct UserFacingWindow {
     class_name: String,
 }
 
-#[cfg(target_os = "windows")]
+#[cfg(any(target_os = "windows", test))]
 const MIN_USER_WINDOW_EDGE_PX: i32 = 80;
+
+/// What an explicit Windows block needs to know about a visible, uncloaked
+/// top-level window.
+#[cfg(any(target_os = "windows", test))]
+#[derive(Clone, Copy)]
+struct BlockWindowTraits {
+    width: i32,
+    height: i32,
+    iconic: bool,
+    /// Its owner is itself an open block target, so minimizing that hides it.
+    covered_by_owner: bool,
+    /// WS_EX_TOOLWINDOW or WS_EX_NOACTIVATE.
+    tool_or_noactivate: bool,
+    /// WS_CAPTION or WS_EX_APPWINDOW.
+    caption_or_taskbar: bool,
+}
+
+/// Whether an explicitly blocked app is usable through this window. Allow mode
+/// has its own, narrower filter: it acts on everything the user did not list,
+/// so it skips whatever it cannot name. Here the user named the app, so a
+/// window we cannot classify counts. An untitled window (many games) or one
+/// owned by a hidden or zero-sized window (Delphi, VB6) must not escape.
+/// The one failure we pick the other way is a borderless tool or no-activate
+/// window: those are toasts and overlays, and escalating over one would close
+/// an app that is already minimized.
+#[cfg(any(target_os = "windows", test))]
+fn is_block_window(w: BlockWindowTraits) -> bool {
+    let big_enough =
+        w.iconic || (w.width >= MIN_USER_WINDOW_EDGE_PX && w.height >= MIN_USER_WINDOW_EDGE_PX);
+    big_enough && !w.covered_by_owner && (!w.tool_or_noactivate || w.caption_or_taskbar)
+}
+
+/// The process an explicit block should hold responsible for a window. Every
+/// Store-style app's window belongs to ApplicationFrameHost.exe, with the real
+/// app's CoreWindow as a child while it is open. Windows detaches that child
+/// on minimize, so a minimized frame names no app, which is safe: there is
+/// nothing left to enforce until it is restored.
+#[cfg(any(target_os = "windows", test))]
+fn block_window_app_pid(window_pid: u32, class_name: &str, core_pid: Option<u32>) -> Option<u32> {
+    if class_name == "ApplicationFrameWindow" {
+        core_pid
+    } else {
+        Some(window_pid)
+    }
+}
 
 #[cfg(target_os = "windows")]
 fn humanize_windows_process_name(proc_name: &str) -> String {

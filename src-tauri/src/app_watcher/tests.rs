@@ -841,3 +841,68 @@ fn a_covered_app_stays_covered_when_it_stops_looking_full_screen() {
     // An ordinary app that was never covered is only hidden.
     assert!(!keep_or_start_cover(false, false));
 }
+
+// ---- explicit Windows blocks: which windows count --------------------
+
+const ORDINARY_WINDOW: BlockWindowTraits = BlockWindowTraits {
+    width: 800,
+    height: 600,
+    iconic: false,
+    covered_by_owner: false,
+    tool_or_noactivate: false,
+    caption_or_taskbar: true,
+};
+
+#[test]
+fn a_store_app_window_is_traced_to_the_app_not_the_shared_frame() {
+    // Calculator (pid 20) shown inside ApplicationFrameHost.exe (pid 10).
+    let frame = "ApplicationFrameWindow";
+    assert_eq!(block_window_app_pid(10, frame, Some(20)), Some(20));
+    // Minimized: the app's child window is detached. Never blame the host.
+    assert_eq!(block_window_app_pid(10, frame, None), None);
+    assert_eq!(block_window_app_pid(30, "Notepad", None), Some(30));
+}
+
+#[test]
+fn an_explicit_block_counts_windows_allow_mode_would_skip() {
+    assert!(is_block_window(ORDINARY_WINDOW));
+    // Borderless, as games are. The title is deliberately not a criterion.
+    assert!(is_block_window(BlockWindowTraits {
+        caption_or_taskbar: false,
+        ..ORDINARY_WINDOW
+    }));
+    // A main window that is styled as a tool window but has a title bar.
+    assert!(is_block_window(BlockWindowTraits {
+        tool_or_noactivate: true,
+        ..ORDINARY_WINDOW
+    }));
+    // Minimized windows report a tiny rectangle and still count.
+    assert!(is_block_window(BlockWindowTraits {
+        width: 0,
+        height: 0,
+        iconic: true,
+        ..ORDINARY_WINDOW
+    }));
+}
+
+#[test]
+fn toasts_dialogs_and_zero_sized_windows_do_not_escalate_a_block() {
+    for skipped in [
+        BlockWindowTraits {
+            tool_or_noactivate: true,
+            caption_or_taskbar: false,
+            ..ORDINARY_WINDOW
+        },
+        BlockWindowTraits {
+            covered_by_owner: true,
+            ..ORDINARY_WINDOW
+        },
+        BlockWindowTraits {
+            width: 0,
+            height: 0,
+            ..ORDINARY_WINDOW
+        },
+    ] {
+        assert!(!is_block_window(skipped));
+    }
+}

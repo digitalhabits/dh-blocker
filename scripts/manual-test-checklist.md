@@ -213,6 +213,7 @@ Requires `settings.enforcementEnabled` (opt-in in extension/setup dialog). Grace
 - [ ] macOS — verify polite quit, then force-close if needed. Mid-block launches receive SIGTERM.
 - [ ] Windows — check normal Character Map stays alive and minimizes. Restore it and check it minimizes again. Pause the rule and confirm it stays restored.
 - [ ] Windows — run Blocker normally and launch a fresh Character Map as administrator. Confirm elevation. If minimization is denied, check graceful taskkill, forced taskkill after 10 s and direct termination after another 500 ms if needed. Verify actual exit. Explicit access denial can shorten a wait.
+- [ ] Windows — block a Store app by typing `CalculatorApp.exe` in the picker. Verify Calculator minimizes at block start, on restore and on a mid-block launch, and that another open Store app (e.g. Settings) is untouched.
 - [ ] Windows — verify a Microsoft Outlook rule covers both new and classic Outlook. Test only with saved work.
 - [ ] End block → app usable again
 - [ ] **No** persistent `osascript` NSWorkspace subprocess (v3 uses sysinfo poll in-process)
