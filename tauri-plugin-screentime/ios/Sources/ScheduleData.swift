@@ -170,6 +170,13 @@ struct SharedScheduleStore {
         return UserDefaults(suiteName: appGroupID)
     }
     
+    // Only the monitor records an early start. Reconciliation in either process
+    // can honour it until that minute arrives, without advancing other clocks.
+    static var observedStart: Date? {
+        get { sharedDefaults?.object(forKey: "redd.observedScheduleStart") as? Date }
+        set { sharedDefaults?.set(newValue, forKey: "redd.observedScheduleStart") }
+    }
+
     // MARK: - Multi-schedule API
     
     /// Save schedule data for a specific schedule ID.
@@ -384,6 +391,14 @@ extension ScheduleBlockData {
         return currentMins >= startMins || currentMins < endMins
     }
 
+    func isEnforced(now: Date, observedStart: Date? = SharedScheduleStore.observedStart) -> Bool {
+        if isActiveNow(now: now) { return true }
+        guard let observedStart, observedStart > now,
+              observedStart == startCallbackEvaluationTime(now: now),
+              !isPauseActive(nowMs: now.timeIntervalSince1970 * 1000) else { return false }
+        return isActiveNow(now: observedStart)
+    }
+
     /// iOS can deliver a start a moment before its minute, when the window still
     /// reads as unopened; a start due within the tolerance is evaluated at the start.
     func startCallbackEvaluationTime(now: Date, calendar: Calendar = .current) -> Date {
@@ -401,8 +416,6 @@ extension ScheduleBlockData {
 /// Kept short: a recompute at the real time inside it undoes the shift, and other
 /// entries are judged at the shifted time too.
 let startCallbackToleranceSeconds: TimeInterval = 10
-
-#if os(iOS) && canImport(ManagedSettings)
 
 // MARK: - Effective web policy (allowlist-aware, cross-channel)
 
@@ -440,7 +453,7 @@ enum IOSPolicyResolver {
         if let manualAllow = SharedManualBlockStore.loadManualAllowlistState(), !manualAllow.isEmptyPayload {
             entries.append(manualAllow)
         }
-        for (_, data) in SharedScheduleStore.loadAll() where data.isActiveNow(now: now) {
+        for (_, data) in SharedScheduleStore.loadAll() where data.isEnforced(now: now) {
             entries.append(data)
         }
         return entries
@@ -475,6 +488,8 @@ enum IOSPolicyResolver {
     }
 }
 
+#if os(iOS) && canImport(ManagedSettings)
+
 /// Applies the effective web policy to BOTH ManagedSettingsStore channels from
 /// current App Group state. Called by every writer (plugin start/clear/reapply,
 /// extension interval events and one-offs) so the web filter is always derived
@@ -502,7 +517,7 @@ enum IOSWebPolicyApplier {
 
             var scheduleWeb = Set<WebDomain>()
             for (_, data) in SharedScheduleStore.loadAll()
-            where data.isActiveNow(now: now) && !data.isAllowlist {
+            where data.isEnforced(now: now) && !data.isAllowlist {
                 for domain in data.domains.prefix(50) {
                     scheduleWeb.insert(WebDomain(domain: domain))
                 }
@@ -527,7 +542,7 @@ enum IOSWebPolicyApplier {
             // cross-channel exception union (see enum doc above).
             let manualHasAllowlist = !(SharedManualBlockStore.loadManualAllowlistState()?.domains.isEmpty ?? true)
             let scheduleHasAllowlist = SharedScheduleStore.loadAll().contains {
-                $0.value.isActiveNow(now: now) && $0.value.isAllowlist && !$0.value.domains.isEmpty
+                $0.value.isEnforced(now: now) && $0.value.isAllowlist && !$0.value.domains.isEmpty
             }
 
             if manualHasAllowlist {
@@ -543,7 +558,7 @@ enum IOSWebPolicyApplier {
             } else {
                 var scheduleWeb = Set<WebDomain>()
                 for (_, data) in SharedScheduleStore.loadAll()
-                where data.isActiveNow(now: now) && !data.isAllowlist {
+                where data.isEnforced(now: now) && !data.isAllowlist {
                     for domain in data.domains.prefix(50) {
                         scheduleWeb.insert(WebDomain(domain: domain))
                     }
@@ -629,7 +644,7 @@ enum IOSAppPolicyApplier {
         var appTokens = Set<ApplicationToken>()
         var categoryTokens = Set<ActivityCategoryToken>()
         for (_, data) in SharedScheduleStore.loadAll()
-        where data.isActiveNow(now: now) && !data.isAllowlist {
+        where data.isEnforced(now: now) && !data.isAllowlist {
             appTokens.formUnion(decodeAppTokens(data.appTokenData))
             categoryTokens.formUnion(decodeCategoryTokens(data.categoryTokenData))
         }
@@ -665,7 +680,7 @@ enum IOSAppPolicyApplier {
             // exception union (see IOSWebPolicyApplier doc).
             let manualHasAllowlist = !(SharedManualBlockStore.loadManualAllowlistState()?.appTokenData.isEmpty ?? true)
             let scheduleHasAllowlist = SharedScheduleStore.loadAll().contains {
-                $0.value.isActiveNow(now: now) && $0.value.isAllowlist && !$0.value.appTokenData.isEmpty
+                $0.value.isEnforced(now: now) && $0.value.isAllowlist && !$0.value.appTokenData.isEmpty
             }
 
             if manualHasAllowlist {

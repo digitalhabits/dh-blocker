@@ -670,18 +670,10 @@ export async function requestScreentimeAuth() {
 
 export async function initializeIOSBlockingState() {
     await refreshIOSScreenTimeSelections();
-    // Sync state.lastBlockedDomains from active (non-paused) blocks so pause/resume works after restart
-    const now = Date.now();
-    const activeDomains = new Set();
-    state.appData.activeBlocks
-        .filter(b => b.startTime <= now && b.endTime > now && !b.isPaused)
-        .forEach(b => {
-            const bl = state.appData.blocklists.find(bl => bl.id === b.blocklistId);
-            if (bl && bl.websites) bl.websites.forEach(d => activeDomains.add(d));
-        });
-    state.lastBlockedDomains = activeDomains;
-    // Re-register DeviceActivity schedules so background activation survives app restarts.
+    // Restore both stores after token refresh, including formerly empty exceptions.
     await syncIOSSchedules();
+    const result = await syncBlockingState();
+    if (!result.success) console.error('[iOS] Could not restore manual blocking:', result.error);
 }
 
 /**

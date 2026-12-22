@@ -835,9 +835,9 @@ truncation. Allowlist mode fails loudly instead — truncating an allow list
 over-blocks. JS checks both caps when an allow-mode space is turned on — a
 Manual start (`startManualBlock`) or a Daily/Weekly save — via
 `ensureIOSAllowlistStartable` → `iosAllowlistUnionBreach`
-(`src/allowlist-ios.js`), which counts the union of every source running now
-plus the new space, since the cap is per store, not per space (Tier 1
-T226–T229). Switching a paused space back on is checked the same way
+(`src/allowlist-ios.js`), which counts distinct allowed items across active manual
+and scheduled spaces, pending timed manual restarts and the new space.
+Temporary blocks cannot free capacity (Tier 1 T226–T229). Switching a paused space back on is checked the same way
 (T235). Resuming on its own — a pause running out or a schedule window
 opening — is deliberately not checked: the space resumes and the appliers
 trim, rather than refusing a resume nobody is there to see. Swift double-checks the manual payload in

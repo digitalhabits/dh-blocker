@@ -140,13 +140,13 @@ export async function saveData() {
     await tauriAPI.saveData(buildPersistedAppData());
 }
 
-export async function syncBlockingState() {
+export async function syncBlockingState({ resuming = null } = {}) {
     const allDomains = new Set();
     const now = Date.now();
 
-    // Only block domains for blocks that are currently active and not paused
+    const isActive = block => block.startTime <= now && block.endTime > now && (!block.isPaused || block === resuming);
     state.appData.activeBlocks
-        .filter(block => block.startTime <= now && block.endTime > now && !block.isPaused)
+        .filter(isActive)
         .forEach(block => {
             const blocklist = state.appData.blocklists.find(bl => bl.id === block.blocklistId);
             if (blocklist && blocklist.websites) {
@@ -183,28 +183,17 @@ export async function syncBlockingState() {
     // Active iOS blocks always reach Screen Time, including app-only blocks.
     if (state.isIOS) {
         try {
-            const manualPayload = collectActiveIOSManualBlockPayload(now);
-            const hasActiveBlocks = state.appData.activeBlocks.some(
-                block => block.startTime <= now && block.endTime > now && !block.isPaused
-            );
-            const hasActiveScheduleSegments = (state.appData.schedules || []).some(schedule => {
-                if (!schedule || !schedule.segments || schedule.segments.length === 0) return false;
-                if (isSchedulePausedNow(schedule, now)) return false;
-                if (schedule.repeatType === 'date' && schedule.repeatDate) {
-                    const endDate = new Date(schedule.repeatDate);
-                    endDate.setHours(23, 59, 59, 999);
-                    if (nowDate > endDate) return false;
-                }
-                return isScheduleSegmentActiveNow(schedule, nowDate);
-            });
-            const action = iosManualSyncAction({ hasActiveBlocks, hasActiveScheduleSegments });
+            const manualPayload = collectActiveIOSManualBlockPayload(now, { resuming });
+            const hasActiveBlocks = state.appData.activeBlocks.some(isActive);
+            // The monitor can start a segment just before its wall-clock minute.
+            // Only clear both channels when there are no schedules left.
+            const action = iosManualSyncAction({ hasActiveBlocks, hasSchedules: !!state.appData.schedules?.length });
             if (action !== 'start') {
-                // Schedule enforcement is owned by the DeviceActivityMonitor extension; while a
-                // segment is active only the manual channel may be cleared, or the running
-                // schedule would be wiped too.
                 console.log(`[syncBlockingState] iOS: no manual blocks, ${action}`);
-                if (action === 'clear-manual') await tauriAPI.screentimeClearManualBlock();
-                else await tauriAPI.screentimeClearBlock();
+                const cleared = action === 'clear-manual'
+                    ? await tauriAPI.screentimeClearManualBlock()
+                    : await tauriAPI.screentimeClearBlock();
+                if (cleared?.success === false) return cleared;
                 state.lastBlockedDomains = new Set();
                 return { success: true };
             }
@@ -213,7 +202,8 @@ export async function syncBlockingState() {
             } else {
                 console.log('[syncBlockingState] iOS: starting Screen Time block for', manualPayload.domains);
             }
-            await tauriAPI.screentimeStartBlock(manualPayload);
+            const result = await tauriAPI.screentimeStartBlock(manualPayload);
+            if (result?.success !== true) return { success: false, error: result?.error || 'Screen Time did not confirm the block' };
             state.lastBlockedDomains = new Set(manualPayload.domains);
             return { success: true };
         } catch (err) {

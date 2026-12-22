@@ -1478,16 +1478,26 @@ export async function cancelIOSRestart(block) {
 
 /** Turn a paused Manual space back on. No challenge: this falls toward blocking. */
 export async function resumePausedBlock(block) {
-    if (!block) return;
+    if (!block) return false;
+    if (state.isIOS) {
+        // Keep the pause and its wake-up until Screen Time accepts the replacement.
+        if (block.endTime <= Date.now()) return false;
+        const result = await syncBlockingState({ resuming: block });
+        if (!result.success) {
+            alert(tSettingsFmt('iosScreentimeFailedNoteFmt', { error: result.error }));
+            return false;
+        }
+    }
     delete block.isPaused;
     delete block.pauseEndTime;
     await cancelIOSRestart(block);
     await saveData();
     await syncIOSSchedules();
-    await syncBlockingState();
+    if (!state.isIOS) await syncBlockingState();
     await updateBlockedApps();
     render();
     refreshSelectedBlocklistUi();
+    return true;
 }
 
 /** Turn a paused Daily / Weekly space back on. No challenge: this falls toward blocking. */
@@ -1526,6 +1536,7 @@ export async function stopFocusSpaceTarget({ block = null, schedule = null, minu
             else delete target[key];
         }
     };
+    const previousIndex = block ? state.appData.activeBlocks.indexOf(block) : -1;
     const outcome = applyStopToTarget(
         state.appData,
         { block: stageIOSPause ? (block ? stagedTarget : null) : block, schedule: stageIOSPause ? (schedule ? stagedTarget : null) : schedule },
@@ -1621,31 +1632,38 @@ export async function stopFocusSpaceTarget({ block = null, schedule = null, minu
         target.pauseEndTime = outcome.until;
     }
 
-    if (outcome.kind === 'removed') {
-        // Never: the Manual block is gone, the same way "Stop" always removed it.
-        await saveData();
-        if (state.isIOS) {
-            // Manual channel only: a running schedule keeps enforcing.
-            await cancelIOSRestart(block);
-            await tauriAPI.screentimeClearManualBlock();
-            state.lastBlockedDomains = new Set();
-            await syncBlockingState();
-            await syncIOSSchedules();
-        }
-        // Update blocked apps (will stop watcher if no apps to block, including schedules)
-        await updateBlockedApps();
-        return outcome;
-    }
-
     const turnsOffIOSSchedule = outcome.kind === 'off' && state.isIOS;
+    const rollbackStop = async () => {
+        if (outcome.kind === 'removed' && previousIndex >= 0) {
+            state.appData.activeBlocks.splice(previousIndex, 0, block);
+        } else if (rollbackTimedIOSPause) await rollbackTimedIOSPause();
+        else if (turnsOffIOSSchedule) restorePreviousPause();
+    };
     try {
         await saveData();
     } catch (error) {
-        if (rollbackTimedIOSPause) await rollbackTimedIOSPause();
-        else if (turnsOffIOSSchedule) restorePreviousPause();
+        await rollbackStop();
         throw error;
     }
 
+    if (state.isIOS && block) {
+        // Replace the manual policy in one call. Clearing first would
+        // drop other spaces if Screen Time refuses the replacement.
+        const result = await syncBlockingState();
+        if (!result.success) {
+            await rollbackStop();
+            await saveData();
+            alert(tSettingsFmt('iosScreentimeFailedNoteFmt', { error: result.error }));
+            return null;
+        }
+        if (outcome.kind === 'removed') await cancelIOSRestart(block);
+        await syncIOSSchedules();
+        return outcome;
+    }
+    if (outcome.kind === 'removed') {
+        await updateBlockedApps();
+        return outcome;
+    }
     if (turnsOffIOSSchedule) {
         // A saved indefinite pause retains its schedule ID. Clear the schedule
         // store only after saving succeeds, then reapply the other schedules.

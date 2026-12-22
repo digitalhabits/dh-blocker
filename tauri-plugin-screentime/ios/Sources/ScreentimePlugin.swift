@@ -62,7 +62,7 @@ class StartBlockArgs: Decodable {
     let blocklistColorHex: String?
     let blockStartMs: Double?
     let blockEndMs: Double?
-    /// Pre-resolved blocked/allowed split of the active manual union.
+    /// Manual blocked and allowed unions can overlap. Swift resolves precedence.
     /// Optional so older payloads decode unchanged.
     let mode: String?
     let blockedDomains: [String]?
@@ -950,20 +950,22 @@ class ScreentimePlugin: Plugin {
         let args = try invoke.parseArgs(StartBlockArgs.self)
         
         // Allowlist exceptions: never truncate — clamping an allow list over-blocks.
-        // JS pre-validates; this is the native double-check.
+        // A temporary block cannot free capacity in the underlying allowlist.
         let allowedDomains = args.allowedDomains ?? []
-        guard allowedDomains.count <= IOSWebPolicyApplier.exceptionLimit else {
+        let domainCount = Set(allowedDomains).count
+        guard domainCount <= IOSWebPolicyApplier.exceptionLimit else {
             invoke.resolve([
                 "success": false,
-                "error": "Allow lists support up to 50 websites on iOS (\(allowedDomains.count) allowed)."
+                "error": "Allow lists support up to 50 websites on iOS (\(domainCount) allowed)."
             ])
             return
         }
         let allowedAppTokenData = args.allowedAppTokenData ?? []
-        guard allowedAppTokenData.count <= IOSAppPolicyApplier.exceptionLimit else {
+        let appCount = Set(allowedAppTokenData).count
+        guard appCount <= IOSAppPolicyApplier.exceptionLimit else {
             invoke.resolve([
                 "success": false,
-                "error": "Allow lists support up to 50 apps on iOS (\(allowedAppTokenData.count) allowed)."
+                "error": "Allow lists support up to 50 apps on iOS (\(appCount) allowed)."
             ])
             return
         }
@@ -983,11 +985,15 @@ class ScreentimePlugin: Plugin {
             categoryTokenData: args.categoryTokenData,
             days: nil
         )
-        SharedManualBlockStore.saveManualBlockState(manualState)
+        let previousManual = SharedManualBlockStore.loadManualBlockState()
+        guard SharedManualBlockStore.saveManualBlockState(manualState) else {
+            invoke.resolve(["success": false, "error": "Failed to persist manual block state"])
+            return
+        }
         if allowedDomains.isEmpty && allowedAppTokenData.isEmpty {
             SharedManualBlockStore.clearManualAllowlistState()
         } else {
-            SharedManualBlockStore.saveManualAllowlistState(
+            guard SharedManualBlockStore.saveManualAllowlistState(
                 buildScheduleData(
                     domains: allowedDomains,
                     appTokenData: allowedAppTokenData,
@@ -995,7 +1001,14 @@ class ScreentimePlugin: Plugin {
                     days: nil,
                     mode: "allowlist"
                 )
-            )
+            ) else {
+                let restored = previousManual ?? buildScheduleData(domains: [], appTokenData: [], categoryTokenData: [])
+                if !SharedManualBlockStore.saveManualBlockState(restored) {
+                    NSLog("[ReDD Allowlist] Failed to restore previous manual block state")
+                }
+                invoke.resolve(["success": false, "error": "Failed to persist manual allowlist state"])
+                return
+            }
         }
         // Web filter and app shields are derived state: recompute both channels
         // from the App Group.
@@ -1174,6 +1187,9 @@ class ScreentimePlugin: Plugin {
         let removedIds = existingIds.subtracting(newIds)
         for id in removedIds {
             center.stopMonitoring([DeviceActivityName("redd-block-\(id)")])
+            if id == "default" {
+                center.stopMonitoring([DeviceActivityName("redd-block-schedule")])
+            }
             SharedScheduleStore.remove(id: id)
         }
         
@@ -1537,7 +1553,7 @@ class ScreentimePlugin: Plugin {
         let now = Date()
         var activePairs: [(String, ScheduleBlockData)] = []
         for entry in entries {
-            guard let data = SharedScheduleStore.load(id: entry.id), data.isActiveNow(now: now) else { continue }
+            guard let data = SharedScheduleStore.load(id: entry.id), data.isEnforced(now: now) else { continue }
             activePairs.append((entry.id, data))
         }
         if activePairs.isEmpty {
