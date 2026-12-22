@@ -1,0 +1,73 @@
+name: Live Windows enforcement
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/windows-enforcement.yml'
+      - 'e2e/hosted-feasibility/**'
+      - 'e2e/wdio.conf.js'
+      - 'src-tauri/src/**'
+      - 'src-tauri/blocked/**'
+      - 'src-tauri/Cargo.*'
+      - 'src-tauri/build.rs'
+      - 'src-tauri/tauri*.json'
+      - 'src-tauri/capabilities/**'
+      - 'src/*.js'
+      - 'src/index.html'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - 'vite.config.js'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-enforcement-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  live:
+    name: Windows app recovery and Edge enforcement
+    runs-on: windows-2025
+    timeout-minutes: 30
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}/src-tauri/target
+      HOSTED_ARTIFACTS_DIR: ${{ github.workspace }}/artifacts/windows-enforcement
+      HOSTED_SCENARIO: recovery
+      HOSTED_EDGE: 'true'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: src-tauri
+          cache-on-failure: true
+      - run: pnpm install --frozen-lockfile
+      - run: node --test e2e/hosted-feasibility/*.test.js
+      - name: Build once with embedded WebDriver
+        run: pnpm build:e2e-app
+      - name: Exercise real WinForms processes and headed Edge
+        run: node e2e/hosted-feasibility/run.js
+      - name: Upload failure evidence
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-enforcement-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            artifacts/windows-enforcement/report.json
+            artifacts/windows-enforcement/*.png
+            artifacts/windows-enforcement/*.jsonl
+            artifacts/windows-enforcement/wdio-logs/
+            artifacts/windows-enforcement/run-*/*.log
+          if-no-files-found: warn
+          retention-days: 7

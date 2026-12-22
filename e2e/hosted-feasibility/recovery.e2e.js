@@ -602,8 +602,12 @@ describe('Hosted native app recovery feasibility', () => {
             await recordInteraction(reopened, 'target-after-75s');
             await recordInteraction(control, 'control-after-75s');
             await screenshot('sustained-release');
-            report.behaviour = 'PASS';
             event('sustained-release-complete', { minimumObservationMs: 75_000 });
+            if (process.env.HOSTED_EDGE === 'true') {
+                const { testEdge } = await import('./edge.js');
+                await testEdge(browser, report.profile, artifacts, event);
+            }
+            report.behaviour = 'PASS';
         } catch (error) {
             report.behaviour = 'FAIL';
             report.error = { message: error.message, stack: error.stack };
