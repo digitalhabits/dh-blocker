@@ -15,7 +15,7 @@ import { saveData, syncBlockingState } from './persistence.js';
 
 import { renderBlocklists } from './blocklists.js';
 import { SCHEDULE_SNOOZE_MS, isScheduleSegmentActiveNow } from './schedule-editor.js';
-import { applyScheduleStartOverlayPresentation, getScheduleStartOverlayForWarningApps, playAppBlockingLetsGoVoice } from './schedule-overlay.js';
+import { applyScheduleStartOverlayPresentation, getScheduleStartOverlayForWarningApps, playAppBlockingLetsGoVoice, warningCopyKey } from './schedule-overlay.js';
 
 import { updateManageSectionVisibility } from './settings.js';
 
@@ -558,18 +558,18 @@ export function renderAppBlockingClosedownBanner() {
     const remainingSecs = Math.ceil(remainingMs / 1000);
 
     if (remainingSecs > 0) {
-        text.innerHTML = tSettingsFmt('appBlockingClosedownCountdownHtml', {
+        text.innerHTML = tSettingsFmt(warningCopyKey('appBlockingClosedownCountdownHtml'), {
             apps: appsHtml,
             seconds: String(remainingSecs),
         });
     } else {
         // PreQuit elapsed — Rust is now sending Cmd-Q and waiting on
-        // the 10s SIGKILL grace. Banner stays up until the watcher's
+        // the 10s SIGKILL grace (macOS) or minimising (Windows). Banner stays up until the watcher's
         // warning-hide event clears the row.
         const finalKey = names.length === 1
             ? 'appBlockingClosedownFinalSingleHtml'
             : 'appBlockingClosedownFinalMultiHtml';
-        text.innerHTML = tSettingsFmt(finalKey, { apps: appsHtml });
+        text.innerHTML = tSettingsFmt(warningCopyKey(finalKey), { apps: appsHtml });
     }
 
     banner.classList.remove('hidden');

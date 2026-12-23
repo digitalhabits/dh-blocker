@@ -18,9 +18,8 @@
 //! nothing but pump messages. It lives for the process lifetime.
 //!
 //! Events only reach the watcher while it asks for them (`set_listening`),
-//! which it does while allow mode is hiding apps. Outside allow mode the
-//! watcher keeps its ordinary timed sweep, so switching windows does not
-//! make it re-read the process list any more often than before.
+//! which it does during allow mode and while tracking blocked apps.
+//! Otherwise switching windows does not trigger a process refresh.
 //!
 //! Failure direction: a window that becomes visible without either event is
 //! not seen here: one shown behind the foreground window, restored from the

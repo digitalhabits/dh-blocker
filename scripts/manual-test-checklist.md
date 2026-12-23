@@ -30,7 +30,7 @@ For iOS builds, run **section 14 (iOS-Specific)** on a physical device.
 - [ ] Start a 2-minute one-off block
 - [ ] **macOS (Safari/Chrome/Brave/Edge):** verify blocked URLs redirect to bundled block page
 - [ ] **macOS Firefox / Windows:** verify blocked URLs redirect to extension block page
-- [ ] If blocklist includes apps: add a safe app (e.g., Calculator, Notes), start block, verify warning → quit flow; end block and verify app opens normally
+- [ ] If blocklist includes apps, verify warning and platform enforcement (§11), then check the app is usable after the block.
 - [ ] Wait for expiration
 - [ ] Verify sites are unblocked
 
@@ -209,8 +209,13 @@ Requires `settings.enforcementEnabled` (opt-in in extension/setup dialog). Grace
 
 ## 11. App Watcher (in-process, desktop)
 
-- [ ] Add safe blocked app; start block → "Let's go!" warning → 30 s pre-quit → polite quit → force-close if needed
-- [ ] Launch blocked app mid-block → fast-path close (no full warning flow)
+- [ ] Start with a disposable blocked app open. Verify "Let's go!" and the full 30 s save period. A mid-block launch skips both.
+- [ ] macOS — verify polite quit, then force-close if needed. Mid-block launches receive SIGTERM.
+- [ ] Windows — check normal Character Map stays alive and minimizes. Restore it and check it minimizes again. Pause the rule and confirm it stays restored.
+- [ ] Windows — run Blocker normally and launch a fresh Character Map as administrator. Confirm elevation. If minimization is denied, check graceful taskkill, forced taskkill after 10 s and direct termination after another 500 ms if needed. Verify actual exit. Explicit access denial can shorten a wait.
+- [ ] Windows — block a Store app by typing `CalculatorApp.exe` in the picker. Verify Calculator minimizes at block start, on restore and on a mid-block launch, and that another open Store app (e.g. Settings) is untouched.
+- [ ] Windows — block Steam from the app picker. Verify its window minimizes at block start, on restore and on a mid-block launch, and that a game started from it is untouched.
+- [ ] Windows — verify a Microsoft Outlook rule covers both new and classic Outlook. Test only with saved work.
 - [ ] End block → app usable again
 - [ ] **No** persistent `osascript` NSWorkspace subprocess (v3 uses sysinfo poll in-process)
 

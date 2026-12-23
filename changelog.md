@@ -16,6 +16,8 @@ plus platform-relevant tags; strips markdown).
   spaces, websites and apps are kept. Start these spaces manually when you
   need them. Overlapping Allow spaces end together within 24 hours of the
   first start, including breaks. Block Focus Space schedules are unchanged.
+- [windows] Blocked apps are now minimised, and closed only if that doesn't
+  work. The “Let’s go!” screen and countdown now say so.
 
 ## v3.14.0
 

@@ -504,6 +504,20 @@ Use `--lib` to run the backend unit tests. To compile the standalone desktop
 watcher example, run `cd src-tauri && cargo build --example test_watcher`.
 Running the example starts the real watcher, which can terminate matching apps.
 
+On an interactive Windows desktop, run the opt-in WinForms test from the
+repository root. It opens five disposable windows to test repeated
+minimization, a busy app, apps that restore themselves, polite close, and
+force-close after the save grace. It requires
+the .NET Framework compiler and no elevation.
+
+```powershell
+$dir = New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid().ToString()))
+$env:DH_WINDOWS_PROBE = Join-Path $dir.FullName "Probe.exe"
+& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe "/out:$env:DH_WINDOWS_PROBE" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll .\e2e\hosted-feasibility\fixtures\Probe.cs
+Copy-Item e2e/hosted-feasibility/fixtures/Probe.exe.config $dir.FullName
+cargo test --manifest-path src-tauri/Cargo.toml --lib --locked windows_block_desktop -- --ignored
+```
+
 Coverage relevant to blocking behavior:
 
 - `web_automation.rs` — URL block/allow decisions, including the **desktop
