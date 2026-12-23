@@ -156,6 +156,9 @@ it('matches an app under the names the classroom sends for it', () => {
     // Found under its Windows program name or its Mac name; reported only when neither is there.
     expect(missingAllowedApps(room.apps, ['RobloxPlayerBeta.exe'], room.appAliases)).toEqual(['Zoom']);
     expect(missingAllowedApps(room.apps, ['zoom.us', 'Roblox'], room.appAliases)).toEqual([]);
+    // Missing browsers matter only when none of the allowed ones is here.
+    expect(missingAllowedApps(['Safari', 'Firefox', 'Zoom'], ['Safari'])).toEqual(['Zoom']);
+    expect(missingAllowedApps(['Safari', 'Firefox'], ['Zoom'])).toEqual(['Safari', 'Firefox']);
     // Names that are not lists of text are dropped; the built-in names still apply.
     expect(validatePreview(preview({ apps: ['Zoom'], appAliases: [['Zoom', 7]] })).appAliases).toEqual([]);
     expect(validatePreview(preview({ apps: ['Zoom'] })).appAliases).toEqual([]);

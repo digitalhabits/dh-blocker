@@ -73,10 +73,16 @@ export function expandAppAliases(apps, sent = []) {
     return [...new Map(apps.flatMap((app) => appMatches(app, sent)).map((app) => [app.toLowerCase(), app])).values()];
 }
 
+const BROWSERS = ['google chrome', 'safari', 'microsoft edge', 'firefox', 'brave', 'opera', 'arc'];
+
+/** Allowed apps this computer does not have. A classroom usually allows every
+ *  common browser, so missing ones are only worth a warning when none is here. */
 export function missingAllowedApps(apps, installed, sent = []) {
     if (!installed.length) return [];
     const names = new Set(installed.map((name) => name.toLowerCase().replace(/\.exe$/i, '')));
-    return apps.filter((app) => !appMatches(app, sent).some((name) => names.has(name.toLowerCase().replace(/\.exe$/i, ''))));
+    const missing = apps.filter((app) => !appMatches(app, sent).some((name) => names.has(name.toLowerCase().replace(/\.exe$/i, ''))));
+    const isBrowser = (app) => BROWSERS.includes(app.trim().toLowerCase());
+    return apps.some((app) => isBrowser(app) && !missing.includes(app)) ? missing.filter((app) => !isBrowser(app)) : missing;
 }
 
 function hex(bytes) {
