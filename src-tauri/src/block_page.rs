@@ -686,6 +686,29 @@ mod tests {
     }
 
     #[test]
+    fn our_own_sites_stay_open_whatever_is_blocked_or_allowed() {
+        let block = blocklist(&["digitalhabits.org", "classroom.digitalhabits.org"]);
+        let mut allow = blocklist(&["anton.app"]);
+        allow[0].mode = "allowlist".into();
+        for blocks in [&block, &allow] {
+            // The teacher's page and its sign-in.
+            assert!(!url_is_blocked(
+                "https://classroom.digitalhabits.org/",
+                blocks
+            ));
+            assert!(!url_is_blocked(
+                "https://clerk.digitalhabits.org/v1",
+                blocks
+            ));
+        }
+        assert!(url_is_blocked("https://notdigitalhabits.org/", &allow));
+        assert!(url_is_blocked(
+            "https://digitalhabits.org.example.com/",
+            &allow
+        ));
+    }
+
+    #[test]
     fn trailing_dot_host_is_the_same_site() {
         let blocks = blocklist(&["reddit.com"]);
         assert_eq!(

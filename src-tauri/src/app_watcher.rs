@@ -264,6 +264,8 @@ fn forget_pending_warning_ack(pid: u32) {
 const PROTECTED: &[&str] = &[
     "Digital Habits Blocker",
     "Digital Habits: Blocker",
+    // The other edition, when both are installed: each must leave the other be.
+    "Blocker Classroom",
     "ReDD Blocker",
     "Fristed",
     "ReDD Block",
