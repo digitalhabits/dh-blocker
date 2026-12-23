@@ -29,7 +29,9 @@ concurrency:
 jobs:
   ios-activity-timing:
     name: iOS one-off activity timing
-    runs-on: macos-latest
+    # Intel, because GitHub cancels jobs it cannot place on its oversubscribed
+    # arm64 macOS pool. Releases still build for arm64 on macos-latest.
+    runs-on: macos-26-intel
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # Foundation-only Swift tests do not require Xcode or Screen Time
