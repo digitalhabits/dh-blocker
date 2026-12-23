@@ -11,12 +11,14 @@ import { testEdge } from './edge.js';
 export async function testWindows(driver, { report, root, artifacts, event, handles, recordInteraction, warningRows }) {
     requireHosted();
     assert.equal(process.platform, 'win32');
-    const launch = (entry, generation) => {
-        const handle = launchFixture(entry, root, generation);
+    const launch = (entry, generation, options) => {
+        const handle = launchFixture(entry, root, generation, options);
         handles.push(handle);
         return handle;
     };
-    const target = launch(report.fixtures.target, 'target');
+    // Blocker closes an app only if it can't minimise it. The relaunched target
+    // below minimises normally, because the allow-mode test reuses it.
+    const target = launch(report.fixtures.target, 'target', { resistMinimize: true });
     const control = launch(report.fixtures.control, 'control');
     await Promise.all([ready(target), ready(control)]);
     await recordInteraction(target, 'baseline-target');

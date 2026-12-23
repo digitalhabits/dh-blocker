@@ -53,13 +53,14 @@ async function changePolicy(driver, action, allowedNames, deadline, freshName) {
 export async function testAllowApps(driver, context, existing) {
     requireHosted();
     const { report, root, artifacts, event, handles, recordInteraction, warningRows } = context;
-    const launch = entry => {
-        const handle = launchFixture(entry, root, 'allow');
+    const launch = (entry, options) => {
+        const handle = launchFixture(entry, root, 'allow', options);
         handles.push(handle);
         return handle;
     };
     const control = existing?.control ?? launch(report.fixtures.control);
-    const overlap = launch(report.fixtures.secondary);
+    // On Windows only an app that won't stay minimised is closed.
+    const overlap = launch(report.fixtures.secondary, { resistMinimize: true });
     const target = existing?.target ?? launch(report.fixtures.target);
     await Promise.all([control, overlap, target].map(ready));
     const hidden = process.platform === 'win32' ? 'minimised' : 'hidden';
