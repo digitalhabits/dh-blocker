@@ -505,8 +505,9 @@ watcher example, run `cd src-tauri && cargo build --example test_watcher`.
 Running the example starts the real watcher, which can terminate matching apps.
 
 On an interactive Windows desktop, run the opt-in WinForms test from the
-repository root. It opens three disposable windows to test repeated
-minimization, polite close, and force-close after the save grace. It requires
+repository root. It opens five disposable windows to test repeated
+minimization, a busy app, apps that restore themselves, polite close, and
+force-close after the save grace. It requires
 the .NET Framework compiler and no elevation.
 
 ```powershell

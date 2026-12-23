@@ -26,6 +26,18 @@ class Probe {
                 }
             };
         }
+        // Restores itself from a timer, so the watcher sees it minimized first.
+        if (args.Length > 2 && args[2] == "delayed") {
+            var restore = new Timer { Interval = 200 };
+            restore.Tick += delegate { restore.Stop(); form.WindowState = FormWindowState.Normal; };
+            form.Resize += delegate {
+                if (form.WindowState == FormWindowState.Minimized) restore.Start();
+            };
+        }
+        // Too busy at first to act on a minimize request, like a long save.
+        if (args.Length > 2 && args[2] == "busy") {
+            form.Shown += delegate { form.BeginInvoke(new MethodInvoker(delegate { System.Threading.Thread.Sleep(2000); })); };
+        }
         var button = new Button { Text = "Save marker", Name = "save-marker", AccessibleName = "Save marker", Left = 130, Top = 65, Width = 220, Height = 44 };
         button.Click += delegate {
             var nonce = File.ReadAllText(Path.Combine(directory, "request"));

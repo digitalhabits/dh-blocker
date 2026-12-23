@@ -541,12 +541,16 @@ On Windows, `app_watcher/windows_block.rs` tracks each explicitly blocked PID.
 The general `Microsoft Outlook` label matches both `olk.exe` and `OUTLOOK.EXE`.
 Executable-specific rules remain independent.
 
-1. Minimize all regular windows. Check `IsIconic` on fresh window snapshots,
-   allowing 500 ms for the asynchronous operation.
-2. If a window remains accessible, request a graceful `taskkill /PID` and
-   give the app 10 s to finish closing.
-3. If still accessible, request `taskkill /F` and check again after 500 ms.
-4. If needed, verify the executable path and call `TerminateProcess` on the
+1. Minimize all regular windows. Check `IsIconic` on fresh window snapshots and
+   ask again every 500 ms. `minimize_attempts.rs` tracks each window by itself:
+   minimizing has failed once a window is still open 3 s after its own first
+   request, or has restored itself within a second ten times in a row.
+2. Then request a graceful `taskkill /PID` and give the app 10 s to finish
+   closing. After a block-start warning, raise the app first, so that its save
+   prompt is in view.
+3. If that window is still open, request `taskkill /F` and check again after
+   500 ms.
+4. If needed, verify the process start time and call `TerminateProcess` on the
    same handle. Retry this last step every second while the rule still
    applies and a window remains accessible. Windows can deny all four steps.
 
@@ -554,7 +558,10 @@ Explicit access denial skips that step's wait. A successful minimize, a
 tray-only process or no detectable regular window stops escalation to avoid
 killing background helpers. Store-app windows belong to
 `ApplicationFrameHost.exe`, so they are traced to the app through its child
-`CoreWindow`. Untitled windows and windows with a hidden owner count here,
+`CoreWindow`. A window of a helper process counts for the blocked app that
+started it if the helper is installed below that app's folder (Steam's windows
+belong to `steamwebhelper.exe`). Other apps it started, such as a browser or a
+game under `steamapps`, do not. Untitled windows and windows with a hidden owner count here,
 unlike in allow mode; borderless tool and no-activate windows (toasts) do not. Background work can continue. Foreground and
 restore events wake the watcher to minimize again. Once the block ends the
 user can restore the window. A process exit clears its pending work.

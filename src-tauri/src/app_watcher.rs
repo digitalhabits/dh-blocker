@@ -48,7 +48,7 @@ use std::collections::hash_map::Entry;
 use std::collections::BTreeMap;
 use std::collections::{HashMap, HashSet};
 
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(any(target_os = "macos", target_os = "windows", test))]
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Condvar, Mutex, OnceLock, RwLock};
@@ -57,6 +57,8 @@ use std::time::{Duration, Instant};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
 
+#[cfg(any(target_os = "windows", test))]
+mod minimize_attempts;
 #[cfg(target_os = "windows")]
 mod windows_block;
 
@@ -1032,7 +1034,7 @@ enum PidPhase {
     #[cfg(any(target_os = "macos", test))]
     PostQuit { kill_at: Instant },
     #[cfg(target_os = "windows")]
-    Windows(windows_block::Stage),
+    Windows(windows_block::Enforcement),
 }
 
 impl PidPhase {
@@ -1041,7 +1043,7 @@ impl PidPhase {
     fn is_waiting_for_window(&self) -> bool {
         #[cfg(target_os = "windows")]
         {
-            matches!(self, Self::Windows(windows_block::Stage::Watching))
+            matches!(self, Self::Windows(enforcement) if enforcement.is_idle())
         }
         #[cfg(not(target_os = "windows"))]
         {
@@ -1297,7 +1299,7 @@ fn run(
         let interval = entries
             .values()
             .filter_map(|entry| match &entry.phase {
-                PidPhase::Windows(stage) => stage.deadline(),
+                PidPhase::Windows(enforcement) => enforcement.deadline(),
                 PidPhase::PreQuit { quit_at } => Some(*quit_at),
                 _ => None,
             })
@@ -1534,7 +1536,7 @@ fn sweep(
                             kill_at: now + POSTQUIT_GRACE,
                         },
                         #[cfg(target_os = "windows")]
-                        phase: PidPhase::Windows(windows_block::Stage::Watching),
+                        phase: PidPhase::Windows(Default::default()),
                         warning_raised: false,
                         intention_only: false,
                     });
@@ -1584,14 +1586,15 @@ fn sweep(
         #[cfg(target_os = "windows")]
         if let Some(entry) = entries.get_mut(pid) {
             if next_pid_step(&entry.phase, now) == PidStep::RequestQuit {
-                entry.phase = PidPhase::Windows(windows_block::Stage::Watching);
+                entry.phase = PidPhase::Windows(Default::default());
             }
-            if let PidPhase::Windows(stage) = &mut entry.phase {
-                stage.advance(
+            if let PidPhase::Windows(enforcement) = &mut entry.phase {
+                enforcement.advance(
                     proc_,
-                    block_windows.get_or_init(windows_block::collect_block_windows),
+                    block_windows.get_or_init(|| windows_block::block_windows(sys, &blocked)),
+                    entry.warning_raised,
                 );
-                if matches!(stage, windows_block::Stage::Watching) && entry.warning_raised {
+                if enforcement.is_idle() && entry.warning_raised {
                     emit_warning_hide(app, pid.as_u32(), &entry.matched_name, HideReason::Resolved);
                     entry.warning_raised = false;
                 }
@@ -2217,6 +2220,78 @@ fn block_window_app_pid(window_pid: u32, class_name: &str, core_pid: Option<u32>
     } else {
         Some(window_pid)
     }
+}
+
+/// What `responsible_pid` needs to know about one process.
+#[cfg(any(target_os = "windows", test))]
+#[derive(Clone, Copy)]
+struct ProcessLink<'a> {
+    parent: Option<u32>,
+    /// Start time in seconds. Windows reuses PIDs, so a "parent" that started
+    /// after its child is some other process.
+    started: u64,
+    exe: Option<&'a Path>,
+    blocked: bool,
+}
+
+/// The blocked process that answers for a window of `pid`: itself, or the
+/// blocked app that started it as a helper. Steam's windows, for one, belong
+/// to steamwebhelper.exe, so a block on steam.exe would find nothing to do.
+///
+/// Only a helper installed under the blocked app's own folder counts. A
+/// browser that a blocked chat app opened for a link is a child process too,
+/// and must stay usable. The failure this picks: a helper installed somewhere
+/// else is not enforced.
+#[cfg(any(target_os = "windows", test))]
+fn responsible_pid<'a>(pid: u32, lookup: impl Fn(u32) -> Option<ProcessLink<'a>>) -> u32 {
+    let Some(window_process) = lookup(pid) else {
+        return pid;
+    };
+    let mut current = window_process;
+    // The limit only guards against a loop made of reused PIDs.
+    for _ in 0..8 {
+        if current.blocked {
+            break;
+        }
+        let Some((parent_pid, parent)) = current.parent.and_then(|p| Some((p, lookup(p)?))) else {
+            break;
+        };
+        if parent.started > current.started {
+            break;
+        }
+        if parent.blocked {
+            return match (parent.exe, window_process.exe) {
+                (Some(app), Some(helper)) if is_bundled_helper(app, helper) => parent_pid,
+                _ => pid,
+            };
+        }
+        current = parent;
+    }
+    pid
+}
+
+/// Whether `helper` is installed in the folder of `app` or below it.
+#[cfg(any(target_os = "windows", test))]
+fn is_bundled_helper(app: &Path, helper: &Path) -> bool {
+    let parts = |path: &Path| -> Vec<String> {
+        path.to_string_lossy()
+            .trim_start_matches(r"\\?\")
+            .split(['\\', '/'])
+            .map(str::to_ascii_lowercase)
+            .collect()
+    };
+    let (app, helper) = (parts(app), parts(helper));
+    let folder = &app[..app.len() - 1];
+    // Folders that unrelated programs share: a drive's root, and Windows.
+    if folder.len() < 2 || folder[1] == "windows" {
+        return false;
+    }
+    helper
+        .strip_prefix(folder)
+        // Steam installs games below its own folder. They are apps of their
+        // own, and blocking Steam does not block them.
+        .and_then(|rest| rest.first())
+        .is_some_and(|below| below != "steamapps")
 }
 
 #[cfg(target_os = "windows")]

@@ -1,16 +1,23 @@
 //! Explicit Windows blocklists. The sweep owns all timers and refreshes the
 //! process and window snapshots before acting. Allow mode never enters here.
-use super::{block_window_app_pid, is_block_window, BlockWindowTraits, POSTQUIT_GRACE};
+use super::minimize_attempts::MinimizeAttempts;
+use super::{
+    block_window_app_pid, is_block_window, process_matches_blocked, responsible_pid,
+    BlockWindowTraits, ProcessLink, POSTQUIT_GRACE,
+};
 use std::process::{Child, Stdio};
 use std::time::{Duration, Instant};
 use windows::core::BOOL;
 use windows::Win32::Foundation::{ERROR_ACCESS_DENIED, HWND, LPARAM, RECT};
 use windows::Win32::UI::WindowsAndMessaging::{
     EnumChildWindows, EnumWindows, GetClassNameW, GetWindow, GetWindowLongW, GetWindowRect,
-    GetWindowThreadProcessId, IsIconic, IsWindowVisible, ShowWindowAsync, GWL_EXSTYLE, GWL_STYLE,
-    GW_OWNER, SW_MINIMIZE, WS_CAPTION, WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+    GetWindowThreadProcessId, IsIconic, IsWindowVisible, SetWindowPos, ShowWindowAsync,
+    GWL_EXSTYLE, GWL_STYLE, GW_OWNER, HWND_NOTOPMOST, HWND_TOPMOST, SWP_ASYNCWINDOWPOS,
+    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SW_MINIMIZE, WS_CAPTION, WS_EX_APPWINDOW,
+    WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
 };
 
+/// How long a forced taskkill gets before we terminate the process ourselves.
 const VERIFY: Duration = Duration::from_millis(500);
 const RETRY: Duration = Duration::from_secs(1);
 
@@ -24,7 +31,28 @@ pub(super) struct BlockWindow {
     iconic: bool,
 }
 
-pub(super) fn collect_block_windows() -> Vec<BlockWindow> {
+/// Block windows, each assigned to the blocked process that answers for it.
+pub(super) fn block_windows(sys: &sysinfo::System, blocked: &[String]) -> Vec<BlockWindow> {
+    let mut windows = collect_block_windows();
+    for w in &mut windows {
+        w.app_pid = responsible_pid(w.app_pid, |pid| {
+            let process = sys.process(sysinfo::Pid::from_u32(pid))?;
+            let name = process.name().to_string_lossy();
+            Some(ProcessLink {
+                parent: process.parent().map(sysinfo::Pid::as_u32),
+                started: process.start_time(),
+                exe: process.exe(),
+                blocked: !super::is_protected_process(&name, process.pid())
+                    && blocked
+                        .iter()
+                        .any(|label| process_matches_blocked(label, &name, process.exe())),
+            })
+        });
+    }
+    windows
+}
+
+fn collect_block_windows() -> Vec<BlockWindow> {
     unsafe extern "system" fn collect(hwnd: HWND, lparam: LPARAM) -> BOOL {
         let windows = &mut *(lparam.0 as *mut Vec<BlockWindow>);
         if is_target(hwnd) {
@@ -71,7 +99,10 @@ unsafe fn is_target(hwnd: HWND) -> bool {
         width: rect.right - rect.left,
         height: rect.bottom - rect.top,
         iconic: IsIconic(hwnd).as_bool(),
+        // Another app's window is not minimized by this block, so it covers
+        // nothing even while it is open.
         covered_by_owner: owner != HWND::default()
+            && window_pid(owner) == window_pid(hwnd)
             && !IsIconic(owner).as_bool()
             && is_target(owner),
         tool_or_noactivate: ex_style & (WS_EX_TOOLWINDOW.0 | WS_EX_NOACTIVATE.0) != 0,
@@ -120,10 +151,18 @@ unsafe fn core_window_pid(frame: HWND, frame_pid: u32) -> Option<u32> {
     search.found
 }
 
-#[derive(Debug)]
-pub(super) enum Stage {
-    Watching,
-    Verifying(Instant),
+/// Enforcement of one blocked process: minimize every window it answers for,
+/// and close it only while a window on which that failed is still open.
+#[derive(Debug, Default)]
+pub(super) struct Enforcement {
+    attempts: MinimizeAttempts,
+    stage: Stage,
+}
+
+#[derive(Debug, Default)]
+enum Stage {
+    #[default]
+    Minimizing,
     Grace(Instant, Taskkill),
     Forced(Instant, Taskkill),
     Retry(Instant),
@@ -131,7 +170,6 @@ pub(super) enum Stage {
 
 #[derive(Debug, PartialEq)]
 enum Action {
-    Watch,
     Minimize,
     Wait,
     Close,
@@ -140,75 +178,127 @@ enum Action {
 }
 
 impl Stage {
-    pub(super) fn deadline(&self) -> Option<Instant> {
+    fn deadline(&self) -> Option<Instant> {
         match self {
-            Self::Watching => None,
-            Self::Verifying(at) | Self::Grace(at, _) | Self::Forced(at, _) | Self::Retry(at) => {
-                Some(*at)
-            }
+            Self::Minimizing => None,
+            Self::Grace(at, _) | Self::Forced(at, _) | Self::Retry(at) => Some(*at),
         }
     }
 
-    fn action(&self, now: Instant, accessible: bool, denied: bool) -> Action {
-        // No regular window (including a tray-only process) is not evidence
-        // of a failed minimize. Keep watching for a window without killing
-        // background helpers. A fresh snapshot can also cancel escalation.
-        if !accessible {
-            return Action::Watch;
+    /// `stuck`: a window on which minimizing failed is still open.
+    fn action(&self, now: Instant, stuck: bool, denied: bool) -> Action {
+        // No such window (including a tray-only process) is not evidence of a
+        // failed minimize. A fresh snapshot can also cancel escalation, and a
+        // window that opened since then is minimized first like any other.
+        if !stuck {
+            return Action::Minimize;
         }
         if !denied && self.deadline().is_some_and(|at| now < at) {
             return Action::Wait;
         }
         match self {
-            Self::Watching => Action::Minimize,
-            Self::Verifying(_) => Action::Close,
+            Self::Minimizing => Action::Close,
             Self::Grace(..) => Action::Force,
             Self::Forced(..) | Self::Retry(_) => Action::Terminate,
         }
     }
+}
 
-    pub(super) fn advance(&mut self, process: &sysinfo::Process, windows: &[BlockWindow]) {
+impl Enforcement {
+    pub(super) fn deadline(&self) -> Option<Instant> {
+        self.stage.deadline().or_else(|| self.attempts.deadline())
+    }
+
+    /// No open window and no timer: only a window appearing can change that.
+    pub(super) fn is_idle(&self) -> bool {
+        self.deadline().is_none()
+    }
+
+    /// `warned`: the user was told to save their work in this app.
+    pub(super) fn advance(
+        &mut self,
+        process: &sysinfo::Process,
+        windows: &[BlockWindow],
+        warned: bool,
+    ) {
         let pid = process.pid().as_u32();
+        let now = Instant::now();
         // iconic comes from IsIconic in this sweep's EnumWindows callback.
         // Confirm ownership again before using a possibly recycled HWND.
-        let targets = || {
-            windows.iter().filter(|w| {
+        let open: Vec<isize> = windows
+            .iter()
+            .filter(|w| {
                 w.app_pid == pid && !w.iconic && unsafe { window_pid(w.hwnd) } == w.window_pid
             })
-        };
-        let denied = match self {
-            Self::Grace(_, cmd) | Self::Forced(_, cmd) => cmd.denied(),
+            .map(|w| w.hwnd.0 as isize)
+            .collect();
+        self.attempts.observe(&open, now);
+        let denied = match &mut self.stage {
+            Stage::Grace(_, cmd) | Stage::Forced(_, cmd) => cmd.denied(),
             _ => false,
         };
-        *self = match self.action(Instant::now(), targets().next().is_some(), denied) {
-            Action::Watch => Self::Watching,
+        let stuck = self.attempts.stuck(&open, now);
+        self.stage = match self.stage.action(now, !stuck.is_empty(), denied) {
             Action::Minimize => {
-                let mut refused = false;
-                for w in targets() {
-                    if !unsafe { ShowWindowAsync(w.hwnd, SW_MINIMIZE) }.as_bool() {
-                        refused |= std::io::Error::last_os_error().raw_os_error()
-                            == Some(ERROR_ACCESS_DENIED.0 as i32);
+                for hwnd in self.attempts.take_due(&open, now) {
+                    if !unsafe { ShowWindowAsync(HWND(hwnd as _), SW_MINIMIZE) }.as_bool()
+                        && std::io::Error::last_os_error().raw_os_error()
+                            == Some(ERROR_ACCESS_DENIED.0 as i32)
+                    {
+                        self.attempts.refused(hwnd);
                     }
                 }
-                if refused {
-                    Self::close(pid)
+                let refused = self.attempts.stuck(&open, now);
+                if refused.is_empty() {
+                    Stage::Minimizing
                 } else {
-                    Self::Verifying(Instant::now() + VERIFY)
+                    Self::close(pid, &refused, warned)
                 }
             }
-            Action::Close => Self::close(pid),
-            Action::Force => Self::Forced(Instant::now() + VERIFY, Taskkill::start(pid, true)),
+            Action::Close => Self::close(pid, &stuck, warned),
+            Action::Force => Stage::Forced(now + VERIFY, Taskkill::start(pid, true)),
             Action::Terminate => {
                 let success = terminate_matching_process(process);
                 log::debug!("app_watcher: TerminateProcess pid={pid} requested={success}");
-                Self::Retry(Instant::now() + RETRY)
+                Stage::Retry(now + RETRY)
             }
             Action::Wait => return,
         }
     }
 
-    fn close(pid: u32) -> Self {
-        Self::Grace(Instant::now() + POSTQUIT_GRACE, Taskkill::start(pid, false))
+    fn close(pid: u32, stuck: &[isize], warned: bool) -> Stage {
+        // A save prompt opens above its app, so an app behind another window
+        // would ask where nobody can see it and be ended 10 s later. Only
+        // after a warning: an app opened mid-block is not brought forward.
+        if warned {
+            for &hwnd in stuck {
+                raise_without_focus(HWND(hwnd as _));
+            }
+        }
+        Stage::Grace(Instant::now() + POSTQUIT_GRACE, Taskkill::start(pid, false))
+    }
+}
+
+/// Put a window above the others. Asynchronous on purpose: the app may be
+/// hung, and activating it the way the macOS path does would then stall the
+/// watcher and every other block with it. A background process may not raise a
+/// window with HWND_TOP, so make it topmost and take that back at once.
+fn raise_without_focus(hwnd: HWND) {
+    unsafe {
+        if GetWindowLongW(hwnd, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0 != 0 {
+            return;
+        }
+        for position in [HWND_TOPMOST, HWND_NOTOPMOST] {
+            let _ = SetWindowPos(
+                hwnd,
+                Some(position),
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS,
+            );
+        }
     }
 }
 
@@ -256,22 +346,18 @@ impl Drop for Taskkill {
     }
 }
 
-/// taskkill /F can fail even when Windows grants
-/// PROCESS_TERMINATE. Use only the caller's existing rights. Recheck the
-/// image on the same handle we terminate so a recycled PID cannot redirect
-/// this fallback to a different executable. Skip it if identity is unknown.
+/// taskkill /F can fail even when Windows grants PROCESS_TERMINATE. Use only
+/// the caller's existing rights. Check the start time on the same handle we
+/// terminate, so a recycled PID cannot redirect this to another process. Not
+/// the executable path: sysinfo cuts it off at MAX_PATH, and Windows can spell
+/// one path in two ways. Skip it if the start time is unknown.
 fn terminate_matching_process(proc_: &sysinfo::Process) -> bool {
-    use std::os::windows::ffi::OsStringExt;
-    use windows::core::PWSTR;
-    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::Foundation::{CloseHandle, FILETIME};
     use windows::Win32::System::Threading::{
-        OpenProcess, QueryFullProcessImageNameW, TerminateProcess, PROCESS_NAME_WIN32,
-        PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE,
+        GetProcessTimes, OpenProcess, TerminateProcess, PROCESS_QUERY_LIMITED_INFORMATION,
+        PROCESS_TERMINATE,
     };
 
-    let Some(expected) = proc_.exe() else {
-        return false;
-    };
     unsafe {
         let Ok(handle) = OpenProcess(
             PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION,
@@ -280,21 +366,22 @@ fn terminate_matching_process(proc_: &sysinfo::Process) -> bool {
         ) else {
             return false;
         };
-        let mut buf = vec![0u16; 32768];
-        let mut len = buf.len() as u32;
-        let same_image = QueryFullProcessImageNameW(
-            handle,
-            PROCESS_NAME_WIN32,
-            PWSTR(buf.as_mut_ptr()),
-            &mut len,
-        )
-        .is_ok()
-            && std::path::Path::new(&std::ffi::OsString::from_wide(&buf[..len as usize]))
-                == expected;
-        let killed = same_image && TerminateProcess(handle, 1).is_ok();
+        let mut created = FILETIME::default();
+        let (mut exit, mut kernel, mut user) = Default::default();
+        let same_process = GetProcessTimes(handle, &mut created, &mut exit, &mut kernel, &mut user)
+            .is_ok()
+            && unix_seconds(created.dwHighDateTime, created.dwLowDateTime)
+                == Some(proc_.start_time());
+        let killed = same_process && TerminateProcess(handle, 1).is_ok();
         let _ = CloseHandle(handle);
         killed
     }
+}
+
+/// A FILETIME (100 ns steps since 1601) in the whole seconds sysinfo reports.
+fn unix_seconds(high: u32, low: u32) -> Option<u64> {
+    let ticks = (u64::from(high) << 32) | u64::from(low);
+    (ticks / 10_000_000).checked_sub(11_644_473_600)
 }
 
 #[cfg(test)]
@@ -316,7 +403,7 @@ mod tests {
                 let _ = self.0.wait();
             }
         }
-        for mode in ["normal", "resist", "stubborn"] {
+        for mode in ["normal", "busy", "resist", "delayed", "stubborn"] {
             let directory = binary
                 .parent()
                 .unwrap()
@@ -324,7 +411,7 @@ mod tests {
             std::fs::create_dir(&directory).unwrap();
             let mut command = std::process::Command::new(&binary);
             command.arg(&directory).args(["Windows blocker test", mode]);
-            if mode != "normal" {
+            if ["resist", "stubborn"].contains(&mode) {
                 command.arg("--resist-minimize");
             }
             let mut child = Fixture(command.spawn().unwrap());
@@ -333,7 +420,7 @@ mod tests {
             let id = sysinfo::Pid::from_u32(pid);
             system.refresh_processes(sysinfo::ProcessesToUpdate::Some(&[id]), true);
             let process = system.process(id).unwrap();
-            let mut stage = Stage::Watching;
+            let mut enforcement = Enforcement::default();
             let start = Instant::now();
             let mut restores = 0;
             let mut close_at = None;
@@ -341,37 +428,40 @@ mod tests {
             loop {
                 assert!(
                     start.elapsed() < Duration::from_secs(18),
-                    "{mode} timed out in {stage:?}"
+                    "{mode} timed out in {:?}",
+                    enforcement.stage
                 );
                 std::thread::sleep(Duration::from_millis(50));
                 if let Some(exit) = child.0.try_wait().unwrap() {
-                    assert_ne!(mode, "normal");
+                    assert!(!["normal", "busy"].contains(&mode), "{mode} was closed");
                     assert!(directory.join("polite-quit").exists());
                     assert!(close_at.is_some());
                     assert_eq!(mode == "stubborn", force_at.is_some());
-                    assert_eq!(exit.success(), mode == "resist");
+                    assert_eq!(exit.success(), mode != "stubborn");
                     break;
                 }
                 let windows = collect_block_windows();
                 let Some(window) = windows.iter().find(|w| w.app_pid == pid) else {
                     continue;
                 };
-                stage.advance(process, &windows);
-                match &stage {
-                    Stage::Watching if window.iconic && mode == "normal" => {
+                let iconic = window.iconic;
+                let hwnd = window.hwnd;
+                enforcement.advance(process, &windows, false);
+                match &enforcement.stage {
+                    Stage::Minimizing if iconic && ["normal", "busy"].contains(&mode) => {
                         if restores == 1 {
                             break;
                         }
-                        assert!(unsafe { ShowWindowAsync(window.hwnd, SW_RESTORE) }.as_bool());
+                        assert!(unsafe { ShowWindowAsync(hwnd, SW_RESTORE) }.as_bool());
                         restores += 1;
                         std::thread::sleep(Duration::from_millis(250));
                         assert!(!unsafe {
-                            windows::Win32::UI::WindowsAndMessaging::IsIconic(window.hwnd)
+                            windows::Win32::UI::WindowsAndMessaging::IsIconic(hwnd)
                         }
                         .as_bool());
                     }
                     Stage::Grace(..) => {
-                        assert!(start.elapsed() >= VERIFY);
+                        assert!(["resist", "delayed", "stubborn"].contains(&mode), "{mode}");
                         close_at.get_or_insert_with(Instant::now);
                     }
                     Stage::Forced(..) => {
@@ -391,9 +481,8 @@ mod tests {
     #[test]
     fn deadlines_and_denial_control_escalation() {
         let start = Instant::now();
-        assert_eq!(Stage::Watching.action(start, true, false), Action::Minimize);
+        assert_eq!(Stage::Minimizing.action(start, true, false), Action::Close);
         for (stage, ms, next) in [
-            (Stage::Verifying(start + VERIFY), 500, Action::Close),
             (
                 Stage::Grace(start + POSTQUIT_GRACE, Taskkill(None)),
                 10000,
@@ -412,7 +501,7 @@ mod tests {
                 Action::Wait
             );
             assert_eq!(stage.action(at, true, false), next);
-            assert_eq!(stage.action(at, false, false), Action::Watch);
+            assert_eq!(stage.action(at, false, false), Action::Minimize);
             assert_eq!(stage.action(start, true, true), next);
         }
     }

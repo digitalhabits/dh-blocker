@@ -509,8 +509,6 @@ fn an_app_awaiting_acknowledgement_or_quit_keeps_the_active_cadence() {
 #[cfg(target_os = "windows")]
 #[test]
 fn a_minimized_blocked_app_does_not_hold_the_active_cadence() {
-    use windows_block::Stage;
-
     let interval = |entries: &HashMap<sysinfo::Pid, PidEntry>, events: Option<Duration>| {
         next_poll_interval(
             has_active_entries(entries, events.is_some()),
@@ -523,7 +521,7 @@ fn a_minimized_blocked_app_does_not_hold_the_active_cadence() {
     let hooks = Some(WINDOW_EVENTS_SAFETY_NET);
     let mut entries = HashMap::from([(
         sysinfo::Pid::from_u32(1),
-        tracked(PidPhase::Windows(Stage::Watching)),
+        tracked(PidPhase::Windows(Default::default())),
     )]);
     assert_eq!(interval(&entries, hooks), WINDOW_EVENTS_SAFETY_NET);
     // Nothing reports a restore without the hooks.
@@ -532,7 +530,9 @@ fn a_minimized_blocked_app_does_not_hold_the_active_cadence() {
     // One app still being enforced keeps the whole loop on the fast cadence.
     entries.insert(
         sysinfo::Pid::from_u32(2),
-        tracked(PidPhase::Windows(Stage::Retry(Instant::now()))),
+        tracked(PidPhase::PreQuit {
+            quit_at: Instant::now(),
+        }),
     );
     assert_eq!(interval(&entries, hooks), POLL_INTERVAL_ACTIVE);
 }
@@ -959,4 +959,71 @@ fn toasts_dialogs_and_zero_sized_windows_do_not_escalate_a_block() {
     ] {
         assert!(!is_block_window(skipped));
     }
+}
+
+/// `(pid, parent, started, exe, blocked)`
+type Row = (u32, u32, u64, &'static str, bool);
+
+fn responsible(pid: u32, rows: &[Row]) -> u32 {
+    responsible_pid(pid, |wanted| {
+        rows.iter().find(|r| r.0 == wanted).map(|r| ProcessLink {
+            parent: Some(r.1),
+            started: r.2,
+            exe: Some(Path::new(r.3)),
+            blocked: r.4,
+        })
+    })
+}
+
+#[test]
+fn a_bundled_helper_window_belongs_to_the_blocked_app() {
+    const STEAM: &str = r"C:\Program Files (x86)\Steam\steam.exe";
+    const HELPER: &str = r"c:\program files (x86)\steam\bin\cef\cef.win7x64\steamwebhelper.exe";
+    let steam = (10, 1, 100, STEAM, true);
+    assert_eq!(responsible(20, &[steam, (20, 10, 101, HELPER, false)]), 10);
+    // Through a helper of the helper as well.
+    let nested = [
+        steam,
+        (20, 10, 101, HELPER, false),
+        (30, 20, 102, HELPER, false),
+    ];
+    assert_eq!(responsible(30, &nested), 10);
+    // A process that is itself blocked answers for its own windows.
+    assert_eq!(responsible(20, &[steam, (20, 10, 101, HELPER, true)]), 20);
+    // Not blocked at all.
+    let unblocked = [(10, 1, 100, STEAM, false), (20, 10, 101, HELPER, false)];
+    assert_eq!(responsible(20, &unblocked), 20);
+}
+
+#[test]
+fn a_block_does_not_spread_to_other_apps_the_blocked_one_started() {
+    let steam = r"C:\Program Files (x86)\Steam\steam.exe";
+    let rows = |app, child, child_started| {
+        [
+            (10, 1, 100, app, true),
+            (20, 10, child_started, child, false),
+        ]
+    };
+    for (app, child) in [
+        // A browser opened for a link.
+        (
+            r"C:\Users\a\AppData\Local\slack\slack.exe",
+            r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+        ),
+        // A folder name that only starts the same.
+        (r"C:\Apps\Chat\chat.exe", r"C:\Apps\ChatTools\other.exe"),
+        // A game: an app of its own, although it lives below Steam.
+        (
+            steam,
+            r"C:\Program Files (x86)\Steam\steamapps\common\Game\game.exe",
+        ),
+        // Shared folders say nothing about who a program belongs to.
+        (r"C:\Windows\System32\a.exe", r"C:\Windows\System32\b.exe"),
+        (r"D:\a.exe", r"D:\b.exe"),
+    ] {
+        assert_eq!(responsible(20, &rows(app, child, 101)), 20, "{child}");
+    }
+    // A parent PID that was reused after the child started.
+    let helper = r"C:\Program Files (x86)\Steam\steamwebhelper.exe";
+    assert_eq!(responsible(20, &rows(steam, helper, 99)), 20);
 }
