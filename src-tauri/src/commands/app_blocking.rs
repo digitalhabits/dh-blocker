@@ -39,6 +39,13 @@ pub fn set_blocked_apps(
     allowlist_newly_started: bool,
     state: State<AppWatcherState>,
 ) {
+    // A delayed WebView push must not reinstate an expired allowlist or a
+    // legacy allowlist schedule. The disk resolver owns the allow-mode cap.
+    let _ = (allowed_apps, allowlist_active); // Retain the frontend command parameters.
+    let allowed_apps =
+        crate::native_host::derive_allowed_apps(&super::canonical_data_path_static());
+    let allowlist_active = !allowed_apps.is_empty();
+    let allowlist_newly_started = allowlist_active && allowlist_newly_started;
     let mut slot = state.0.lock().expect("app-watcher lock");
     if slot.is_none() {
         *slot = Some(app_watcher::start(Some(app)));

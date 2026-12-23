@@ -45,6 +45,20 @@ export const screens = [
         platform: 'windows', viewport: DESKTOP,
     },
     {
+        name: 'pause-allow-expiry', platform: 'windows', viewport: DESKTOP,
+        fixture: {
+            ...fixtures.manualRunning,
+            blocklists: [{ ...fixtures.manualRunning.blocklists[0], mode: 'allowlist', name: 'Writing' }],
+            activeBlocks: [{ ...fixtures.manualRunning.activeBlocks[0], isAlwaysOn: false, endTime: Date.now() + 1800000 }],
+        },
+        clip: '#override-modal .modal-content',
+        prepare: async (page) => {
+            await page.click('.blocklist-card[data-id="bl-manual"] .blocklist-switch');
+            await page.locator('#unlock-duration-select').selectOption('120');
+            await page.locator('#confirm-override-btn').getByText('End session').waitFor();
+        },
+    },
+    {
         name: 'pause-flow-verified', fixture: fixtures.manualRunning, platform: 'windows', viewport: DESKTOP,
         clip: '#override-modal .modal-content',
         prepare: async (page) => {
@@ -743,16 +757,15 @@ export const screens = [
         },
     },
     {
-        // …and on an allow-only space, where stricter means allowing less.
-        name: 'editor-editing-options-allow',
+        // A legacy allow schedule opens as a manual space after migration.
+        name: 'editor-allow-manual',
         fixture: fixtures.allowScheduleOff,
         platform: 'mac',
         viewport: DESKTOP,
         clip: '#time-picker-container',
         prepare: async (page) => {
-            await page.click('#editor-section-advanced-header');
-            await page.click('#schedule-strictness-dropdown-btn');
-            await page.waitForSelector('#schedule-strictness-dropdown-menu:not(.hidden)');
+            await page.click('#editor-section-when-header');
+            await page.waitForSelector('#when-manual-hint:visible');
         },
     },
     {

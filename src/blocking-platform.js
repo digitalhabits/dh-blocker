@@ -203,12 +203,11 @@ export function collectScheduleBlockedApps(now = Date.now()) {
     return set;
 }
 
-/** Apps the active allow-mode spaces (manual or scheduled) want kept open —
+/** Apps the active manual allow-mode spaces want kept open —
  *  the watcher quits everything else. Mirrors `derive_allowed_apps` in
  *  native_host.rs, which the Rust 2 s disk sync uses between our pushes. */
 export function collectAllowedApps(now = Date.now()) {
     const set = new Set();
-    const nowDate = new Date(now);
     const add = (blocklist) => {
         if (!isAllowlistBlocklist(blocklist)) return;
         for (const app of blocklist.apps || []) {
@@ -218,10 +217,6 @@ export function collectAllowedApps(now = Date.now()) {
     for (const block of state.appData.activeBlocks || []) {
         if (block.startTime > now || block.endTime <= now || block.isPaused) continue;
         add(state.appData.blocklists.find((bl) => bl.id === block.blocklistId));
-    }
-    for (const schedule of state.appData.schedules || []) {
-        if (!schedule.segments || isSchedulePausedNow(schedule, now) || !isScheduleSegmentActiveNow(schedule, nowDate)) continue;
-        add(state.appData.blocklists.find((bl) => bl.id === schedule.blocklistId));
     }
     return set;
 }
@@ -237,6 +232,7 @@ function collectRunningSpaces(now = Date.now(), nowDate = new Date(now)) {
     }
     for (const schedule of state.appData.schedules || []) {
         if (!schedule.segments || isSchedulePausedNow(schedule, now) || !isScheduleSegmentActiveNow(schedule, nowDate)) continue;
+        if (isAllowlistBlocklist(state.appData.blocklists.find(bl => bl.id === schedule.blocklistId))) continue;
         out.push({ blocklistId: schedule.blocklistId, source: 'schedule' });
     }
     return out;

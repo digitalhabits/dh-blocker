@@ -5,6 +5,7 @@ import { getChallengeController } from './challenge-controller.js';
 import { tauriAPI } from './tauri-api.js';
 import { escapeHtml, cleanUrlForDisplay, getContrastTextColor, getEnteringChipColor, setSpaceTitle } from './utils.js';
 import { tSettings, tSettingsFmt } from './i18n.js';
+import { allowDeadline } from './allow-expiry.js';
 import { ALWAYS_ON_END_TIME, ensureIOSBlocklistSelectionReady, getBlocklistIOSPayload, getBlocklistIOSScreenTimeSelection, getBlocklistModalLockedApps, getBlocklistRegularApps, isAllowlistBlocklist, isBlockAlwaysOn, formatSpaceTitleLabel } from './blocklist-utils.js';
 import { DEFAULT_OVERRIDE_WORDS, getMaxOverrideCountForType, getMaxOverrideWords, getMinOverrideCountForType, getOverrideWordsSliderMax, getOverrideEstimatedMinutes, migrateOverrideDifficultyToWords, normalizeCustomOverrideText, normalizeOverrideCount, normalizeOverrideType } from './override-challenge.js';
 import { reportIOSScheduleSyncFailure, syncIOSSchedules } from './schedule-engine.js';
@@ -141,7 +142,10 @@ function renderConfirmTimingRows(prefix, blocklist, { schedule = null, block = n
     if (durationEl) {
         if (schedule) durationEl.textContent = formatScheduleWhenSummary(deriveWhenToBlockKind(schedule), schedule);
         else if (block && !isBlockAlwaysOn(block)) durationEl.textContent = formatBlockTimeRemainingShort((block.endTime - Date.now()) / 60000);
-        else durationEl.textContent = tSettings('startConfirmDurationManual');
+        else if (!state.isIOS && isAllowlistBlocklist(blocklist)) {
+            const now = Date.now();
+            durationEl.textContent = formatBlockTimeRemainingShort((allowDeadline(state.appData, now) - now) / 60000);
+        } else durationEl.textContent = tSettings('startConfirmDurationManual');
     }
     const minutes = getLastBreakMinutes(state.appData.settings);
     const unlockRow = document.getElementById(`${prefix}-unlock-row`);
@@ -1012,7 +1016,7 @@ export function deselectBlocklist() {
 }
 
 /**
- * Turn a Manual space on: create its always-on block and enforce it. No
+ * Turn a Manual space on: create its block and enforce it. No
  * confirmation step — the effort barrier is on the way out, not in. Returns
  * true on success; failures alert and leave the data untouched.
  */
@@ -1027,12 +1031,14 @@ async function applyManualStart(blocklistId) {
     if (!ensureIOSBlocklistSelectionReady(blocklist, 'starting this block')) return false;
     if (!await ensureIOSAllowlistStartable(blocklist)) return false;
 
+    const startTime = Date.now();
+    const allow = !state.isIOS && isAllowlistBlocklist(blocklist);
     const block = {
         id: generateId(),
         blocklistId,
-        startTime: Date.now(),
-        endTime: ALWAYS_ON_END_TIME,
-        isAlwaysOn: true,
+        startTime,
+        endTime: allow ? allowDeadline(state.appData, startTime) : ALWAYS_ON_END_TIME,
+        isAlwaysOn: !allow,
     };
 
     if (state.isIOS) {
@@ -1560,6 +1566,14 @@ async function applyFocusSpaceStop({ block = null, schedule = null, minutes = nu
         unlockMinutes,
     );
     if (!outcome) return null;
+    // Keep the original deadline for an early manual resume, but never book
+    // an automatic restart at or after expiry.
+    const throughExpiry = !state.isIOS && block && isAllowlistBlocklist(blocklist) && outcome.until >= block.endTime;
+    if (throughExpiry) {
+        block.isPaused = true;
+        block.pauseEndTime = block.endTime;
+        outcome.until = block.endTime;
+    }
     stopAppBlockingLetsGoVoice();
     console.log('[stop] Applying stop', { blocklistId, kind: outcome.kind, until: outcome.until || null });
     let restoreTimedIOSBlocking = null;
@@ -1811,15 +1825,22 @@ export function cloneOverrideDifficulty(raw) {
 }
 
 /** Updating duration must not reopen the controller or discard typed words. */
-export function updatePauseDialogDuration() {
+export function updatePauseDialogDuration({ tick = false } = {}) {
     const select = document.getElementById('unlock-duration-select');
     if (!select) return;
     if (!PAUSE_MINUTE_OPTIONS.includes(Number(select.value))) select.value = String(getLastBreakMinutes(state.appData.settings));
     const never = Number(select.value) === 0;
     const space = state.appData.blocklists.find(bl => bl.id === state.pendingPauseSpaceId);
-    getChallengeController('override').setConfirmLabel(never
+    const block = !state.isIOS && isAllowlistBlocklist(space)
+        ? state.appData.activeBlocks.find(b => b.id === state.overrideBlockId && b.blocklistId === space.id)
+        : null;
+    const endsSession = block && !never && Date.now() + Number(select.value) * 60000 >= block.endTime;
+    if (tick && select.dataset.endsSession === String(!!endsSession)) return;
+    select.dataset.endsSession = String(!!endsSession);
+    const label = document.getElementById('unlock-duration-label');
+    if (label) label.textContent = tSettings(endsSession ? 'allowBreakLength' : 'unlockDuration');
+    getChallengeController('override').setConfirmLabel(endsSession ? tSettings('endAllowSession') : never
         ? tSettingsFmt('switchTurnOffFmt', { name: space?.name || '' })
         : tSettingsFmt('pauseForDuration', { duration: formatUnlockDurationLabel(Number(select.value)) }));
-    // "Pause for …" shows pause bars; "Turn off …" (never) keeps the stop square.
-    setOverrideConfirmIcon(never ? OVERRIDE_ICON_STOP : OVERRIDE_ICON_PAUSE);
+    setOverrideConfirmIcon(never || endsSession ? OVERRIDE_ICON_STOP : OVERRIDE_ICON_PAUSE);
 }

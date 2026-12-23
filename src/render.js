@@ -10,7 +10,7 @@ import { saveData, syncBlockingState } from './persistence.js';
 import { isScheduleSegmentActiveNow } from './schedule-editor.js';
 import { autoSelectSoleBlocklist, isBlocklistEditFrictionRequired, isOneOffPauseActive, renderBlocklists } from './blocklists.js';
 import { clearFinishedSnoozes, updateBlockedApps, updateOnboardingVisibility, updateWindowHeight } from './blocking-platform.js';
-import { handleBlocklistSelect, openOverrideModal, syncSchedulerChromeVisibility, refreshCalendarPreviews, handleTimeChange } from './confirm-modals.js';
+import { updatePauseDialogDuration, handleBlocklistSelect, openOverrideModal, syncSchedulerChromeVisibility, refreshCalendarPreviews, handleTimeChange } from './confirm-modals.js';
 import { confirmDiscardEditorEdits, editorHasUnsavedEdits, getWhenToBlockKind, resyncEditorLockState, syncEditorFooter } from './focus-space-editor.js';
 import { updateOverrideAllButtonVisibility } from './settings.js';
 import { formatDuration, formatTime } from './app.js';
@@ -768,6 +768,8 @@ export function startTickInterval() {
         const now = Date.now();
         let shouldSyncControls = false;
         usagePingTick(now);
+        // The break can cross the deadline while the user types the challenge.
+        if (!state.isIOS && state.overrideBlockId && state.pendingPauseSpaceId) updatePauseDialogDuration({ tick: true });
         // Re-lock the open editor when its space starts or a pause ends underneath it.
         const editing = state.appData.blocklists.find(bl => bl.id === state.editingBlocklistId);
         const editorLock = `${editing?.id}:${!!editing && isBlocklistEditFrictionRequired(editing.id, now)}`;

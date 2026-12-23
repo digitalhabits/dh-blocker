@@ -799,6 +799,35 @@ fn normalize_eula_state(data: &mut AppData) -> bool {
     changed
 }
 
+/// Persist desktop safety migrations before returning the data to the UI.
+fn normalize_loaded_data(data: &mut AppData) -> Result<bool, String> {
+    let changed = normalize_eula_state(data);
+    #[cfg(not(target_os = "ios"))]
+    let changed = normalize_desktop_allowlists(data)? || changed;
+    Ok(changed)
+}
+
+#[cfg(not(target_os = "ios"))]
+fn normalize_desktop_allowlists(data: &mut AppData) -> Result<bool, String> {
+    if !data
+        .blocklists
+        .iter()
+        .any(|b| crate::native_host::blocklist_mode_is_allowlist(&b.mode))
+    {
+        return Ok(false);
+    }
+    let mut raw = serde_json::to_value(&*data).map_err(|e| e.to_string())?;
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0);
+    if crate::allowlist_policy::normalise_allowlist_data(&mut raw, now) {
+        *data = serde_json::from_value(raw).map_err(|e| e.to_string())?;
+        return Ok(true);
+    }
+    Ok(false)
+}
+
 /// Load data from file
 #[tauri::command]
 pub fn load_data(app: AppHandle) -> Result<AppData, String> {
@@ -838,7 +867,7 @@ pub fn load_data(app: AppHandle) -> Result<AppData, String> {
     };
 
     let mut data = read_saved_data(&source)?;
-    if !normalize_eula_state(&mut data) && source == data_path {
+    if !normalize_loaded_data(&mut data)? && source == data_path {
         return Ok(data);
     }
 
@@ -855,7 +884,7 @@ pub fn load_data(app: AppHandle) -> Result<AppData, String> {
         &source
     };
     let mut data = read_saved_data(source)?;
-    if normalize_eula_state(&mut data) || source != &data_path {
+    if normalize_loaded_data(&mut data)? || source != &data_path {
         let migrated = serde_json::to_string_pretty(&data).map_err(|e| e.to_string())?;
         transaction.write(migrated.as_bytes()).map_err(|e| {
             format!(
@@ -973,6 +1002,8 @@ pub fn save_data(app: AppHandle, mut data: AppData) -> Result<(), String> {
         let transaction = DataFileWrite::lock(&data_path)
             .map_err(|e| format!("Could not lock {}: {e}", data_path.display()))?;
         preserve_backend_settings(&data_path, &mut data);
+        #[cfg(not(target_os = "ios"))]
+        normalize_desktop_allowlists(&mut data)?;
         let content = serde_json::to_string_pretty(&data).map_err(|e| e.to_string())?;
         transaction
             .write(content.as_bytes())

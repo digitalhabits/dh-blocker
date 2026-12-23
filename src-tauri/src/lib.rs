@@ -143,6 +143,8 @@ tauri_nspanel::tauri_panel! {
 pub mod allow_indicator;
 #[cfg(target_os = "macos")]
 pub mod allow_shield;
+#[cfg(not(target_os = "ios"))]
+mod allowlist_policy;
 #[cfg(target_os = "macos")]
 pub mod app_group;
 #[cfg(not(target_os = "ios"))]
