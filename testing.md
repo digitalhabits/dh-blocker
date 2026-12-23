@@ -118,31 +118,31 @@ they do not establish real-device enforcement.
 
 ## What runs in CI
 
-Pull requests to `main` gate every suite; commit and release coverage is
-summarized below:
+The following checks run on pull requests to `main`, pushes and releases.
 
 | Workflow | Job | Runs | Trigger |
 | --- | --- | --- | --- |
 | `ci.yml` | Frontend bundle | `vite:build` | every PR, every push to `main` |
 | `ci.yml` | Tier 0 unit tests | `pnpm test:tier0` — vitest over `test/tier0/**` | every PR, every push to `main` |
 | `ci.yml` | Tier 1 logic tests | `pnpm test:tier1` — `runBlockingTests()` in headless Chromium | every PR, every push to `main` |
-| `ci.yml` | iOS one-off activity timing | Foundation-only Swift host tests on macOS: `scripts/ci/test-ios-activity-timing.sh`, `test-ios-schedule-registration.sh`, `test-ios-schedule-data.sh`, and `test-ios-start-warnings.sh` (run in four time zones) | every PR, every push to `main` |
+| `ios-swift-tests.yml` | iOS one-off activity timing | Foundation-only Swift host tests on macOS: `scripts/ci/test-ios-activity-timing.sh`, `test-ios-schedule-registration.sh`, `test-ios-schedule-data.sh`, and `test-ios-start-warnings.sh` (run in four time zones) | Apple Swift sources, iOS plugin, Swift tests, their scripts or workflow, on PRs and `main` |
+| `ios-native-ci.yml` | Unsigned iOS archive | Compile the Tauri app and both Screen Time extensions | Native code, assets, build inputs or iOS tooling on PRs and `main`, plus `src/**` on `main` |
 | `release.yml` | Checks (lint + Tier 1) | `pnpm lint`, `pnpm test:tier1` — gates all four build jobs | every release run |
 | `release.yml` | macOS (.pkg) | `cargo test --lib` before signing | every release run |
-| `rust-ci.yml` | Rust unit tests | `cargo test --lib` on `macos-latest` | `src-tauri/**` changes, on PRs and `main` |
-| `rust-ci.yml` | Clippy (desktop) | `cargo clippy --lib --bins --tests --locked -- -D warnings` on `macos-latest` **and** `windows-latest` | `src-tauri/**` changes, on PRs and `main` |
+| `rust-ci.yml` | Rust unit tests | `cargo test --lib` on `macos-26-intel` | Desktop and shared Rust inputs, on PRs and `main` |
+| `rust-ci.yml` | Clippy (desktop) | `cargo clippy --lib --bins --tests --locked -- -D warnings` on `macos-26-intel` **and** `windows-latest` | Desktop and shared Rust inputs, on PRs and `main` |
 | `e2e-ci.yml` | Tier 2 (macOS + Windows) | `runIntegrationTests('full')` against a real built app over WebDriver | Tier 2 sources, `e2e/**`, `vite.config.js`, on PRs and `main` |
 
 Notes on the non-obvious choices:
 
-- **`ci.yml`, `rust-ci.yml` and `e2e-ci.yml` also run on pushes to `main`.**
+- **Push coverage on `main`.**
   PR checks run against the merge preview, not the commit that ends up on
   `main`, and there is no merge queue — two independently-green PRs can land a
   broken `main`. The push trigger is also the only coverage for commits that
   never went through a PR (direct pushes, admin merges, `release.yml`'s own
-  `latest-versions.json` commit). The path filters are duplicated between the
-  `pull_request:` and `push:` blocks because GitHub Actions does not support
-  YAML anchors; keep each pair in sync. `cancel-in-progress` is scoped to PR
+  `latest-versions.json` commit). Frontend-only PRs build the production bundle
+  on Ubuntu. The unsigned iOS workflow packages those changes on `main`.
+  Keep the other PR and push filters in sync. `cancel-in-progress` is scoped to PR
   runs so each `main` commit keeps its own verdict.
 - **A release runs its own checks.** `release.yml` is triggered by a `v*` tag
   push or a manual dispatch, neither of which is a PR, so nothing else verifies
@@ -158,9 +158,9 @@ Notes on the non-obvious choices:
   lib does not compile on a Linux runner at all. The full Windows backend
   suite runs in the Windows desktop clippy job with `cargo test --lib --locked`,
   including method policy, shared block-page decisions, and IPC registration.
-  The job also runs `pnpm vite:build`
-  first — `tauri_build::build()` refuses to run when the configured
-  `frontendDist` (`../dist`) is missing.
+  Rust jobs create an empty `dist` directory for Tauri’s path check. They use
+  debug builds and do not package the web assets. The frontend job still
+  builds the production bundle on every PR.
 **Tier 2 runs in CI** (`e2e-ci.yml`) against a real built app, because it drives
 the actual Tauri command layer and cannot run on a bare page like Tier 1. See
 "Tier 2 under WebDriver" below. Running it by hand from the dev console still
@@ -517,8 +517,9 @@ Coverage relevant to blocking behavior:
   `commands/migration.rs` — supporting surfaces.
 
 Run these before merging changes to `web_automation.rs`, `native_host.rs`,
-`app_watcher.rs`, or `enforcer.rs`. CI also runs them on every PR that touches
-`src-tauri/**` (`rust-ci.yml`), so a red job there means one of these failed.
+`app_watcher.rs`, or `enforcer.rs`. The `rust-ci.yml` workflow covers `src-tauri/**` and
+`tauri-plugin-screentime/**` outside their Apple project and iOS subdirectories,
+plus the Safari bridge build script, MSIX scripts and the workflow itself.
 
 ---
 

@@ -82,10 +82,11 @@ test('snoozing does not unlock the focus space', () => {
     expect(isBlocklistEditFrictionRequired('work', now)).toBe(true);
 });
 
-test('a snoozed allow space closes nothing', () => {
+test('a legacy allow-only schedule stays inactive when its snooze ends', () => {
     state.appData.schedules = [{ id: 's2', blocklistId: 'allow', repeatType: 'forever', segments: [allDay], snoozedUntil: now + MINUTE }];
     expect(collectAllowedApps(now).size).toBe(0);
-    expect(collectAllowedApps(now + MINUTE).size).toBe(1);
+    expect(collectAllowedApps(now + MINUTE).size).toBe(0);
+    expect(collectScheduleBlockedApps(now + MINUTE).size).toBe(0);
 });
 
 test('if the snooze cannot be saved the block carries on', async () => {

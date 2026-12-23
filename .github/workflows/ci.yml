@@ -89,21 +89,8 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # Install the browser revision required by the locked test runner.
-      - run: pnpm exec playwright install --with-deps chromium
+      # Tier 1 uses the default headless shell. Skip the full Chromium download.
+      - run: pnpm exec playwright install --with-deps --only-shell chromium
       # Boots the Vite dev server, runs runBlockingTests() in headless
       # Chromium, fails on any failed assertion or a mid-suite crash.
       - run: pnpm test:tier1
-
-  ios-activity-timing:
-    name: iOS one-off activity timing
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # Foundation-only Swift tests do not require Xcode or Screen Time
-      # entitlements, so this stays a small macOS regression job. The job name
-      # is unchanged in case branch protection requires this check by name.
-      - run: bash scripts/ci/test-ios-activity-timing.sh
-      - run: bash scripts/ci/test-ios-schedule-registration.sh
-      - run: bash scripts/ci/test-ios-schedule-data.sh
-      - run: bash scripts/ci/test-ios-start-warnings.sh
