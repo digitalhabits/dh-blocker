@@ -1,5 +1,21 @@
 use super::*;
 
+#[cfg(target_os = "windows")]
+#[test]
+fn saved_outlook_rules_cover_new_and_classic_windows_clients() {
+    let saved = ["Microsoft Outlook".to_owned(), "OUTLOOK".to_owned()];
+    for exe in ["olk.exe", "OUTLOOK.EXE"] {
+        assert_eq!(
+            current_entry_origin(&saved, &[], false, exe, None),
+            Some(EntryOrigin::Blocklist)
+        );
+        assert!(process_is_allowed(&saved[..1], exe, None));
+    }
+    assert!(!process_matches_blocked(&saved[0], "olk-helper.exe", None));
+    assert!(!process_is_allowed(&saved[1..], "olk.exe", None));
+    assert!(!process_matches_blocked("olk", "OUTLOOK.EXE", None));
+}
+
 // The watcher's two dangerous behaviours are "force-quits the wrong
 // process" and "force-quits the right process too early". Both are
 // decided by pure functions — the protection list, the label matcher,
@@ -467,6 +483,60 @@ fn window_events_stop_the_fast_allowlist_poll_without_slowing_anything_else() {
     );
 }
 
+fn tracked(phase: PidPhase) -> PidEntry {
+    PidEntry {
+        matched_name: "Notepad".into(),
+        phase,
+        warning_raised: false,
+        intention_only: false,
+    }
+}
+
+#[test]
+fn an_app_awaiting_acknowledgement_or_quit_keeps_the_active_cadence() {
+    let now = Instant::now();
+    assert!(!has_active_entries(&HashMap::new(), true));
+    for phase in [
+        PidPhase::AwaitingUserAck,
+        PidPhase::PreQuit { quit_at: now },
+        PidPhase::PostQuit { kill_at: now },
+    ] {
+        let entries = HashMap::from([(sysinfo::Pid::from_u32(1), tracked(phase))]);
+        assert!(has_active_entries(&entries, true), "{entries:?}");
+    }
+}
+
+#[cfg(target_os = "windows")]
+#[test]
+fn a_minimized_blocked_app_does_not_hold_the_active_cadence() {
+    let interval = |entries: &HashMap<sysinfo::Pid, PidEntry>, events: Option<Duration>| {
+        next_poll_interval(
+            has_active_entries(entries, events.is_some()),
+            false,
+            false,
+            0,
+            events,
+        )
+    };
+    let hooks = Some(WINDOW_EVENTS_SAFETY_NET);
+    let mut entries = HashMap::from([(
+        sysinfo::Pid::from_u32(1),
+        tracked(PidPhase::Windows(Default::default())),
+    )]);
+    assert_eq!(interval(&entries, hooks), WINDOW_EVENTS_SAFETY_NET);
+    // Nothing reports a restore without the hooks.
+    assert_eq!(interval(&entries, None), POLL_INTERVAL_ACTIVE);
+
+    // One app still being enforced keeps the whole loop on the fast cadence.
+    entries.insert(
+        sysinfo::Pid::from_u32(2),
+        tracked(PidPhase::PreQuit {
+            quit_at: Instant::now(),
+        }),
+    );
+    assert_eq!(interval(&entries, hooks), POLL_INTERVAL_ACTIVE);
+}
+
 #[test]
 fn allowlist_poll_cadence_bursts_after_event_wake_then_returns_to_safety_net() {
     let mac = Some(EVENTED_SAFETY_NET);
@@ -824,4 +894,150 @@ fn a_covered_app_stays_covered_when_it_stops_looking_full_screen() {
     assert!(keep_or_start_cover(true, true));
     // An ordinary app that was never covered is only hidden.
     assert!(!keep_or_start_cover(false, false));
+}
+
+// ---- explicit Windows blocks: which windows count --------------------
+
+const ORDINARY_WINDOW: BlockWindowTraits = BlockWindowTraits {
+    width: 800,
+    height: 600,
+    iconic: false,
+    covered_by_owner: false,
+    tool_or_noactivate: false,
+    caption_or_taskbar: true,
+};
+
+#[test]
+fn a_store_app_window_is_traced_to_the_app_not_the_shared_frame() {
+    // Calculator (pid 20) shown inside ApplicationFrameHost.exe (pid 10).
+    let frame = "ApplicationFrameWindow";
+    assert_eq!(block_window_app_pid(10, frame, Some(20)), Some(20));
+    // Minimized: the app's child window is detached. Never blame the host.
+    assert_eq!(block_window_app_pid(10, frame, None), None);
+    assert_eq!(block_window_app_pid(30, "Notepad", None), Some(30));
+}
+
+#[test]
+fn an_explicit_block_counts_windows_allow_mode_would_skip() {
+    assert!(is_block_window(ORDINARY_WINDOW));
+    // Borderless, as games are. The title is deliberately not a criterion.
+    assert!(is_block_window(BlockWindowTraits {
+        caption_or_taskbar: false,
+        ..ORDINARY_WINDOW
+    }));
+    // A main window that is styled as a tool window but has a title bar.
+    assert!(is_block_window(BlockWindowTraits {
+        tool_or_noactivate: true,
+        ..ORDINARY_WINDOW
+    }));
+    // Minimized windows report a tiny rectangle and still count.
+    assert!(is_block_window(BlockWindowTraits {
+        width: 0,
+        height: 0,
+        iconic: true,
+        ..ORDINARY_WINDOW
+    }));
+}
+
+#[test]
+fn toasts_dialogs_and_zero_sized_windows_do_not_escalate_a_block() {
+    for skipped in [
+        BlockWindowTraits {
+            tool_or_noactivate: true,
+            caption_or_taskbar: false,
+            ..ORDINARY_WINDOW
+        },
+        BlockWindowTraits {
+            covered_by_owner: true,
+            ..ORDINARY_WINDOW
+        },
+        BlockWindowTraits {
+            width: 0,
+            height: 0,
+            ..ORDINARY_WINDOW
+        },
+    ] {
+        assert!(!is_block_window(skipped));
+    }
+}
+
+/// `(pid, parent, started, exe, blocked)`
+type Row = (u32, u32, u64, &'static str, bool);
+
+fn responsible(pid: u32, rows: &[Row]) -> u32 {
+    responsible_pid(pid, |wanted| {
+        rows.iter().find(|r| r.0 == wanted).map(|r| ProcessLink {
+            parent: Some(r.1),
+            started: r.2,
+            exe: Some(Path::new(r.3)),
+            blocked: r.4,
+        })
+    })
+}
+
+#[test]
+fn a_bundled_helper_window_belongs_to_the_blocked_app() {
+    const STEAM: &str = r"C:\Program Files (x86)\Steam\steam.exe";
+    const HELPER: &str = r"c:\program files (x86)\steam\bin\cef\cef.win7x64\steamwebhelper.exe";
+    let steam = (10, 1, 100, STEAM, true);
+    assert_eq!(responsible(20, &[steam, (20, 10, 101, HELPER, false)]), 10);
+    // Through a helper of the helper as well.
+    let nested = [
+        steam,
+        (20, 10, 101, HELPER, false),
+        (30, 20, 102, HELPER, false),
+    ];
+    assert_eq!(responsible(30, &nested), 10);
+    // A process that is itself blocked answers for its own windows.
+    assert_eq!(responsible(20, &[steam, (20, 10, 101, HELPER, true)]), 20);
+    // Not blocked at all.
+    let unblocked = [(10, 1, 100, STEAM, false), (20, 10, 101, HELPER, false)];
+    assert_eq!(responsible(20, &unblocked), 20);
+}
+
+#[test]
+fn shared_installation_does_not_make_another_app_a_helper() {
+    let outlook = r"C:\Program Files\Microsoft Office\root\Office16\OUTLOOK.EXE";
+    let word = r"C:\Program Files\Microsoft Office\root\Office16\WINWORD.EXE";
+    let rows = [(10, 1, 100, outlook, true), (20, 10, 101, word, false)];
+    assert_eq!(responsible(20, &rows), 20);
+}
+
+#[test]
+fn a_block_does_not_spread_to_other_apps_the_blocked_one_started() {
+    let steam = r"C:\Program Files (x86)\Steam\steam.exe";
+    let rows = |app, child, child_started| {
+        [
+            (10, 1, 100, app, true),
+            (20, 10, child_started, child, false),
+        ]
+    };
+    for (app, child) in [
+        (steam, r"C:\Program Files (x86)\Steam\bin\other.exe"),
+        (steam, r"D:\Steam\bin\steamwebhelper.exe"),
+        (
+            steam,
+            r"C:\Program Files (x86)\Steam\steamapps\steamwebhelper.exe",
+        ),
+        // A browser opened for a link.
+        (
+            r"C:\Users\a\AppData\Local\slack\slack.exe",
+            r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+        ),
+        // A folder name that only starts the same.
+        (r"C:\Apps\Chat\chat.exe", r"C:\Apps\ChatTools\other.exe"),
+        // A game: an app of its own, although it lives below Steam.
+        (
+            steam,
+            r"C:\Program Files (x86)\Steam\steamapps\common\Game\game.exe",
+        ),
+        // Shared folders say nothing about who a program belongs to.
+        (r"C:\Windows\System32\a.exe", r"C:\Windows\System32\b.exe"),
+        (r"D:\a.exe", r"D:\b.exe"),
+    ] {
+        assert_eq!(responsible(20, &rows(app, child, 101)), 20, "{child}");
+    }
+    // A parent PID that was reused after the child started.
+    let helper = r"C:\Program Files (x86)\Steam\steamwebhelper.exe";
+    assert_eq!(responsible(20, &rows(steam, helper, 99)), 20);
 }

@@ -295,14 +295,17 @@ async function lifecycleScenario(kind) {
         }
         let releasedAt;
         if (kind === 'upgrade-active') {
-            const blocked = launchFixture(report.fixtures.target, root, 'upgrade-still-active'); handles.push(blocked);
+            const blocked = launchFixture(report.fixtures.target, root, 'upgrade-still-active', { resistMinimize: true }); handles.push(blocked);
             await until(async () => { await heartbeat(control); return !alive(blocked); }, 15_000, 'Installed upgrade lost active enforcement');
-            // Relaunching into an already-active block uses the existing silent
-            // termination path, not another warning or polite-close handler.
-            // Do not accept the previous generation's polite-quit marker.
+            // Windows tries a polite close after the fixture resists minimization.
+            // Only count a marker from this launch.
             assert(!existsSync(path.join(blocked.directory, 'fixture-error.txt')), 'Blocked fixture crashed through its exception handler');
-            assert(process.platform === 'win32' ? blocked.exitObservation?.code === 1
-                : ['SIGTERM', 'SIGKILL'].includes(blocked.exitObservation?.signal), 'Unexpected exit during upgraded active enforcement');
+            if (process.platform === 'win32') {
+                assert.equal(blocked.exitObservation?.code, 0);
+                assert.equal(readFileSync(path.join(blocked.directory, 'closed-pid'), 'utf8'), String(blocked.pid));
+            } else {
+                assert(['SIGTERM', 'SIGKILL'].includes(blocked.exitObservation?.signal), 'Unexpected exit during upgraded active enforcement');
+            }
             event('upgraded-active-target-termination-observed', { pid: blocked.pid, exit: blocked.exitObservation });
             const id = policy.blocklists.find((b) => b.apps.includes(report.fixtures.target.name))?.id;
             assert(id, 'Upgraded active rule missing');
@@ -324,7 +327,7 @@ async function lifecycleScenario(kind) {
         await observeReleased(targets, control, 'after-process-restart');
         event('cold-start-release-confirmed', { kind });
     } else {
-        const target = launchFixture(report.fixtures.target, root, 'before-expiry'); handles.push(target);
+        const target = launchFixture(report.fixtures.target, root, 'before-expiry', { resistMinimize: true }); handles.push(target);
         await ready(target);
         await recordInteraction(target, 'lifecycle-target-baseline');
         let schedule = null;
@@ -393,7 +396,7 @@ async function safetyScenario(kind) {
     const b = kind === 'overlap' ? await createAndStart(report.fixtures.target.name, false) : null;
     const c = await createAndStart(report.fixtures.secondary.name, false);
     const control = launchFixture(report.fixtures.control, root, 'control'); handles.push(control);
-    let target = launchFixture(report.fixtures.target, root, 'safety', postquit); handles.push(target);
+    let target = launchFixture(report.fixtures.target, root, 'safety', { stubborn: postquit, resistMinimize: true }); handles.push(target);
     await Promise.all([ready(target), ready(control)]);
     await recordInteraction(target, 'safety-target-baseline');
     await recordInteraction(control, 'safety-control-baseline');
@@ -425,8 +428,8 @@ async function safetyScenario(kind) {
         await startRule(b);
         await permanentStop(a);
         assert.equal(await $(b).getAttribute('aria-checked'), 'true');
-        target = launchFixture(report.fixtures.target, root, 'overlap-still-blocked'); handles.push(target);
-        // Mid-block launches intentionally receive immediate close, without an ack.
+        target = launchFixture(report.fixtures.target, root, 'overlap-still-blocked', { resistMinimize: true }); handles.push(target);
+        // Mid-block launches begin enforcement without an ack.
         await until(async () => { await heartbeat(control); return !alive(target); }, 15_000, 'Remaining overlap source allowed relaunch');
         event('overlap-remaining-source-enforced', { stopped: a, remaining: b, pid: target.pid });
         await permanentStop(b);
@@ -494,7 +497,7 @@ async function safetyScenario(kind) {
         await screenshot('stale-callback-after-release');
         await assertNoTargetWarnings(target);
     }
-    const secondary = launchFixture(report.fixtures.secondary, root, 'later-ack', postquit); handles.push(secondary);
+    const secondary = launchFixture(report.fixtures.secondary, root, 'later-ack', { stubborn: postquit, resistMinimize: true }); handles.push(secondary);
     await ready(secondary);
     await startRule(c);
     await waitForWarning(secondary);
@@ -560,7 +563,7 @@ describe('Hosted native app recovery feasibility', () => {
                 await safetyScenario(process.env.HOSTED_SCENARIO);
                 return;
             }
-            const target = launchFixture(report.fixtures.target, root, 'initial'); handles.push(target);
+            const target = launchFixture(report.fixtures.target, root, 'initial', { resistMinimize: true }); handles.push(target);
             const control = launchFixture(report.fixtures.control, root, 'control'); handles.push(control);
             await Promise.all([ready(target), ready(control)]);
             event('native-fixtures-ready', { targetPid: target.pid, controlPid: control.pid, targetBinary: target.binary, controlBinary: control.binary });

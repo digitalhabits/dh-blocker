@@ -526,16 +526,46 @@ already on the Automation path).
 ## 8) App blocking watcher
 
 `src-tauri/src/app_watcher.rs` — in-process sysinfo poll: **2 s** idle,
-**1 s** while a countdown is running. On macOS, NSWorkspace launch/activation
+**1 s** while a countdown is running. A blocked Windows app that is minimised
+or only in the tray does not count, unless the window hooks failed to install.
+On macOS, NSWorkspace launch/activation
 events wake it instead, with a 15 s safety-net sweep.
 
-Per blocked-app PID state machine:
+When a block starts, each running explicitly blocked app waits for “Let’s go!”
+and gets 30 s to save work. Apps opened mid-block skip that warning.
 
-1. **AwaitingUserAck** — show always-on-top “Let’s go!” warning; no quit yet
-2. **PreQuit** — user clicked “Let’s go!”; 30 s to save and quit manually
-3. **PostQuit** — polite quit sent (`NSRunningApplication terminate` / Windows
-   `taskkill` without `/F`)
-4. **SIGKILL** — 10 s after polite quit if PID still alive
+On macOS the watcher then requests a polite quit (SIGTERM for a mid-block
+launch) and sends SIGKILL if the process survives 10 s.
+
+On Windows, `app_watcher/windows_block.rs` tracks each explicitly blocked PID.
+The general `Microsoft Outlook` label matches both `olk.exe` and `OUTLOOK.EXE`.
+Executable-specific rules remain independent.
+
+1. Minimize all regular windows. Check `IsIconic` on fresh window snapshots and
+   ask again every 500 ms. `minimize_attempts.rs` tracks each window by itself:
+   minimizing has failed once a window is still open 3 s after its own first
+   request, or has returned within one second of the latest minimize request
+   ten times in a row. A late observation of minimization does not extend that second.
+2. Then request a graceful `taskkill /PID` and give the app 10 s to finish
+   closing. After a block-start warning, raise the app first, so that its save
+   prompt is in view.
+3. If that window is still open, request `taskkill /F` and check again after
+   500 ms.
+4. If needed, verify the process start time and call `TerminateProcess` on the
+   same handle. Retry this last step every second while the rule still
+   applies and a window remains accessible. Windows can deny all four steps.
+
+Explicit access denial skips that step's wait. A successful minimize, a
+tray-only process or no detectable regular window stops escalation to avoid
+killing background helpers. Store-app windows belong to
+`ApplicationFrameHost.exe`, so they are traced to the app through its child
+`CoreWindow`. A blocked `steam.exe` also covers descendant `steamwebhelper.exe`
+windows from the same installation outside `steamapps`. Other children stay
+independent, including games and apps that share an installation folder
+such as Word and Outlook. Untitled windows and windows with a hidden owner count here,
+unlike in allow mode; borderless tool and no-activate windows (toasts) do not. Background work can continue. Foreground and
+restore events wake the watcher to minimize again. Once the block ends the
+user can restore the window. A process exit clears its pending work.
 
 Protected apps (Digital Habits: Blocker itself, Finder, shell processes) are never targeted.
 Schedule and manual app lists merge in the frontend, which sends
