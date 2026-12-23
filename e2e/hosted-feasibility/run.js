@@ -44,7 +44,10 @@ try {
     mkdirSync(root, { recursive: true });
     report.runRoot = root;
     const upgrade = process.env.HOSTED_UPGRADE === 'true' ? prepareUpgrade(repo) : null;
-    const fixtures = buildFixtures(root, id.slice(0, 8), upgrade ? ['Target', 'Control', 'Secondary', 'Sentinel'] : undefined);
+    const roles = ['Target', 'Control', 'Secondary'];
+    if (upgrade) roles.push('Sentinel');
+    if (process.env.HOSTED_SCENARIO === 'desktop-live') roles.push('Parked', 'Fresh');
+    const fixtures = buildFixtures(root, id.slice(0, 8), roles);
     report.fixtures = fixtures;
     if (upgrade) {
         report.upgrade = { ...upgrade.manifest, installs: upgrade.installs };

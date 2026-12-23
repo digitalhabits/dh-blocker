@@ -131,6 +131,7 @@ The following checks run on pull requests to `main`, pushes and releases.
 | `release.yml` | macOS (.pkg) | `cargo test --lib` before signing | every release run |
 | `rust-ci.yml` | Rust unit tests | `cargo test --lib` on `macos-26-intel` | Desktop and shared Rust inputs, on PRs and `main` |
 | `rust-ci.yml` | Clippy (desktop) | `cargo clippy --lib --bins --tests --locked -- -D warnings` on `macos-26-intel` **and** `windows-latest` | Desktop and shared Rust inputs, on PRs and `main` |
+| `desktop-enforcement.yml` | Live desktop enforcement | Native allow-only app enforcement on macOS and Windows, plus ordinary app recovery and Edge UI Automation on Windows | Relevant desktop, frontend, build and harness PRs to `main`, or manual dispatch |
 | `e2e-ci.yml` | Tier 2 (macOS + Windows) | `runIntegrationTests('full')` against a real built app over WebDriver | Tier 2 sources, `e2e/**`, `vite.config.js`, on PRs and `main` |
 
 Notes on the non-obvious choices:
@@ -536,6 +537,20 @@ Run these before merging changes to `web_automation.rs`, `native_host.rs`,
 plus the Safari bridge build script, MSIX scripts and the workflow itself.
 
 ---
+
+## Live desktop enforcement
+
+Use **Actions → Live desktop enforcement → Run workflow** on GitHub. Each platform builds one debug app with embedded WebDriver on a fresh GitHub-hosted VM. Never force the hosted-runner guard on a personal desktop. The allowlist affects the whole test account.
+
+Both platforms check that a non-allowed app stays alive with its draft intact while hidden on macOS or minimised on Windows. The fixture asks to show itself again. Blocker must put it away again and restore it on pause and expiry. A control stays usable, while a third app on both lists must close after acknowledgement. On Windows that app refuses to stay minimised, because Blocker closes only apps it can't minimise. The harness sets up rules and pauses through the test interface.
+
+An app hidden or minimised before blocking must stay that way through pause and expiry. Another app launches during enforcement. A second Allow space makes it usable alongside the first space’s allowed app. Stopping only the second space must restrict the new app again and leave the first deadline unchanged.
+
+The Windows job also seeds a timed rule for a run-owned WinForms process that refuses to stay minimised, checks the warning PID, acknowledges the warning and observes a polite close. After expiry the target must reopen with its saved marker and the control must remain usable.
+
+The Windows job launches headed Edge with a disposable profile. Playwright serves offline pages on the reserved `example.com` and `example.org` domains. The app saves a website-only allowlist with a backdated start and an excessively long requested duration. The Rust watcher must redirect the outside page to the bundled block page and restore it automatically at the 24-hour limit. The VM clock stays unchanged.
+
+Failure artefacts include the event report, screenshots and driver logs. This checks UI Automation. Extension messaging, packaged installs and the full editor and override challenge flow have separate coverage.
 
 ## Tier Comparison
 

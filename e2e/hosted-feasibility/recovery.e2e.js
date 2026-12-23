@@ -110,14 +110,16 @@ async function setup() {
     const acceptance = await browser.execute(() => window.__HOSTED_EULA_RESULT__);
     assert.equal(acceptance?.status, 'done', acceptance?.error || 'EULA acceptance did not complete');
     event('setup-eula-accepted', { method: 'existing acceptEula setup seam; no policy mutation' });
-    await browser.waitUntil(async () => await $('#add-blocklist-btn').isDisplayed()
-        || await $('#migration-skip-btn').isDisplayed(),
-    { timeout: 30_000, timeoutMsg: 'Neither main UI nor browser setup appeared after acceptance' });
-    // This probe creates app-only rules. Use the normal Skip control for the
-    // browser setup checklist; do not hide overlays or mutate onboarding state.
-    if (await $('#migration-skip-btn').isDisplayed()) {
-        await click('#migration-skip-btn');
-        event('browser-setup-skipped-through-ui', { scope: 'app-only probe' });
+    // macOS hides Skip when all detected browsers are already configured.
+    // Read the controls together so the driver sees one consistent screen.
+    const next = await browser.waitUntil(() => browser.execute(() =>
+        ['#migration-done-btn', '#migration-skip-btn', '#add-blocklist-btn'].find(selector => {
+            const button = document.querySelector(selector);
+            return button?.getClientRects().length && !button.disabled && getComputedStyle(button).visibility === 'visible';
+        }) || false), { timeout: 30_000, timeoutMsg: 'Neither main UI nor browser setup appeared after acceptance' });
+    if (next !== '#add-blocklist-btn') {
+        await click(next);
+        event('browser-setup-completed-through-ui', { selector: next });
     }
     await $('#add-blocklist-btn').waitForDisplayed({ timeout: 30_000 });
 }
@@ -534,9 +536,24 @@ async function safetyScenario(kind) {
     event('safety-scenario-complete', { kind, targetPid: target.pid, minimumObservationMs: 75_000 });
 }
 describe('Hosted native app recovery feasibility', () => {
-    it('enforces and legitimately pauses a real target while its control remains usable', async () => {
+    const liveDesktop = process.env.HOSTED_SCENARIO === 'desktop-live';
+    const title = liveDesktop ? 'enforces desktop app policies and restores access after release'
+        : 'enforces and legitimately pauses a real target while its control remains usable';
+    it(title, async () => {
         try {
             if (process.env.HOSTED_PHASE !== 'after-restart') await setup();
+            if (liveDesktop) {
+                const context = { report, root, artifacts, event, handles, recordInteraction, warningRows };
+                const { testAllowApps } = await import('./allow-apps.js');
+                let existing;
+                if (process.platform === 'win32') {
+                    const { testWindows } = await import('./windows-live.js');
+                    existing = await testWindows(browser, context);
+                }
+                await testAllowApps(browser, context, existing);
+                report.behaviour = 'PASS';
+                return;
+            }
             if (['expiry', 'restart', 'upgrade-active'].includes(process.env.HOSTED_SCENARIO)) {
                 await lifecycleScenario(process.env.HOSTED_SCENARIO);
                 return;
