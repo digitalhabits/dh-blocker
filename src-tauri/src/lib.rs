@@ -700,10 +700,16 @@ pub fn run() {
             {
                 // macOS template convention: black + alpha, system tints it.
                 // `include_image!` decodes the PNG at compile time.
+                // Classroom's shield carries a graduation cap, so the two
+                // editions can be told apart when both are installed.
+                #[cfg(feature = "classroom")]
+                let icon = tauri::include_image!("icons/tray-classroom.png");
+                #[cfg(not(feature = "classroom"))]
+                let icon = tauri::include_image!("icons/tray-template.png");
                 let _tray = TrayIconBuilder::new()
-                    .icon(tauri::include_image!("icons/tray-template.png"))
+                    .icon(icon)
                     .icon_as_template(true)
-                    .tooltip("Digital Habits: Blocker")
+                    .tooltip(product_identity::PRODUCT_DISPLAY_NAME)
                     .on_tray_icon_event(|tray, event| {
                         if let TrayIconEvent::Click {
                             button: MouseButton::Left,
