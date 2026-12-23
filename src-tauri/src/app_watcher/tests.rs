@@ -996,6 +996,14 @@ fn a_bundled_helper_window_belongs_to_the_blocked_app() {
 }
 
 #[test]
+fn shared_installation_does_not_make_another_app_a_helper() {
+    let outlook = r"C:\Program Files\Microsoft Office\root\Office16\OUTLOOK.EXE";
+    let word = r"C:\Program Files\Microsoft Office\root\Office16\WINWORD.EXE";
+    let rows = [(10, 1, 100, outlook, true), (20, 10, 101, word, false)];
+    assert_eq!(responsible(20, &rows), 20);
+}
+
+#[test]
 fn a_block_does_not_spread_to_other_apps_the_blocked_one_started() {
     let steam = r"C:\Program Files (x86)\Steam\steam.exe";
     let rows = |app, child, child_started| {
@@ -1005,6 +1013,12 @@ fn a_block_does_not_spread_to_other_apps_the_blocked_one_started() {
         ]
     };
     for (app, child) in [
+        (steam, r"C:\Program Files (x86)\Steam\bin\other.exe"),
+        (steam, r"D:\Steam\bin\steamwebhelper.exe"),
+        (
+            steam,
+            r"C:\Program Files (x86)\Steam\steamapps\steamwebhelper.exe",
+        ),
         // A browser opened for a link.
         (
             r"C:\Users\a\AppData\Local\slack\slack.exe",

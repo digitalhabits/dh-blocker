@@ -2238,10 +2238,10 @@ struct ProcessLink<'a> {
 /// blocked app that started it as a helper. Steam's windows, for one, belong
 /// to steamwebhelper.exe, so a block on steam.exe would find nothing to do.
 ///
-/// Only a helper installed under the blocked app's own folder counts. A
-/// browser that a blocked chat app opened for a link is a child process too,
-/// and must stay usable. The failure this picks: a helper installed somewhere
-/// else is not enforced.
+/// Require a known app/helper pair within the same installation. Independent
+/// apps such as Outlook and Word can share a folder and launch each other.
+/// Leave unknown helpers alone to avoid minimizing an unrelated app or
+/// closing its parent because that window resisted minimization.
 #[cfg(any(target_os = "windows", test))]
 fn responsible_pid<'a>(pid: u32, lookup: impl Fn(u32) -> Option<ProcessLink<'a>>) -> u32 {
     let Some(window_process) = lookup(pid) else {
@@ -2270,7 +2270,7 @@ fn responsible_pid<'a>(pid: u32, lookup: impl Fn(u32) -> Option<ProcessLink<'a>>
     pid
 }
 
-/// Whether `helper` is installed in the folder of `app` or below it.
+/// Steam hosts its UI in steamwebhelper.exe. Games are independent apps.
 #[cfg(any(target_os = "windows", test))]
 fn is_bundled_helper(app: &Path, helper: &Path) -> bool {
     let parts = |path: &Path| -> Vec<String> {
@@ -2281,6 +2281,11 @@ fn is_bundled_helper(app: &Path, helper: &Path) -> bool {
             .collect()
     };
     let (app, helper) = (parts(app), parts(helper));
+    if app.last().map(String::as_str) != Some("steam.exe")
+        || helper.last().map(String::as_str) != Some("steamwebhelper.exe")
+    {
+        return false;
+    }
     let folder = &app[..app.len() - 1];
     // Folders that unrelated programs share: a drive's root, and Windows.
     if folder.len() < 2 || folder[1] == "windows" {

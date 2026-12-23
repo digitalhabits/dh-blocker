@@ -544,7 +544,8 @@ Executable-specific rules remain independent.
 1. Minimize all regular windows. Check `IsIconic` on fresh window snapshots and
    ask again every 500 ms. `minimize_attempts.rs` tracks each window by itself:
    minimizing has failed once a window is still open 3 s after its own first
-   request, or has restored itself within a second ten times in a row.
+   request, or has returned within one second of the latest minimize request
+   ten times in a row. A late observation of minimization does not extend that second.
 2. Then request a graceful `taskkill /PID` and give the app 10 s to finish
    closing. After a block-start warning, raise the app first, so that its save
    prompt is in view.
@@ -558,10 +559,10 @@ Explicit access denial skips that step's wait. A successful minimize, a
 tray-only process or no detectable regular window stops escalation to avoid
 killing background helpers. Store-app windows belong to
 `ApplicationFrameHost.exe`, so they are traced to the app through its child
-`CoreWindow`. A window of a helper process counts for the blocked app that
-started it if the helper is installed below that app's folder (Steam's windows
-belong to `steamwebhelper.exe`). Other apps it started, such as a browser or a
-game under `steamapps`, do not. Untitled windows and windows with a hidden owner count here,
+`CoreWindow`. A blocked `steam.exe` also covers descendant `steamwebhelper.exe`
+windows from the same installation outside `steamapps`. Other children stay
+independent, including games and apps that share an installation folder
+such as Word and Outlook. Untitled windows and windows with a hidden owner count here,
 unlike in allow mode; borderless tool and no-activate windows (toasts) do not. Background work can continue. Foreground and
 restore events wake the watcher to minimize again. Once the block ends the
 user can restore the window. A process exit clears its pending work.

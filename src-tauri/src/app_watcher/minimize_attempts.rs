@@ -11,7 +11,9 @@ pub(super) const RETRY_MINIMIZE: Duration = Duration::from_millis(500);
 /// minimizing counts as failed. `ShowWindowAsync` waits for the app's UI
 /// thread, and one that is busy saving a document needs more than one retry.
 pub(super) const GIVE_UP: Duration = Duration::from_secs(3);
-/// A window that is back within this time of going away did a quick return.
+/// Count a return only within this time of the last minimize request.
+/// Observing the result can take a full retry interval. Starting the clock
+/// at that observation could mistake manual restores for automatic ones.
 const QUICK_RETURN: Duration = Duration::from_secs(1);
 /// Quick returns in a row before minimizing counts as failed. High enough that
 /// someone restoring an app by hand gets it minimized again, not closed.
@@ -24,8 +26,8 @@ struct Attempt {
     /// First request since the window was last away.
     first: Instant,
     last: Instant,
-    /// When the window was first seen minimized or gone.
-    away: Option<Instant>,
+    /// Seen minimized or gone since the last request.
+    away: bool,
     quick_returns: u32,
     /// Windows denied the request, so asking again cannot help.
     refused: bool,
@@ -40,10 +42,11 @@ impl MinimizeAttempts {
     pub(super) fn observe(&mut self, open: &[isize], now: Instant) {
         self.0.retain(|hwnd, attempt| {
             if open.contains(hwnd) {
-                if let Some(away) = attempt.away.take() {
-                    if now.duration_since(away) > QUICK_RETURN {
+                if attempt.away {
+                    if now.duration_since(attempt.last) > QUICK_RETURN {
                         return false; // A new visit; ask as if for the first time.
                     }
+                    attempt.away = false;
                     attempt.quick_returns += 1;
                     attempt.first = now;
                     // Due at once: the user can see the window again.
@@ -52,7 +55,8 @@ impl MinimizeAttempts {
                 return true;
             }
             // Keep the record briefly, so that a quick return is noticed.
-            now.duration_since(*attempt.away.get_or_insert(now)) <= QUICK_RETURN
+            attempt.away = true;
+            now.duration_since(attempt.last) <= QUICK_RETURN
         });
     }
 
@@ -65,7 +69,7 @@ impl MinimizeAttempts {
                 Attempt {
                     first: now,
                     last: now,
-                    away: None,
+                    away: false,
                     quick_returns: 0,
                     refused: false,
                 }
@@ -103,7 +107,7 @@ impl MinimizeAttempts {
     pub(super) fn deadline(&self) -> Option<Instant> {
         self.0
             .values()
-            .filter(|a| a.away.is_none())
+            .filter(|a| !a.away)
             .map(|a| (a.last + RETRY_MINIMIZE).min(a.first + GIVE_UP))
             .min()
     }
@@ -176,6 +180,19 @@ mod tests {
             let (due, stuck) = sweep(&mut a, &[MAIN], now);
             assert_eq!(due, vec![MAIN], "an early return must be asked at once");
             assert_eq!(stuck.is_empty(), round < MAX_QUICK_RETURNS);
+        }
+    }
+
+    #[test]
+    fn late_observation_does_not_extend_the_quick_return_window() {
+        let mut a = MinimizeAttempts::default();
+        let mut now = Instant::now();
+        for _ in 0..=MAX_QUICK_RETURNS {
+            assert_eq!(sweep(&mut a, &[MAIN], now), (vec![MAIN], vec![]));
+            // The first follow-up sees the window minimized. The user restores
+            // it 900 ms later, 1.4 seconds after the request.
+            sweep(&mut a, &[], now + RETRY_MINIMIZE);
+            now += ms(1400);
         }
     }
 
