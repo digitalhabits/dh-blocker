@@ -92,7 +92,7 @@ jobs:
     name: Tier 2 (macOS, embedded WebDriver)
     # Intel, because GitHub cancels jobs it cannot place on its oversubscribed
     # arm64 macOS pool. Releases still build for arm64 on macos-latest.
-    runs-on: macos-15-intel
+    runs-on: macos-26-intel
     env:
       CARGO_TARGET_DIR: ${{ github.workspace }}/src-tauri/target
     steps:

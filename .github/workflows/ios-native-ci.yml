@@ -59,7 +59,9 @@ concurrency:
 jobs:
   compile:
     name: Tauri app and Screen Time extensions (unsigned)
-    runs-on: macos-latest
+    # Intel, because GitHub cancels jobs it cannot place on its oversubscribed
+    # arm64 macOS pool. Releases still build for arm64 on macos-latest.
+    runs-on: macos-26-intel
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
