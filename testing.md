@@ -129,8 +129,8 @@ The following checks run on pull requests to `main`, pushes and releases.
 | `ios-native-ci.yml` | Unsigned iOS archive | Compile the Tauri app and both Screen Time extensions | Native code, assets, build inputs or iOS tooling on PRs and `main`, plus `src/**` on `main` |
 | `release.yml` | Checks (lint + Tier 1) | `pnpm lint`, `pnpm test:tier1` — gates all four build jobs | every release run |
 | `release.yml` | macOS (.pkg) | `cargo test --lib` before signing | every release run |
-| `rust-ci.yml` | Rust unit tests | `cargo test --lib` on `macos-latest` | Desktop and shared Rust inputs, on PRs and `main` |
-| `rust-ci.yml` | Clippy (desktop) | `cargo clippy --lib --bins --tests --locked -- -D warnings` on `macos-latest` **and** `windows-latest` | Desktop and shared Rust inputs, on PRs and `main` |
+| `rust-ci.yml` | Rust unit tests | `cargo test --lib` on `macos-26-intel` | Desktop and shared Rust inputs, on PRs and `main` |
+| `rust-ci.yml` | Clippy (desktop) | `cargo clippy --lib --bins --tests --locked -- -D warnings` on `macos-26-intel` **and** `windows-latest` | Desktop and shared Rust inputs, on PRs and `main` |
 | `e2e-ci.yml` | Tier 2 (macOS + Windows) | `runIntegrationTests('full')` against a real built app over WebDriver | Tier 2 sources, `e2e/**`, `vite.config.js`, on PRs and `main` |
 
 Notes on the non-obvious choices:
