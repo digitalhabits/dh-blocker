@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Wraps a built "Blocker Classroom.app" in a click-through installer, so nobody
+# Wraps a built "Digital Habits Classroom.app" in a click-through installer, so nobody
 # can run it from a disk image without installing it.
 #
-#   scripts/build-classroom-pkg.sh "<path>/Blocker Classroom.app" <output folder>
+#   scripts/build-classroom-pkg.sh "<path>/Digital Habits Classroom.app" <output folder>
 #
 # Signs when APPLE_DEVELOPER_INSTALLER_IDENTITY is set, and notarises when the
 # APPLE_NOTARIZE_* and APPLE_TEAM_ID variables are set too.
@@ -16,11 +16,11 @@ ID=com.reddblock.classroom
 [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Contents/Info.plist")" = "$ID" ] \
     || { echo "Not a Classroom build: $APP"; exit 1; }
 VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist")"
-PKG="$OUT/Blocker-Classroom-$VERSION.pkg"
+PKG="$OUT/Digital-Habits-Classroom-$VERSION.pkg"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 mkdir -p "$OUT" "$WORK/root"
-ditto "$APP" "$WORK/root/Blocker Classroom.app"
+ditto "$APP" "$WORK/root/Digital Habits Classroom.app"
 # The block page is opened by the browser, so everyone must be able to read it.
 chmod -R a+rX "$WORK/root"
 # Not relocatable: otherwise macOS updates any other copy it finds (a build
@@ -32,7 +32,7 @@ pkgbuild --root "$WORK/root" --component-plist "$WORK/component.plist" --identif
 cat > "$WORK/distribution.xml" <<XML
 <?xml version="1.0" encoding="utf-8"?>
 <installer-gui-script minSpecVersion="2">
-    <title>Blocker Classroom</title>
+    <title>Digital Habits: Classroom</title>
     <welcome file="welcome.html" mime-type="text/html" />
     <domains enable_localSystem="true" />
     <options customize="never" require-scripts="false" rootVolumeOnly="true" hostArchitectures="arm64,x86_64" />

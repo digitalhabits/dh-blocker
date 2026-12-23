@@ -3004,7 +3004,7 @@ export function weekdayLetterMon0List() {
 
 // The Classroom build carries its own name in every string, including the floating window's.
 const rename = (text) => __CLASSROOM_EDITION__ && typeof text === 'string'
-    ? text.replace(/Digital Habits: Blocker(?! Classroom)/g, 'Digital Habits: Blocker Classroom')
+    ? text.replaceAll('Digital Habits: Blocker', 'Digital Habits: Classroom')
     : text;
 
 export function tSettings(key) {

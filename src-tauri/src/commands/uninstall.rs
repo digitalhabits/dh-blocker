@@ -350,7 +350,7 @@ fn should_scrub_autostart_plist(filename: &str, content: &str, include_current: 
     include_current
         && content.contains(&format!(
             "/Applications/{}.app",
-            crate::product_identity::PRODUCT_DIR_NAME
+            crate::product_identity::APP_NAME
         ))
 }
 
@@ -373,6 +373,25 @@ fn uninstall_log_path() -> String {
 #[cfg(all(test, target_os = "macos"))]
 mod tests {
     use super::*;
+
+    /// The editions can be installed side by side. Removing one must not take
+    /// the other's login item with it: that would also quit it mid-block.
+    #[test]
+    fn uninstall_only_scrubs_this_editions_login_item() {
+        let plist =
+            |app: &str| format!("<string>/Applications/{app}.app/Contents/MacOS/x</string>");
+        let (own, other) = if cfg!(feature = "classroom") {
+            ("Digital Habits Classroom", "Digital Habits Blocker")
+        } else {
+            ("Digital Habits Blocker", "Digital Habits Classroom")
+        };
+        let scrubbed = |app: &str, include_current| {
+            should_scrub_autostart_plist(&format!("{app}.plist"), &plist(app), include_current)
+        };
+        assert!(scrubbed(own, true));
+        assert!(!scrubbed(own, false));
+        assert!(!scrubbed(other, true));
+    }
 
     #[test]
     fn failed_trash_move_preserves_installation() {

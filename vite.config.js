@@ -68,7 +68,7 @@ export default defineConfig(async ({ mode }) => ({
         // The Classroom build names its windows after itself.
         mode === 'classroom' && {
             name: 'classroom-title',
-            transformIndexHtml: (html) => html.replace('<title>Digital Habits: Blocker</title>', '<title>Digital Habits: Blocker Classroom</title>'),
+            transformIndexHtml: (html) => html.replace('<title>Digital Habits: Blocker</title>', '<title>Digital Habits: Classroom</title>'),
         },
         stripDevTestScripts(mode !== 'e2e'),
         emitDevTestScripts(mode === 'e2e'),

@@ -10,6 +10,8 @@ export const ALWAYS_ON_END_TIME = new Date(9999, 11, 31, 23, 59, 59, 999).getTim
 export const PROTECTED_APP_NAMES = [
     'digital habits blocker',
     'digital habits: blocker',
+    'digital habits classroom',
+    'digital habits: classroom',
     'redd block',
     'redd blocker',
     'redd-block',

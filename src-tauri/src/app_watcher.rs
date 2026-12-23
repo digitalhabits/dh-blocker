@@ -265,7 +265,9 @@ const PROTECTED: &[&str] = &[
     "Digital Habits Blocker",
     "Digital Habits: Blocker",
     // The other edition, when both are installed: each must leave the other be.
-    "Blocker Classroom",
+    "Digital Habits Classroom",
+    "Digital Habits: Classroom",
+    "Blocker Classroom", // its name before release
     "ReDD Blocker",
     "Fristed",
     "ReDD Block",

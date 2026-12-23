@@ -20,6 +20,8 @@ fn protected_names_are_never_targets() {
     for name in [
         "Digital Habits Blocker",
         "Digital Habits: Blocker",
+        "Digital Habits Classroom",
+        "Digital Habits: Classroom",
         "Blocker Classroom",
         "ReDD Blocker",
         "redd-block",

@@ -25,7 +25,7 @@ const RELEASE_TAG_PREFIX: &str = "classroom-v";
 #[cfg(not(feature = "classroom"))]
 const RELEASE_SLUG: &str = "Digital-Habits-Blocker";
 #[cfg(feature = "classroom")]
-const RELEASE_SLUG: &str = "Blocker-Classroom";
+const RELEASE_SLUG: &str = "Digital-Habits-Classroom";
 #[cfg(not(feature = "classroom"))]
 #[allow(dead_code)] // used on macOS; dead on Windows
 const LATEST_VERSIONS_URL: &str = "https://digitalhabits.github.io/dh-blocker/latest-versions.json";
