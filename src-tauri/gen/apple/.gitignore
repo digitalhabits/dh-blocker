@@ -1,3 +1,6 @@
 xcuserdata/
 build/
 Externals/
+
+# Written by the Tauri build from bundle.resources
+assets/

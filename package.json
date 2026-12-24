@@ -47,7 +47,7 @@
     "name": "Centre for Digital Habits",
     "email": "team@digitalhabits.org"
   },
-  "license": "CC-BY-NC-ND-3.0",
+  "license": "GPL-3.0-only",
   "engines": {
     "node": "^24.15.0 || >=26.0.0"
   },
