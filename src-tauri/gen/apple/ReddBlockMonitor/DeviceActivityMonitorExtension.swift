@@ -59,8 +59,8 @@ class ReddBlockMonitor: DeviceActivityMonitor {
         let now = Date()
         let evaluateAt = SharedScheduleStore.load(id: extractScheduleId(from: activity))?
             .startCallbackEvaluationTime(now: now) ?? now
-        if evaluateAt != now { logLine("start arrived early; evaluating at the start") }
-        recomputeActiveScheduleUnion(now: evaluateAt)
+        if evaluateAt != now { SharedScheduleStore.observedStart = evaluateAt }
+        recomputeActiveScheduleUnion(now: now)
     }
     
     /// Block resumes get a new name per manual start and nothing else stops them,
@@ -235,7 +235,7 @@ class ReddBlockMonitor: DeviceActivityMonitor {
         // entry is the signal that distinguishes an unreadable App Group from a
         // schedule the window or pause state ruled out.
         for (id, data) in allSchedules {
-            let active = data.isActiveNow(now: now)
+            let active = data.isEnforced(now: now)
             logLine(
                 "schedule id=\(id) active=\(active) paused=\(data.isPaused == true)"
                 + " pauseEnd=\(data.pauseEndTimestampMs.map { String($0) } ?? "nil")"

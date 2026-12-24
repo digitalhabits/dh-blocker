@@ -64,10 +64,18 @@ export async function ensureIOSAllowlistStartable(blocklist) {
  *  Swift keeps only a sorted 50-item prefix. Kept apart from the dialog above
  *  so the decision is testable. */
 export function iosAllowlistUnionBreach(blocklist, now = Date.now()) {
-    const union = [
-        ...collectActiveIOSEnforcementSources(now).filter((s) => s.blocklist?.id !== blocklist?.id),
-        { kind: 'manual', blocklist },
-    ];
+    // An ordinary block can disappear at any time. It cannot free capacity.
+    // Reserve room for timed restarts too, unless the pause lasts to expiry.
+    const ids = new Set(collectActiveIOSEnforcementSources(now).map(source => source.blocklist.id));
+    for (const block of state.appData.activeBlocks || []) {
+        if (block.startTime > now || block.endTime <= now) continue;
+        if (!block.isPaused || !block.pauseEndTime || block.pauseEndTime >= block.endTime) continue;
+        ids.add(block.blocklistId);
+    }
+    const union = state.appData.blocklists
+        .filter(bl => bl.id !== blocklist.id && ids.has(bl.id) && isBlocklistAllowlistMode(bl))
+        .map(bl => ({ blocklist: bl }));
+    union.push({ blocklist });
     const sites = validateIOSAllowlistLimits(deriveIOSEffectiveWebsitePolicy(union));
     if (!sites.ok) return { key: 'allowlistIosDomainLimit', count: sites.count };
     const apps = validateIOSAllowlistLimits(deriveIOSEffectiveAppPolicy(union));

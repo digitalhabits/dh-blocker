@@ -512,17 +512,17 @@ describe('iOS manual channel sync decision', () => {
     // A timed manual block expiring while a schedule runs used to fall into a
     // "do nothing" branch, leaving the expired block's apps shielded until the
     // user started and stopped another block.
-    test('clears only the manual channel when a schedule is still running', () => {
-        expect(iosManualSyncAction({ hasActiveBlocks: false, hasActiveScheduleSegments: true })).toBe('clear-manual');
+    test('clears only the manual channel when schedules exist', () => {
+        expect(iosManualSyncAction({ hasActiveBlocks: false, hasSchedules: true })).toBe('clear-manual');
     });
 
-    test('clears everything when nothing is active', () => {
-        expect(iosManualSyncAction({ hasActiveBlocks: false, hasActiveScheduleSegments: false })).toBe('clear-all');
+    test('clears everything when there are no schedules or manual blocks', () => {
+        expect(iosManualSyncAction({ hasActiveBlocks: false, hasSchedules: false })).toBe('clear-all');
     });
 
     test('applies the manual payload whenever a manual block is active', () => {
-        expect(iosManualSyncAction({ hasActiveBlocks: true, hasActiveScheduleSegments: true })).toBe('start');
-        expect(iosManualSyncAction({ hasActiveBlocks: true, hasActiveScheduleSegments: false })).toBe('start');
+        expect(iosManualSyncAction({ hasActiveBlocks: true, hasSchedules: true })).toBe('start');
+        expect(iosManualSyncAction({ hasActiveBlocks: true, hasSchedules: false })).toBe('start');
     });
 });
 
