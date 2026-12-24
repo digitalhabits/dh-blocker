@@ -52,6 +52,8 @@ jobs:
   tier2:
     name: Tier 2 (Windows, WebDriver)
     runs-on: windows-latest
+    # Usually takes under 10 minutes. End a hung runner early.
+    timeout-minutes: 20
     env:
       # scripts/build-env.js otherwise redirects Cargo's target dir to a
       # per-user cache outside the workspace (so linked worktrees can share
@@ -93,6 +95,8 @@ jobs:
     # Intel, because GitHub cancels jobs it cannot place on its oversubscribed
     # arm64 macOS pool. Releases still build for arm64 on macos-latest.
     runs-on: macos-26-intel
+    # Usually takes under 10 minutes. End a hung runner early.
+    timeout-minutes: 20
     env:
       CARGO_TARGET_DIR: ${{ github.workspace }}/src-tauri/target
     steps:
