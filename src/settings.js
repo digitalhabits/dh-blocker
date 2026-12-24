@@ -2,7 +2,7 @@
 // period, override-all, and in-app uninstall flows. Extracted verbatim from app.js.
 import { state } from './state.js';
 import { getChallengeController } from './challenge-controller.js';
-import { saveData } from './persistence.js';
+import { runIOSOperation, saveData } from './persistence.js';
 import { render } from './render.js';
 import { cancelIOSRestart, handleBlocklistSelect, syncOverrideCountUi, updateOverridePreview } from './confirm-modals.js';
 import { updateBlockedApps, openExternal } from './blocking-platform.js';
@@ -736,10 +736,15 @@ export function setupOverrideAll() {
     const confirmOverrideAllBtn = document.getElementById('confirm-override-all-btn');
     const overrideAllBtn = document.getElementById('override-all-btn');
     const challenge = getChallengeController('overrideAll');
+    // A failed iOS Stop all keeps the dialog open; retrying must not ask for the
+    // challenge just completed. Reopening the dialog asks again.
+    let confirmed = false;
+    let submitting = false;
 
     // Open override all modal
     if (overrideAllBtn && overrideAllModal) {
         overrideAllBtn.addEventListener('click', () => {
+            confirmed = false;
             // Close settings modal first
             document.getElementById('settings-modal').classList.add('hidden');
             setLanguagePickerOpen(false);
@@ -778,9 +783,15 @@ export function setupOverrideAll() {
     if (confirmOverrideAllBtn) {
         confirmOverrideAllBtn.addEventListener('click', async () => {
             // 'advanced' = a correct but non-final word; the user keeps typing.
-            if (challenge.handleConfirm().status !== 'ok') return;
-            await performOverrideAll();
-            closeOverrideAllModal();
+            if (submitting || (!confirmed && challenge.handleConfirm().status !== 'ok')) return;
+            confirmed = true;
+            submitting = true;
+            try {
+                const stopped = await performOverrideAll();
+                if (stopped || !state.isIOS) closeOverrideAllModal();
+            } finally {
+                submitting = false;
+            }
         });
     }
 }
@@ -1127,10 +1138,17 @@ export function setupSettingsInfoTooltips() {
     }, true);
 }
 
-// Perform the actual override-all operation
-export async function performOverrideAll() {
+/** Stop everything. Returns whether it worked; on iOS a failure is also shown. */
+export function performOverrideAll() {
+    return runIOSOperation(applyOverrideAll);
+}
+
+async function applyOverrideAll() {
     try {
         const clearedBlocks = state.appData.activeBlocks;
+        const previousSchedules = state.appData.schedules;
+        // Copies, so a failed iOS save can put the originals back.
+        if (state.isIOS) state.appData.schedules = (previousSchedules || []).map(schedule => ({ ...schedule }));
 
         // Clear all active blocks
         state.appData.activeBlocks = [];
@@ -1142,20 +1160,28 @@ export async function performOverrideAll() {
         }
 
         // Save the data
-        await saveData();
+        try {
+            await saveData();
+        } catch (error) {
+            if (state.isIOS) {
+                state.appData.activeBlocks = clearedBlocks;
+                state.appData.schedules = previousSchedules;
+            }
+            throw error;
+        }
 
         // Clear enforcement after saving the new state.
         if (state.isIOS) {
             for (const block of clearedBlocks) await cancelIOSRestart(block);
-            await tauriAPI.screentimeClearBlock();
+            // Schedules first, so a monitor callback during the clear already sees them off.
+            const schedules = await syncIOSSchedules({ reportFailure: false });
+            await clearAllScreenTimeBlocking();
+            if (!schedules.success) throw new Error(schedules.error);
         } else {
             try { await tauriAPI.setBlockedApps([]); } catch (e) { console.warn('Failed to clear apps:', e); }
             // Safety net for older installations that left hosts entries behind.
             try { await tauriAPI.stripHostsMarkers(); } catch (e) { console.warn('Failed to clean hosts file:', e); }
         }
-
-        // Screen Time monitors must also reflect the saved schedules.
-        await syncIOSSchedules({ reportFailure: false });
 
         // Update blocked apps (will stop watcher if no apps to block)
         await updateBlockedApps();
@@ -1170,7 +1196,20 @@ export async function performOverrideAll() {
         }
 
         console.log('Override-all completed — all blocks, schedules, apps, and hosts entries cleared');
+        return true;
     } catch (err) {
         console.error('Error during override all:', err);
+        if (state.isIOS) {
+            render();
+            alert(tSettingsFmt('iosStopAllFailedFmt', { error: err?.message || String(err) }));
+        }
+        return false;
     }
+}
+
+async function clearAllScreenTimeBlocking() {
+    // Nothing is paused any more, so any restart still booked is unwanted.
+    let result = await tauriAPI.screentimeClearBlock([]);
+    if (result?.success !== true) result = await tauriAPI.screentimeClearBlock([]);
+    if (result?.success !== true) throw new Error(result?.error || 'Screen Time could not clear its shields');
 }

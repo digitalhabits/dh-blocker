@@ -813,6 +813,11 @@ Apple Screen Time (FamilyControls, ManagedSettings, DeviceActivity) via
 ### 12.2 Flows
 
 - **Manual block:** authorize → plugin applies domains/apps → update activeBlocks
+- **Manual changes run one at a time** (`runIOSOperation` in `src/persistence.js`),
+  because every Screen Time call replaces the whole manual policy. A change is
+  recorded once Screen Time accepts it, and undone if it then cannot be saved.
+- **Recovery:** launch and return to the foreground rebuild the manual policy from
+  saved sessions. Launch also cancels automatic restarts of deleted spaces
 - **Schedules:** `DeviceActivityCenter` + monitor extension applies schedule
   store at window boundaries
 - **Override:** app-side challenge only; not a system-level bypass

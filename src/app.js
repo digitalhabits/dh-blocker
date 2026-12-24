@@ -16,7 +16,7 @@ import { handlePopoverOutsideClick } from './time-inputs.js';
 import { applyFocusSpaceEditorLanguage, confirmDiscardEditorEdits, editorHasUnsavedEdits, setupFocusSpaceEditor } from './focus-space-editor.js';
 import { loadData, saveData, syncBlockingState } from './persistence.js';
 import { isBackgroundClick } from './background-click.js';
-import { updateBlockedApps, acceptEula, checkScreentimeAuth, detectPlatform, ensureInstalledAppsCache, initializeIOSBlockingState, renderAppBlockingClosedownBanner, renderAppBlockingWarningOverlay, requestScreentimeAuth, runExpiryOnce, setupAppBlockingWarningOverlay, setupHandsetModalScreens, setupMaximizeButtonSync, setupMobileExternalLinkOpens, syncMaximizeButtonFromWindow, updateOnboardingVisibility } from './blocking-platform.js';
+import { updateBlockedApps, acceptEula, checkScreentimeAuth, detectPlatform, ensureInstalledAppsCache, initializeIOSBlockingState, reconcileIOSOnForeground, renderAppBlockingClosedownBanner, renderAppBlockingWarningOverlay, requestScreentimeAuth, runExpiryOnce, setupAppBlockingWarningOverlay, setupHandsetModalScreens, setupMaximizeButtonSync, setupMobileExternalLinkOpens, syncMaximizeButtonFromWindow, updateOnboardingVisibility } from './blocking-platform.js';
 import { applyEnforcementDescCopy, applyMacAutomationIntroCopy, ensureExtensionSetupOnboardingShown, hasAcceptedEula, resetDevOnlyEulaAcceptance, returnToWelcomeFromEula, runDesktopOnboarding, runInitialOnboardingSequence, setupMacAutomationIntroModal, syncMigrationPostBackButtonVisibility, syncSetupBannerHeadline, welcomeFirefoxInstalled } from './onboarding.js';
 import {
     ALL_BLOCKING_METHOD_KEYS,
@@ -407,9 +407,8 @@ function setupEventListeners() {
         // callback for "the user came back". Without this check the app keeps showing
         // focus spaces as on after access is revoked, until the next launch.
         document.addEventListener('visibilitychange', () => {
-            // Also rebuilds start warnings: notification permission and the time zone
-            // can both change in iOS Settings while the app is away.
-            if (document.visibilityState === 'visible') void checkScreentimeAuth().then(syncIOSStartWarnings);
+            if (document.visibilityState !== 'visible') return;
+            reconcileIOSOnForeground().catch(error => console.warn('[iOS] Foreground check failed:', error));
         });
     }
 

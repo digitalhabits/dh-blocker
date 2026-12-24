@@ -11,7 +11,8 @@ import { escapeHtml } from './utils.js';
 import { tSettings, tSettingsFmt } from './i18n.js';
 import { applyIOSScreenTimeTokenRefreshResult, getBlocklistIOSScreenTimeSelection, hasUsableIOSScreenTimeSelection, isAllowlistBlocklist, isProtectedApp, normalizeBlockedAppKey, uniqueBlockedAppDisplayNames } from './blocklist-utils.js';
 import { isSchedulePausedNow, scheduleHasFutureSingleOccurrence, syncIOSSchedules } from './schedule-engine.js';
-import { saveData, syncBlockingState } from './persistence.js';
+import { syncIOSStartWarnings } from './ios-start-warnings.js';
+import { applyBlockingState, runIOSOperation, saveData, syncBlockingState } from './persistence.js';
 
 import { renderBlocklists } from './blocklists.js';
 import { SCHEDULE_SNOOZE_MS, isScheduleSegmentActiveNow } from './schedule-editor.js';
@@ -664,12 +665,48 @@ export async function requestScreentimeAuth() {
     }
 }
 
-export async function initializeIOSBlockingState() {
-    await refreshIOSScreenTimeSelections();
-    // Restore both stores after token refresh, including formerly empty exceptions.
-    await syncIOSSchedules();
-    const result = await syncBlockingState();
-    if (!result.success) console.error('[iOS] Could not restore manual blocking:', result.error);
+let reportedManualPolicyError = null;
+
+// Must run inside runIOSOperation. Says so once per distinct failure, not on
+// every return to the app.
+async function restoreIOSManualPolicy(options) {
+    let result = await applyBlockingState(options);
+    if (!result.success) result = await applyBlockingState(options);
+    if (!result.success && reportedManualPolicyError !== result.error) {
+        alert(tSettingsFmt('iosManualSyncFailedFmt', { error: result.error }));
+    }
+    reportedManualPolicyError = result.success ? null : result.error;
+}
+
+export function initializeIOSBlockingState() {
+    return runIOSOperation(async () => {
+        try {
+            await refreshIOSScreenTimeSelections();
+        } catch (error) {
+            // The refreshed tokens are in memory; failing to save them must not skip enforcement.
+            console.warn('[iOS] Could not save refreshed Screen Time tokens:', error);
+        }
+        // Restore both stores after token refresh, including formerly empty exceptions.
+        await syncIOSSchedules();
+        await restoreIOSManualPolicy({ pruneRestarts: true });
+    });
+}
+
+/**
+ * Back in the foreground: access may have been revoked or granted again in iOS
+ * Settings, and Screen Time may have missed a change. Rebuild it from the saved
+ * sessions, but only once startup has loaded and accepted them.
+ */
+export async function reconcileIOSOnForeground() {
+    const wasAuthorized = state.screentimeAuthorized;
+    await checkScreentimeAuth();
+    if (state.screentimeAuthorized && state.startupInitializationComplete && hasAcceptedEula()) {
+        // Granting access again also needs the schedules registered again.
+        if (wasAuthorized) await runIOSOperation(() => restoreIOSManualPolicy());
+        else await initializeIOSBlockingState();
+    }
+    // Notification permission and the time zone can change while the app is away.
+    await syncIOSStartWarnings();
 }
 
 /**
@@ -888,7 +925,14 @@ export async function runExpiryOnce() {
     }
 
     if (!changed) return;
-    await saveData();
+    try {
+        await saveData();
+    } catch (error) {
+        if (!state.isIOS) throw error;
+        // Carry on: stopping here would leave iOS with a blank app and Screen
+        // Time never rebuilt. The next save writes the same change.
+        console.warn('[startup] Could not save expired iOS blocks:', error);
+    }
     await syncBlockingState();
     await syncIOSSchedules();
     await updateBlockedApps();
