@@ -528,7 +528,9 @@
         return runIsolatedIntegrationTest('A10', async () => {
             const bl = addTestBlocklist({ websites: [TEST_DOMAINS.a, TEST_DOMAINS.future], name: 'A10' });
             const now = new Date();
-            const startMinute = (now.getMinutes() + 1) % 60;
+            // Two minutes ahead leaves at least one whole minute. The next minute
+            // can begin while this test runs, and the schedule with it.
+            const startMinute = (now.getMinutes() + 2) % 60;
             const endMinute = (startMinute + 30) % 60;
             const startHour = startMinute < now.getMinutes() ? (now.getHours() + 1) % 24 : now.getHours();
             const endHour = endMinute < startMinute ? (startHour + 1) % 24 : startHour;
@@ -545,7 +547,7 @@
             await assertNotEnforcedDomain('A10', TEST_DOMAINS.a);
             await assertNotEnforcedDomain('A10', TEST_DOMAINS.future);
 
-            const pausedSchedule = await setSchedulePaused(bl.id, 120000);
+            const pausedSchedule = await setSchedulePaused(bl.id, 180000);
             assertOrThrow(!!pausedSchedule.isPaused, 'A10: schedule should be paused while inactive');
             assertOrThrow(pausedSchedule.pauseEndTime > nowMs(), 'A10: schedule pause should suppress upcoming activation window');
             await assertNotEnforcedDomain('A10', TEST_DOMAINS.a);
