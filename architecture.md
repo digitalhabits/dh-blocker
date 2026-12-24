@@ -412,6 +412,12 @@ files under `WindowsApps` still needs packaged-install verification.
 Standalone probes passed redirect/restore on Chrome, Edge, Brave and Firefox;
 these do not prove Rust app integration, schedule activation or MSIX access.
 
+### macOS package supervision
+
+The system-wide package installs an Aqua LaunchAgent in `/Library/LaunchAgents/org.digitalhabits.blocker.plist`. Each login session runs its own unprivileged blocker. The agent uses `open -W` to wait for the app even if Finder started it first. When the app exits, launchd can reopen it while the installed executable exists. A ten-second throttle spaces rapid restarts. A package upgrade unloads the job and stops the app before replacing the bundle, then loads the job in active GUI sessions. The installing user's app opens visibly first, so it also keeps running if launchd refuses the job; other sessions fall back to a hidden launch. If preinstall aborts, it restores the previous job and reopens the app. A failure later in the installation can still require rerunning the package.
+
+`src-tauri/src/mac_instance.rs` keeps one blocker per account. The supervised copy stops copies running from other paths, which would otherwise hold the single-instance socket and make launchd relaunch it every ten seconds. A lock in the account's data folder covers the case where another account owns that machine-wide socket. If the lock cannot be opened the app launches anyway, because a duplicate blocker is safer than none.
+
 ### 5.4 Windows watchdog
 
 New installations do not create a periodic watchdog task. Defender flagged
@@ -776,6 +782,9 @@ running regardless.
 ### 11.3 Uninstall
 
 - macOS: modern `NSFileManager.trashItemAtURL` path first; legacy script fallback
+- macOS package installs: one administrator prompt covers moving the root-owned
+  bundle aside and removing the shared LaunchAgent. If either fails, the same
+  privileged step puts the app back. The bundle then goes to the user's Trash.
 - Removes native-messaging manifests, legacy helper artifacts if present
 - **Keep blocking after uninstall** removed in v2 — uninstall stops blocking
 - Firefox extension on macOS may need manual removal (called out in UI)
