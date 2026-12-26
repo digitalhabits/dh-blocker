@@ -5,6 +5,48 @@
 !define LEGACY_PREINSTALL_PS1 "${__FILEDIR__}\legacy-preinstall.ps1"
 
 !macro NSIS_HOOK_PREINSTALL
+  ; Both editions hold this handle until the installer process exits.
+  System::Call 'kernel32::CreateMutexW(p 0, i 0, w "Global\DigitalHabitsBlockerInstaller") p.r0 ?e'
+  Pop $1
+  ${If} $0 = 0
+  ${OrIf} $1 = 183
+    MessageBox MB_ICONSTOP "Another Blocker installation is running, or its lock could not be acquired." /SD IDOK
+    SetErrorLevel 1
+    Quit
+  ${EndIf}
+
+  !if "${BUNDLEID}" == "com.reddblock.classroom"
+    !define BLOCKER_OTHER_PRODUCT "Digital Habits Blocker"
+  !else
+    !define BLOCKER_OTHER_PRODUCT "Blocker Classroom"
+  !endif
+  !define BLOCKER_OTHER_UNINSTALL "Software\Microsoft\Windows\CurrentVersion\Uninstall\${BLOCKER_OTHER_PRODUCT}"
+
+  ; Tauri direct installs register by product name, even at a custom path.
+  ReadRegStr $0 HKCU "${BLOCKER_OTHER_UNINSTALL}" "UninstallString"
+  SetRegView 32
+  ReadRegStr $1 HKLM "${BLOCKER_OTHER_UNINSTALL}" "UninstallString"
+  SetRegView lastused
+  StrCpy $2 ""
+  ${If} ${RunningX64}
+    SetRegView 64
+    ReadRegStr $2 HKLM "${BLOCKER_OTHER_UNINSTALL}" "UninstallString"
+    SetRegView lastused
+  ${EndIf}
+
+  ; Also check default locations if a direct install lacks a registry entry.
+  ${If} "$0$1$2" != ""
+  ${OrIf} ${FileExists} "$LOCALAPPDATA\${BLOCKER_OTHER_PRODUCT}\redd-block.exe"
+  ${OrIf} ${FileExists} "$PROGRAMFILES32\${BLOCKER_OTHER_PRODUCT}\redd-block.exe"
+  ${OrIf} ${FileExists} "$PROGRAMFILES64\${BLOCKER_OTHER_PRODUCT}\redd-block.exe"
+    MessageBox MB_ICONSTOP "Uninstall ${BLOCKER_OTHER_PRODUCT} before installing ${PRODUCTNAME}." /SD IDOK
+    SetErrorLevel 1
+    Quit
+  ${EndIf}
+  ClearErrors
+  !undef BLOCKER_OTHER_UNINSTALL
+  !undef BLOCKER_OTHER_PRODUCT
+
   ; Best-effort cleanup of a legacy direct-install app so the direct
   ; Digital Habits Blocker installer leaves only one desktop app installed.
   ; Intentionally scoped to direct NSIS installs; MSIX does not run these
@@ -16,11 +58,13 @@
   ; the old app behind. This hook runs the old uninstaller (when present)
   ; and falls back to deleting known legacy install dirs / shortcuts /
   ; Run values. See windows/legacy-preinstall.ps1.
-  InitPluginsDir
-  File "/oname=$PLUGINSDIR\legacy-preinstall.ps1" "${LEGACY_PREINSTALL_PS1}"
-  nsExec::ExecToLog 'powershell -NoProfile -ExecutionPolicy Bypass -File "$PLUGINSDIR\legacy-preinstall.ps1"'
-  Pop $0
-  Delete "$PLUGINSDIR\legacy-preinstall.ps1"
+  !if "${BUNDLEID}" == "com.reddblock"
+    InitPluginsDir
+    File "/oname=$PLUGINSDIR\legacy-preinstall.ps1" "${LEGACY_PREINSTALL_PS1}"
+    nsExec::ExecToLog 'powershell -NoProfile -ExecutionPolicy Bypass -File "$PLUGINSDIR\legacy-preinstall.ps1"'
+    Pop $0
+    Delete "$PLUGINSDIR\legacy-preinstall.ps1"
+  !endif
 !macroend
 
 !macro NSIS_HOOK_POSTINSTALL
@@ -43,12 +87,14 @@
   ;    redd-block.exe between the kill below and the actual file
   ;    deletion that NSIS does after this hook returns. Idempotent —
   ;    schtasks /Delete /F is silent if the task isn't present.
-  nsExec::ExecToLog 'schtasks /Delete /TN "Digital Habits Blocker Watchdog" /F'
+  nsExec::ExecToLog 'schtasks /Delete /TN "${PRODUCTNAME} Watchdog" /F'
   Pop $0
-  nsExec::ExecToLog 'schtasks /Delete /TN "ReDD Blocker Watchdog" /F'
-  Pop $0
-  nsExec::ExecToLog 'schtasks /Delete /TN "ReDD Block Watchdog" /F'
-  Pop $0
+  !if "${BUNDLEID}" == "com.reddblock"
+    nsExec::ExecToLog 'schtasks /Delete /TN "ReDD Blocker Watchdog" /F'
+    Pop $0
+    nsExec::ExecToLog 'schtasks /Delete /TN "ReDD Block Watchdog" /F'
+    Pop $0
+  !endif
 
   ; 2. Best-effort pre-kill of the main app process so the built-in
   ;    running-app check usually doesn't need to show a second popup.

@@ -20,6 +20,7 @@ export default [
             // nested checkout (including its generated dist bundle).
             '.claude/**',
             'dist/**',
+            'dist-classroom/**',
             'node_modules/**',
             // Removed vendored extension checkout may remain on developer
             // machines as ignored local state.
