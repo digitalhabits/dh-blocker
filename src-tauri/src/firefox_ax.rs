@@ -32,6 +32,8 @@ use crate::block_page::{
     build_blocked_url, is_block_page_url, original_url_from_block_page, url_is_blocked,
     web_enforcement_active,
 };
+#[cfg(feature = "classroom")]
+use crate::classroom_focus::{page_url, still_waiting, ClassFocus, FocusState};
 use crate::native_host::{self, BlockInfo};
 
 /// Same cadence as the Automation watcher: the user notices a redirect that
@@ -141,6 +143,16 @@ trait FirefoxIo {
     /// address bar had focus (only possible when `defer_if_address_bar` is true).
     fn redirect(&mut self, pid: i32, url: &str, defer_if_address_bar: bool)
         -> Result<bool, String>;
+    /// What the class hides, and whether Focus does so in Firefox.
+    #[cfg(feature = "classroom")]
+    fn class_focus(&mut self) -> Option<ClassFocus> {
+        None
+    }
+    /// Extensions do not run in private windows unless the user turns that on.
+    #[cfg(feature = "classroom")]
+    fn private_window(&mut self, _pid: i32) -> bool {
+        false
+    }
 }
 
 struct ProductionIo<'a> {
@@ -152,6 +164,22 @@ impl FirefoxIo for ProductionIo<'_> {
         let path = crate::commands::canonical_data_path(self.app)?;
         let (_domains, blocks) = native_host::derive_payload(&path);
         Some(blocks)
+    }
+
+    #[cfg(feature = "classroom")]
+    fn class_focus(&mut self) -> Option<ClassFocus> {
+        use crate::native_host_install::{open_class_host, BrowserTarget};
+        let path = crate::commands::canonical_data_path(self.app)?;
+        let class = crate::classroom_focus::class_focus(&path, "firefox")?;
+        if class.state == FocusState::Missing {
+            open_class_host(BrowserTarget::Firefox);
+        }
+        Some(class)
+    }
+
+    #[cfg(feature = "classroom")]
+    fn private_window(&mut self, pid: i32) -> bool {
+        crate::accessibility::window_title(pid).is_some_and(|title| is_private_title(&title))
     }
 
     fn uses_accessibility(&mut self) -> bool {
@@ -213,6 +241,9 @@ struct TickState {
     /// Consecutive ticks a live block redirect was deferred for address-bar
     /// focus; capped by `MAX_ADDRESS_BAR_DEFERRALS`.
     blocked_deferrals: u32,
+    /// When Focus was first found missing during a class that needs it.
+    #[cfg(feature = "classroom")]
+    focus_missing: Option<Instant>,
 }
 
 impl Default for TickState {
@@ -223,6 +254,8 @@ impl Default for TickState {
             idle_misses: 0,
             next_idle_read: None,
             blocked_deferrals: 0,
+            #[cfg(feature = "classroom")]
+            focus_missing: None,
         }
     }
 }
@@ -269,6 +302,16 @@ pub fn start(app: AppHandle, block_page_url: String) -> FirefoxAxHandle {
         }
     });
     FirefoxAxHandle { shared, wake }
+}
+
+/// Firefox on a Mac ends a private window's title with " — Private Browsing",
+/// "Privat browsing" in Danish. In a language that says it another way the
+/// window counts as ordinary (see `classroom_focus` for what that means).
+#[cfg(feature = "classroom")]
+fn is_private_title(title: &str) -> bool {
+    title
+        .rsplit_once(" — ")
+        .is_some_and(|(_, end)| end.to_lowercase().starts_with("privat"))
 }
 
 fn tick_with_io<I: FirefoxIo>(
@@ -347,12 +390,37 @@ fn tick_with_io<I: FirefoxIo>(
     state.idle_misses = 0;
     state.next_idle_read = None;
 
+    // Why this page, or the one a parked tab waits for, needs Focus first.
+    #[cfg(feature = "classroom")]
+    let class = io.class_focus().filter(|_| blocking_active);
+    #[cfg(feature = "classroom")]
+    let class_reason = class.as_ref().and_then(|class| {
+        let wanted = original_url_from_block_page(&url)
+            .filter(|_| is_block_page_url(&url, block_page_url))
+            .unwrap_or_else(|| url.clone());
+        // One more question to the browser, so only when it matters.
+        let private = class.hides_on(&wanted) && io.private_window(pid);
+        class.reason(&wanted, private)
+    });
+    #[cfg(feature = "classroom")]
+    if class
+        .as_ref()
+        .is_some_and(|c| c.state == FocusState::Missing)
+    {
+        state.focus_missing.get_or_insert(now);
+    } else {
+        state.focus_missing = None;
+    }
+
     // Already parked on our block page: restore when the block that put it
     // there no longer applies.
     if is_block_page_url(&url, block_page_url) {
         state.blocked_deferrals = 0;
         if let Some(original) = original_url_from_block_page(&url) {
-            if !blocking_active || !url_is_blocked(&original, &blocks) {
+            let restorable = !blocking_active || !url_is_blocked(&original, &blocks);
+            #[cfg(feature = "classroom")]
+            let restorable = restorable && class_reason.is_none();
+            if restorable {
                 match io.redirect(pid, &original, true) {
                     Ok(true) => state.needs_restore = false,
                     // Deferred, or failed: keep the latch armed and retry.
@@ -364,8 +432,15 @@ fn tick_with_io<I: FirefoxIo>(
         return Status::Watching;
     }
 
-    if blocking_active && url_is_blocked(&url, &blocks) {
-        let blocked_url = build_blocked_url(block_page_url, &url, &blocks);
+    let blocked_url = (blocking_active && url_is_blocked(&url, &blocks))
+        .then(|| build_blocked_url(block_page_url, &url, &blocks));
+    #[cfg(feature = "classroom")]
+    let blocked_url = blocked_url.or_else(|| {
+        let why = class_reason
+            .filter(|why| *why != "missing" || !still_waiting(state.focus_missing, now))?;
+        Some(page_url(block_page_url, &url, class.as_ref()?, why))
+    });
+    if let Some(blocked_url) = blocked_url {
         let defer = io.firefox_frontmost() != Some(false)
             && state.blocked_deferrals < MAX_ADDRESS_BAR_DEFERRALS;
         match io.redirect(pid, &blocked_url, defer) {

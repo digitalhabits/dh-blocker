@@ -109,6 +109,7 @@ fn is_focus_listing(url: &str) -> bool {
     let (folder, id) = match crate::block_page::hostname_of(url).as_deref() {
         Some("chromewebstore.google.com") => ("/detail/", CHROMIUM_EXT_ID),
         Some("microsoftedge.microsoft.com") => ("/detail/", EDGE_ADDONS_EXT_ID),
+        Some("addons.mozilla.org") => ("/addon/", "digitalhabits-focus"),
         _ => return false,
     };
     let path = url.split(['?', '#']).next().unwrap_or("");

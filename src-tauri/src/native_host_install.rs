@@ -597,6 +597,10 @@ fn classroom_never_takes_the_ordinary_blockers_host() {
     assert_eq!(body["path"], "/Applications/Classroom");
     let origins = body["allowed_origins"].to_string();
     assert!(origins.contains(CHROMIUM_EXT_ID), "{origins}");
+
+    let body = class_host_body(BrowserTarget::Firefox, "/Applications/Classroom");
+    assert_eq!(body["name"], "org.digitalhabits.classroom");
+    assert_eq!(body["allowed_extensions"], json!([FIREFOX_EXT_ID]));
 }
 
 #[cfg(all(feature = "classroom", target_os = "macos"))]

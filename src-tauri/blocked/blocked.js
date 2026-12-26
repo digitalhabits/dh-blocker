@@ -129,6 +129,7 @@
     const store =
       {
         edge: "https://microsoftedge.microsoft.com/addons/detail/gmjfgjdhnhcegfelcddbdljdffiaepam",
+        firefox: "https://addons.mozilla.org/firefox/addon/digitalhabits-focus/",
       }[browser] ||
       "https://chromewebstore.google.com/detail/redd-focus-hide-distracti/hhblkhfdjijdinijakbmcpkmdfhoadcd";
     const copy = da

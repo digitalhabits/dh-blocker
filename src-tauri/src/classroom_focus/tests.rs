@@ -243,6 +243,7 @@ fn focus_can_be_added_whatever_the_class_blocks() {
         "https://chromewebstore.google.com/detail/x/{}",
         crate::native_host_install::CHROMIUM_EXT_ID
     );
+    let firefox = "https://addons.mozilla.org/da/firefox/addon/digitalhabits-focus/";
     // No YouTube in either class, so nothing is hidden and Focus is not asked for.
     for blocks in [
         [block("allowlist", "wikipedia.org")],
@@ -254,6 +255,12 @@ fn focus_can_be_added_whatever_the_class_blocks() {
             &blocks
         ));
     }
+    let allow = [block("allowlist", "wikipedia.org")];
+    assert!(!url_is_blocked(firefox, &allow));
+    assert!(url_is_blocked(
+        "https://addons.mozilla.org/da/firefox/addon/some-game/",
+        &allow
+    ));
 }
 
 #[test]

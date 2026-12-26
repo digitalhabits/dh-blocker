@@ -40,6 +40,10 @@ struct FakeIo {
     frontmost: Option<bool>,
     pid_lookups: usize,
     url_reads: usize,
+    #[cfg(feature = "classroom")]
+    class: Option<ClassFocus>,
+    #[cfg(feature = "classroom")]
+    private: bool,
 }
 
 impl FakeIo {
@@ -56,6 +60,14 @@ impl FakeIo {
 }
 
 impl FirefoxIo for FakeIo {
+    #[cfg(feature = "classroom")]
+    fn class_focus(&mut self) -> Option<ClassFocus> {
+        self.class.clone()
+    }
+    #[cfg(feature = "classroom")]
+    fn private_window(&mut self, _pid: i32) -> bool {
+        self.private
+    }
     fn active_blocks(&mut self) -> Option<Vec<BlockInfo>> {
         Some(self.blocks.clone())
     }
@@ -473,4 +485,80 @@ fn idle_restore_always_defers_for_address_bar_focus() {
         "idle restores must never clobber a URL the user is typing"
     );
     assert!(state.needs_restore);
+}
+
+/// A class that allows YouTube with Shorts hidden, open in Firefox.
+#[cfg(feature = "classroom")]
+fn in_class(url: &str, confirmed: bool) -> FakeIo {
+    use crate::classroom_focus::{ClassHiding, HiddenPart};
+    let hiding = ClassHiding {
+        parts: vec![HiddenPart {
+            site: "youtube.com".into(),
+            item: Some("youtubeShorts".into()),
+            selector: None,
+            name: "Shorts".into(),
+        }],
+        name: "7B".into(),
+        ends_at: 60_000,
+    };
+    let confirmed = confirmed
+        .then(|| "youtube.com youtubeShorts".to_string())
+        .into_iter()
+        .collect();
+    let mut io = FakeIo::watching(url, &["youtube.com"]);
+    io.blocks[0].mode = "allowlist".into();
+    io.class = Some(ClassFocus::new(hiding, "firefox", confirmed));
+    io
+}
+
+#[cfg(feature = "classroom")]
+const VIDEO: &str = "https://www.youtube.com/watch?v=abc";
+
+#[test]
+#[cfg(feature = "classroom")]
+fn a_site_with_hidden_parts_opens_once_focus_answers() {
+    let mut io = in_class(VIDEO, true);
+    tick(&mut io, &mut TickState::default());
+    assert!(io.redirects.is_empty());
+
+    // Parked on the page that asks for Focus: goes back by itself.
+    let class = in_class(VIDEO, false).class.unwrap();
+    let mut io = in_class(&page_url(BLOCK_PAGE, VIDEO, &class, "missing"), true);
+    tick(&mut io, &mut TickState::default());
+    assert_eq!(io.redirects, [VIDEO]);
+}
+
+#[test]
+#[cfg(feature = "classroom")]
+fn a_site_with_hidden_parts_closes_when_focus_stays_silent() {
+    let mut io = in_class(VIDEO, false);
+    let mut state = TickState::default();
+    let start = Instant::now();
+    tick_with_io(&mut io, BLOCK_PAGE, &mut state, start);
+    assert!(io.redirects.is_empty(), "Focus gets a moment to answer");
+    let later = start + Duration::from_secs(10);
+    tick_with_io(&mut io, BLOCK_PAGE, &mut state, later);
+    assert_eq!(io.redirects.len(), 1);
+    let page = io.redirects[0].clone();
+    assert!(page.contains("&focus=missing&browser=firefox"), "{page}");
+
+    // And stays there until Focus answers.
+    let mut io = in_class(&page, false);
+    tick_with_io(&mut io, BLOCK_PAGE, &mut state, later);
+    assert!(io.redirects.is_empty());
+}
+
+#[test]
+#[cfg(feature = "classroom")]
+fn a_private_window_closes_even_when_focus_answers_elsewhere() {
+    let mut io = in_class(VIDEO, true);
+    io.private = true;
+    tick(&mut io, &mut TickState::default());
+    assert!(io.redirects[0].contains("&focus=private"));
+
+    assert!(is_private_title("YouTube — Private Browsing"));
+    assert!(is_private_title("YouTube — Privat browsing"));
+    assert!(is_private_title("Mozilla Firefox — Private Browsing"));
+    assert!(!is_private_title("Private Browsing explained"));
+    assert!(!is_private_title("News — YouTube"));
 }

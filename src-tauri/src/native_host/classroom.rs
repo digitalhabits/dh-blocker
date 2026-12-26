@@ -8,7 +8,7 @@ use crate::classroom_focus::{self, ClassHiding};
 /// Classroom's key for the browser that launched us. `None` for one that is
 /// not supported: nothing is confirmed then, so the site stays closed there.
 fn browser_key(launcher: &str) -> Option<&'static str> {
-    ["chrome", "edge", "brave"]
+    ["chrome", "edge", "brave", "firefox"]
         .into_iter()
         .find(|key| launcher.contains(key))
 }
@@ -99,6 +99,7 @@ mod tests {
         assert_eq!(browser_key("msedge.exe 140.0"), Some("edge"));
         assert_eq!(browser_key("microsoft edge"), Some("edge"));
         assert_eq!(browser_key("brave browser"), Some("brave"));
+        assert_eq!(browser_key("firefox"), Some("firefox"));
         assert_eq!(browser_key("unknown"), None);
     }
 
