@@ -190,6 +190,84 @@ fn block_room_adds_to_personal_rules_and_survives_clearing_personal_state() {
 }
 
 #[test]
+fn teacher_changes_replace_the_rules_and_can_move_the_end_or_change_the_leave_rule() {
+    let fixture = Fixture::new();
+    let room = fixture.room(Mode::Blocklist, &["room.example"], &[]);
+    fixture.join(&room);
+    let rules = |version: u64, websites: &[&str]| RoomRules {
+        name: " Maths ".into(),
+        mode: Mode::Allowlist,
+        websites: websites.iter().map(|site| site.to_string()).collect(),
+        apps: vec!["Google Chrome".into()],
+        app_aliases: Vec::new(),
+        line: "Chapter 4".into(),
+        teacher: " Ms Christensen ".into(),
+        version,
+        ends_at: None,
+        leave: None,
+    };
+    let now = clock_ms();
+    assert!(!replace_rules(&fixture.path, "other-epoch", rules(2, &["a.example"]), now).unwrap());
+    assert!(!replace_rules(&fixture.path, "epoch-1", rules(1, &["a.example"]), now).unwrap());
+    assert!(replace_rules(&fixture.path, "epoch-1", rules(2, &["a.example"]), now).unwrap());
+    let updated = active_room(&fixture.path, now).unwrap();
+    assert_eq!(updated.version, 2);
+    assert_eq!(updated.name, "Maths");
+    assert_eq!(updated.line, "Chapter 4");
+    assert_eq!(updated.teacher, "Ms Christensen");
+    assert_eq!(updated.websites, ["a.example"]);
+    assert_eq!(updated.apps, ["Google Chrome", "chrome"]);
+    assert_eq!(updated.ends_at, room.ends_at);
+    // A change that would leave nothing to enforce is refused and the room stays as it was.
+    let mut empty = rules(3, &[]);
+    empty.apps.clear();
+    assert!(replace_rules(&fixture.path, "epoch-1", empty, now).is_err());
+    assert_eq!(active_room(&fixture.path, now).unwrap().version, 2);
+    // A new end time and leave rule replace the joined ones; an end already past is refused.
+    let mut longer = rules(3, &["a.example"]);
+    longer.ends_at = Some(room.ends_at + 30 * 60_000);
+    longer.leave = Some(Leave::Challenge { words: 50 });
+    assert!(replace_rules(&fixture.path, "epoch-1", longer, now).unwrap());
+    let updated = active_room(&fixture.path, now).unwrap();
+    assert_eq!(updated.ends_at, room.ends_at + 30 * 60_000);
+    assert!(matches!(updated.leave, Leave::Challenge { words: 50 }));
+    let mut past = rules(4, &["a.example"]);
+    past.ends_at = Some(now - 1);
+    assert!(replace_rules(&fixture.path, "epoch-1", past, now).is_err());
+}
+
+#[test]
+fn a_room_update_brings_the_other_names_its_apps_run_under() {
+    let fixture = Fixture::new();
+    let room = fixture.room(Mode::Blocklist, &["room.example"], &[]);
+    fixture.join(&room);
+    // As the check-in reply carries it, so the field name is part of the test.
+    let rules: RoomRules = serde_json::from_value(json!({
+        "name": "Maths", "mode": "blocklist", "websites": [], "version": 2,
+        "apps": ["Roblox", "Google Chrome"],
+        "appAliases": [["Roblox", "RobloxPlayerBeta"], ["Google Chrome", "chrome"]],
+    }))
+    .unwrap();
+    let now = clock_ms();
+    assert!(replace_rules(&fixture.path, "epoch-1", rules, now).unwrap());
+    assert_eq!(
+        active_room(&fixture.path, now).unwrap().apps,
+        ["Roblox", "RobloxPlayerBeta", "Google Chrome", "chrome"]
+    );
+    // A server that sends no names still gets the built-in ones.
+    let plain: RoomRules = serde_json::from_value(json!({
+        "name": "Maths", "mode": "blocklist", "websites": [], "version": 3,
+        "apps": ["Microsoft Word"],
+    }))
+    .unwrap();
+    assert!(replace_rules(&fixture.path, "epoch-1", plain, now).unwrap());
+    assert_eq!(
+        active_room(&fixture.path, now).unwrap().apps,
+        ["Microsoft Word", "WINWORD"]
+    );
+}
+
+#[test]
 fn the_code_always_opens_the_way_out_and_typing_only_where_the_teacher_allows_it() {
     let salt = "0123456789abcdef";
     let hash = format!("{:x}", Sha256::digest(format!("{salt}:0123")));
