@@ -11,6 +11,8 @@ import {
     expandAppAliases, getInstallId, missingAllowedApps, newJoinEpoch, normaliseName,
     formatRoomCode, normaliseRoomCode, ROOM_CODE_PATTERN, ROOM_NAME_LIMIT, validatePreview,
 } from './classroom-room.js';
+import { appIconUrl } from './classroom-icons.js';
+import './classroom.css';
 
 // The Classroom tab: join with a code, check the rules, see the running lesson, leave early.
 // "For myself" is the normal Blocker, shown by hiding this panel.
@@ -143,14 +145,14 @@ function ruleIcon(allow) {
  *  after joining, so students recognise what they said yes to. */
 function rulesHtml(room, title) {
     const allow = room.mode === 'allowlist';
-    const chip = (item) => `<li class="classroom-chip">${escapeHtml(item)}</li>`;
+    const chip = (item, icon = '') => `<li class="classroom-chip">${icon && `<img class="classroom-chip-icon" src="${escapeHtml(icon)}" alt="">`}${escapeHtml(item)}</li>`;
     const group = (kind, chips, empty) => `<div><p class="classroom-rules-kind">${kind}</p>${chips.length ? `<ul class="classroom-chips">${chips.join('')}</ul>` : `<p class="classroom-muted">${empty}</p>`}</div>`;
     const apps = room.appLabels?.length ? room.appLabels : room.apps;
     // An allow list naming only one kind of thing leaves the other kind alone.
     return `<p class="classroom-rules-title">${ruleIcon(allow)}${t(title)}</p>
             <div class="classroom-rules-cols">
                 ${group(t('websites'), room.websites.map((site) => chip(site)), t(allow ? 'allWebsites' : 'none'))}
-                ${group(t('apps'), apps.map((app) => chip(app)), t(allow ? 'allApps' : 'none'))}
+                ${group(t('apps'), apps.map((app) => chip(app, appIconUrl(app))), t(allow ? 'allApps' : 'none'))}
             </div>`;
 }
 
