@@ -10,12 +10,24 @@
 //! The ordinary Blocker's host name is never used: only one program can answer
 //! to it, so taking it would stop that Blocker's website blocking.
 //!
+//! Which way failures fall:
+//! - Focus missing, turned off, too old to hide a part, or silent: that site is
+//!   closed, with a page that says how to add Focus. Otherwise turning Focus off
+//!   would bring back what the teacher hid.
+//! - A browser that will not say whether a window is private: the site stays
+//!   open. The teacher did allow it.
+//! - A page picked parts no longer fit, because the site changed: Focus still
+//!   answers, so the site opens with those parts showing.
+//! - Windows has no host for this yet, so there the site opens unchanged.
+
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
 use crate::classroom_policy::{self, Room};
+
+pub(crate) const HOST_NAME: &str = "org.digitalhabits.classroom";
 
 /// One hidden part of a site: `item` is one of Focus's ready-made parts,
 /// `selector` one the teacher picked. Which of them exist is for Focus to say.
@@ -29,6 +41,14 @@ pub(crate) struct HiddenPart {
     pub(crate) selector: Option<String>,
     #[serde(default)]
     pub(crate) name: String,
+}
+
+impl HiddenPart {
+    /// How Focus names the part when it confirms it.
+    fn key(&self) -> String {
+        let part = self.item.as_ref().or(self.selector.as_ref());
+        format!("{} {}", self.site, part.map_or("", String::as_str))
+    }
 }
 
 /// What the class hides right now, as sent to Focus.
@@ -64,10 +84,45 @@ pub(crate) fn current(data_path: &Path) -> Option<ClassHiding> {
         .and_then(|room| ClassHiding::from_room(&room))
 }
 
+// ---- Adding Focus ---------------------------------------------------------
+
+/// Focus's own page in a browser's extension store, or Google's cookie question
+/// on the way there, which every fresh browser in the EU meets first. These
+/// open whatever a class allows or blocks: a student must always be able to
+/// add Focus. Only them: the rest of the store stays under the class's rules.
+pub(crate) fn is_focus_store_page(url: &str) -> bool {
+    use crate::block_page::{hostname_of, pct_decode};
+    if hostname_of(url).as_deref() != Some("consent.google.com") {
+        return is_focus_listing(url);
+    }
+    let query = url.split('#').next().and_then(|u| u.split_once('?'));
+    query.is_some_and(|(_, query)| {
+        query
+            .split('&')
+            .filter_map(|pair| pair.strip_prefix("continue="))
+            .any(|next| is_focus_listing(&pct_decode(next)))
+    })
+}
+
+fn is_focus_listing(url: &str) -> bool {
+    use crate::native_host_install::{CHROMIUM_EXT_ID, EDGE_ADDONS_EXT_ID};
+    let (folder, id) = match crate::block_page::hostname_of(url).as_deref() {
+        Some("chromewebstore.google.com") => ("/detail/", CHROMIUM_EXT_ID),
+        Some("microsoftedge.microsoft.com") => ("/detail/", EDGE_ADDONS_EXT_ID),
+        _ => return false,
+    };
+    let path = url.split(['?', '#']).next().unwrap_or("");
+    path.contains(folder) && path.split('/').any(|part| part == id)
+}
+
 // ---- Focus's confirmation -------------------------------------------------
 
 /// The host rewrites the confirmation this often while Focus stays connected.
 pub(crate) const CONFIRM_EVERY: Duration = Duration::from_secs(2);
+/// Older than this and Focus is taken to be gone. Two browser profiles can
+/// share one file, so a closing host leaves it to go stale, not deletes it.
+const CONFIRM_FRESH: Duration = Duration::from_secs(6);
+
 #[derive(Serialize, Deserialize)]
 struct Confirmation {
     hiding: Vec<String>,
@@ -82,6 +137,187 @@ pub(crate) fn confirm(data_path: &Path, browser: &str, hiding: &[String]) -> std
         hiding: hiding.to_vec(),
     })?;
     std::fs::write(confirmation_path(data_path, browser), bytes)
+}
+
+/// The parts Focus in `browser` recently confirmed that it hides.
+#[cfg(any(target_os = "macos", test))]
+fn confirmed(data_path: &Path, browser: &str) -> Vec<String> {
+    read_confirmation(&confirmation_path(data_path, browser), CONFIRM_FRESH)
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn read_confirmation(path: &Path, max_age: Duration) -> Vec<String> {
+    let fresh = std::fs::metadata(path)
+        .and_then(|meta| meta.modified())
+        .ok()
+        .and_then(|at| at.elapsed().ok())
+        .is_some_and(|age| age < max_age);
+    fresh
+        .then(|| std::fs::read(path).ok())
+        .flatten()
+        .and_then(|raw| serde_json::from_slice::<Confirmation>(&raw).ok())
+        .map(|confirmation| confirmation.hiding)
+        .unwrap_or_default()
+}
+
+#[cfg(any(target_os = "macos", test))]
+pub(crate) use plan::*;
+
+#[cfg(any(target_os = "macos", test))]
+mod plan {
+    use std::collections::HashSet;
+    use std::time::Instant;
+
+    use super::*;
+    use crate::block_page::{
+        hostname_of, is_block_page_url, original_url_from_block_page, pct_encode, Tab, TabAction,
+    };
+
+    /// How long Focus gets to answer before the site closes. Covers the start
+    /// of a class and a browser that has just opened, where the page would
+    /// otherwise flash up and go away again.
+    pub(crate) const GRACE: Duration = Duration::from_secs(6);
+
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub(crate) enum FocusState {
+        Ready,
+        Missing,
+    }
+
+    #[derive(Debug, Clone)]
+    pub(crate) struct ClassFocus {
+        pub(crate) hiding: ClassHiding,
+        pub(crate) browser: &'static str,
+        /// `Ready` once Focus hides every part. Until then a site opens as soon
+        /// as its own parts are among `confirmed`.
+        pub(crate) state: FocusState,
+        pub(crate) confirmed: Vec<String>,
+    }
+
+    impl ClassFocus {
+        pub(crate) fn new(
+            hiding: ClassHiding,
+            browser: &'static str,
+            confirmed: Vec<String>,
+        ) -> Self {
+            let state = if hiding.parts.iter().all(|p| confirmed.contains(&p.key())) {
+                FocusState::Ready
+            } else {
+                FocusState::Missing
+            };
+            Self {
+                hiding,
+                browser,
+                state,
+                confirmed,
+            }
+        }
+
+        fn parts_on(&self, url: &str) -> Vec<&HiddenPart> {
+            let site = site_of(url);
+            self.hiding
+                .parts
+                .iter()
+                .filter(|part| site.as_ref() == Some(&part.site))
+                .collect()
+        }
+
+        /// Whether the class hides anything at this address. Other addresses
+        /// only follow the class's website list.
+        pub(crate) fn hides_on(&self, url: &str) -> bool {
+            !self.parts_on(url).is_empty()
+        }
+
+        /// Why the student cannot have this address yet, if so.
+        pub(crate) fn reason(&self, url: &str, private: bool) -> Option<&'static str> {
+            let parts = self.parts_on(url);
+            if parts.is_empty() {
+                return None;
+            }
+            if private {
+                return Some("private");
+            }
+            match self.state {
+                FocusState::Ready => None,
+                FocusState::Missing => parts
+                    .iter()
+                    .any(|part| !self.confirmed.contains(&part.key()))
+                    .then_some("missing"),
+            }
+        }
+    }
+
+    /// Whether Focus still has time to answer before its site closes.
+    /// `missing_since` is when it was first found missing in this browser.
+    pub(crate) fn still_waiting(missing_since: Option<Instant>, now: Instant) -> bool {
+        missing_since.map_or(true, |at| now.saturating_duration_since(at) < GRACE)
+    }
+
+    /// `None` when the class hides nothing.
+    pub(crate) fn class_focus(data_path: &Path, browser: &'static str) -> Option<ClassFocus> {
+        let hiding = current(data_path)?;
+        Some(ClassFocus::new(
+            hiding,
+            browser,
+            confirmed(data_path, browser),
+        ))
+    }
+
+    /// The address as a part names it: Focus treats these three as one site.
+    fn site_of(url: &str) -> Option<String> {
+        let lower = url.to_ascii_lowercase();
+        if !lower.starts_with("http://") && !lower.starts_with("https://") {
+            return None;
+        }
+        let host = hostname_of(&lower)?;
+        let bare = host
+            .strip_prefix("www.")
+            .or_else(|| host.strip_prefix("m."))
+            .unwrap_or(&host);
+        Some(bare.to_owned())
+    }
+
+    /// The block page's address with what it needs to help the student along.
+    pub(crate) fn page_url(page: &str, original: &str, class: &ClassFocus, why: &str) -> String {
+        format!(
+            "{page}?u={}&source=classroom&name={}&endsAt={}&focus={why}&browser={}",
+            pct_encode(original),
+            pct_encode(&class.hiding.name),
+            class.hiding.ends_at,
+            class.browser,
+        )
+    }
+
+    /// Adjust the ordinary plan for one browser. `missing_since` is when Focus
+    /// was first found missing there. `private` names its private windows,
+    /// where extensions do not run unless the student turns that on.
+    pub(crate) fn adjust(
+        tabs: &[Tab],
+        actions: &mut Vec<TabAction>,
+        page: &str,
+        class: &ClassFocus,
+        missing_since: Option<Instant>,
+        private: &HashSet<String>,
+        now: Instant,
+    ) {
+        let waiting = class.state == FocusState::Missing && still_waiting(missing_since, now);
+        for tab in tabs {
+            let this = |a: &TabAction| a.0 == tab.window_id && a.1 == tab.tab_ref;
+            let private = private.contains(&tab.window_id);
+            if is_block_page_url(&tab.url, page) {
+                let original = original_url_from_block_page(&tab.url);
+                if original.is_some_and(|url| class.reason(&url, private).is_some()) {
+                    actions.retain(|a| !this(a));
+                }
+            } else if let Some(why) = class.reason(&tab.url, private) {
+                let held = why == "missing" && waiting;
+                if !held && !actions.iter().any(this) {
+                    let target = page_url(page, &tab.url, class, why);
+                    actions.push((tab.window_id.clone(), tab.tab_ref, target));
+                }
+            }
+        }
+    }
 }
 
 #[cfg(test)]

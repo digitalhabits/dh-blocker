@@ -46,6 +46,11 @@ use redirect_retries::RedirectRetries;
 use crate::block_page::{is_block_page_url, plan_actions, Tab, TabAction};
 pub use crate::block_page::{url_is_blocked, web_enforcement_active};
 use crate::native_host::{self, BlockInfo};
+#[cfg(feature = "classroom")]
+use crate::{
+    block_page::original_url_from_block_page,
+    classroom_focus::{adjust, ClassFocus, FocusState},
+};
 
 /// How often we sweep running browsers. 1s keeps redirects feeling
 /// near-instant (type a blocked URL, get bounced within a tick) without
@@ -439,6 +444,9 @@ struct ScanState {
     restored_browsers: HashSet<SupportedBrowser>,
     last_full_pass: Option<Instant>,
     retries: HashMap<SupportedBrowser, RedirectRetries>,
+    /// Since when a class has waited for the Focus extension in each browser.
+    #[cfg(feature = "classroom")]
+    focus_missing: HashMap<SupportedBrowser, Instant>,
 }
 
 fn tick(
@@ -483,6 +491,15 @@ trait AutomationIo {
         denied_retry: Duration,
         now: Instant,
     );
+    /// What the class hides, and whether Focus does so in this browser.
+    #[cfg(feature = "classroom")]
+    fn class_focus(&mut self, _browser: SupportedBrowser) -> Option<ClassFocus> {
+        None
+    }
+    #[cfg(feature = "classroom")]
+    fn private_windows(&mut self, _browser: SupportedBrowser) -> HashSet<String> {
+        HashSet::new()
+    }
 }
 
 struct ProductionAutomationIo<'a> {
@@ -539,6 +556,78 @@ impl AutomationIo for ProductionAutomationIo<'_> {
     ) {
         set_perm_inner_at(self.app, shared, browser, state, denied_retry, now);
     }
+
+    #[cfg(feature = "classroom")]
+    fn class_focus(&mut self, browser: SupportedBrowser) -> Option<ClassFocus> {
+        let path = crate::commands::canonical_data_path(self.app)?;
+        let class = crate::classroom_focus::class_focus(&path, browser.settings_key())?;
+        if class.state == FocusState::Missing {
+            if let Some(target) = host_target(browser) {
+                crate::native_host_install::open_class_host(target);
+            }
+        }
+        Some(class)
+    }
+
+    #[cfg(feature = "classroom")]
+    fn private_windows(&mut self, browser: SupportedBrowser) -> HashSet<String> {
+        private_windows(browser)
+    }
+}
+
+/// Safari has no native-messaging file: Focus reaches Classroom another way
+/// there (see `classroom_focus`).
+#[cfg(feature = "classroom")]
+fn host_target(browser: SupportedBrowser) -> Option<crate::native_host_install::BrowserTarget> {
+    use crate::native_host_install::BrowserTarget;
+    match browser {
+        SupportedBrowser::Chrome => Some(BrowserTarget::Chrome),
+        SupportedBrowser::Edge => Some(BrowserTarget::Edge),
+        SupportedBrowser::Brave => Some(BrowserTarget::Brave),
+        SupportedBrowser::Safari => None,
+    }
+}
+
+/// Ids of the browser's private windows. Extensions do not run there unless
+/// the user turns that on, so a class's hiding would not apply. Safari does
+/// not say, and an unanswered question counts as "not private".
+#[cfg(feature = "classroom")]
+fn private_windows(browser: SupportedBrowser) -> HashSet<String> {
+    if browser == SupportedBrowser::Safari {
+        return HashSet::new();
+    }
+    match run_osascript(&private_windows_script(browser)) {
+        Ok(out) => out.lines().map(|id| id.trim().to_owned()).collect(),
+        Err(error) => {
+            log::debug!("classroom: window modes for {}: {error:?}", browser.label());
+            HashSet::new()
+        }
+    }
+}
+
+#[cfg(feature = "classroom")]
+fn private_windows_script(browser: SupportedBrowser) -> String {
+    format!(
+        r#"on run
+  set _out to ""
+  if application "{app}" is running then
+    with timeout of {timeout} seconds
+      tell application "{app}"
+        set _ids to id of every window
+        repeat with _ref in _ids
+          set _wid to contents of _ref
+          try
+            if (mode of window id _wid) is "incognito" then set _out to _out & (_wid as text) & linefeed
+          end try
+        end repeat
+      end tell
+    end timeout
+  end if
+  return _out
+end run"#,
+        app = browser.applescript_name(),
+        timeout = OSASCRIPT_TIMEOUT.as_secs()
+    )
 }
 
 fn tick_with_io<I: AutomationIo>(
@@ -616,6 +705,9 @@ fn tick_with_io<I: AutomationIo>(
         .collect::<Vec<_>>();
     if full_pass {
         scan.retries.retain(|browser, _| running.contains(browser));
+        #[cfg(feature = "classroom")]
+        scan.focus_missing
+            .retain(|browser, _| running.contains(browser));
     }
     if restore_pass {
         scan.restored_browsers
@@ -642,6 +734,37 @@ fn tick_with_io<I: AutomationIo>(
             Ok(tabs) => {
                 io.set_permission(shared, browser, PermState::Granted, Duration::ZERO, now);
                 let mut actions = plan_actions(&tabs, &blocks, block_page_url);
+                #[cfg(feature = "classroom")]
+                if let Some(class) = io.class_focus(browser).filter(|_| blocking_active) {
+                    let since = if class.state == FocusState::Missing {
+                        Some(*scan.focus_missing.entry(browser).or_insert(now))
+                    } else {
+                        scan.focus_missing.remove(&browser);
+                        None
+                    };
+                    // One more question to the browser, so only when it matters.
+                    let matters = tabs.iter().any(|tab| {
+                        class.hides_on(&tab.url)
+                            || original_url_from_block_page(&tab.url)
+                                .is_some_and(|url| class.hides_on(&url))
+                    });
+                    let private = if matters {
+                        io.private_windows(browser)
+                    } else {
+                        HashSet::new()
+                    };
+                    adjust(
+                        &tabs,
+                        &mut actions,
+                        block_page_url,
+                        &class,
+                        since,
+                        &private,
+                        now,
+                    );
+                } else {
+                    scan.focus_missing.remove(&browser);
+                }
                 let retries = scan.retries.entry(browser).or_default();
                 retries.observe(
                     &tabs,

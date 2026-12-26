@@ -260,6 +260,10 @@ pub fn url_is_blocked(url: &str, blocks: &[BlockInfo]) -> bool {
     if is_protected_host(&host) {
         return false;
     }
+    #[cfg(feature = "classroom")]
+    if crate::classroom_focus::is_focus_store_page(url) {
+        return false;
+    }
 
     // Blocklist blocks: URL matches → blocked.
     for b in blocks

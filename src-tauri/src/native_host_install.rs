@@ -43,7 +43,7 @@ pub fn chromium_extension_ids() -> Vec<String> {
     ids
 }
 
-#[derive(Debug, Clone, Copy, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub enum BrowserTarget {
     Chrome,
     Brave,
@@ -544,6 +544,71 @@ fn classroom_leaves_native_host_alone() -> bool {
     cfg!(feature = "classroom")
 }
 
+/// Let the Focus extension reach Classroom in this browser, under Classroom's
+/// own host name, once per browser and run. Only called once a class hides
+/// something: the file goes in the browser's folder, which other classes have
+/// no reason to touch.
+#[cfg(all(feature = "classroom", target_os = "macos"))]
+pub(crate) fn open_class_host(browser: BrowserTarget) {
+    static DONE: std::sync::Mutex<Vec<BrowserTarget>> = std::sync::Mutex::new(Vec::new());
+    let Ok(mut done) = DONE.lock() else { return };
+    if done.contains(&browser) {
+        return;
+    }
+    done.push(browser);
+    if let Err(error) = install_class_host(browser) {
+        log::warn!("classroom: Focus cannot connect in {browser:?}: {error}");
+    }
+}
+
+#[cfg(all(feature = "classroom", target_os = "macos"))]
+fn install_class_host(browser: BrowserTarget) -> std::io::Result<()> {
+    let dir = browser
+        .manifest_dir()
+        .ok_or_else(|| std::io::Error::other("cannot resolve manifest dir"))?;
+    let binary =
+        current_binary_path().ok_or_else(|| std::io::Error::other("cannot resolve current exe"))?;
+    let body = class_host_body(browser, &binary);
+    let path = dir.join(format!("{}.json", crate::classroom_focus::HOST_NAME));
+    let current = std::fs::read(&path)
+        .ok()
+        .and_then(|raw| serde_json::from_slice::<serde_json::Value>(&raw).ok());
+    if current.as_ref() == Some(&body) {
+        return Ok(());
+    }
+    std::fs::create_dir_all(&dir)?;
+    std::fs::write(path, serde_json::to_vec_pretty(&body)?)
+}
+
+#[cfg(all(feature = "classroom", target_os = "macos"))]
+fn class_host_body(browser: BrowserTarget, binary: &str) -> serde_json::Value {
+    let mut body = manifest_body(browser, binary);
+    body["name"] = json!(crate::classroom_focus::HOST_NAME);
+    body["description"] = json!("Digital Habits: Classroom");
+    body
+}
+
+#[cfg(all(test, feature = "classroom", target_os = "macos"))]
+#[test]
+fn classroom_never_takes_the_ordinary_blockers_host() {
+    let body = class_host_body(BrowserTarget::Chrome, "/Applications/Classroom");
+    assert_eq!(body["name"], "org.digitalhabits.classroom");
+    assert_ne!(body["name"], HOST_NAME);
+    assert_eq!(body["path"], "/Applications/Classroom");
+    let origins = body["allowed_origins"].to_string();
+    assert!(origins.contains(CHROMIUM_EXT_ID), "{origins}");
+}
+
+#[cfg(all(feature = "classroom", target_os = "macos"))]
+fn uninstall_class_hosts() {
+    for browser in BrowserTarget::all() {
+        if let Some(dir) = browser.manifest_dir() {
+            let name = format!("{}.json", crate::classroom_focus::HOST_NAME);
+            let _ = std::fs::remove_file(dir.join(name));
+        }
+    }
+}
+
 #[cfg(target_os = "macos")]
 pub fn install() -> std::io::Result<()> {
     log::info!("native_host_install::install() skipped on macOS — Firefox setup is manual");
@@ -771,6 +836,8 @@ fn install_targets() -> Vec<BrowserTarget> {
 /// `install()` call definitely re-writes (uninstall is rare and the
 /// re-write cost on the next install is acceptable).
 pub fn uninstall() -> std::io::Result<()> {
+    #[cfg(all(feature = "classroom", target_os = "macos"))]
+    uninstall_class_hosts();
     for browser in install_targets() {
         if let Err(e) = uninstall_one(browser) {
             log::warn!("native-host uninstall for {browser:?} failed: {e}");
