@@ -288,12 +288,34 @@ pub fn url_is_blocked(url: &str, blocks: &[BlockInfo]) -> bool {
             native_host::blocklist_mode_is_allowlist(&b.mode)
                 && b.domains.iter().any(|d| domain_matches(&host, d))
         });
+        #[cfg(feature = "classroom")]
+        let allowed = allowed || is_sign_in_host(&host);
         if !allowed {
             return true;
         }
     }
 
     false
+}
+
+/// Where the sites schools use send a student to sign in. An allow list opens
+/// these as well: the teacher allowed the site, and nobody would think to add
+/// its sign-in page. They hold nothing else to do, so this errs towards
+/// permitting. A school's own sign-in address must still be added by hand.
+#[cfg(feature = "classroom")]
+fn is_sign_in_host(host: &str) -> bool {
+    const HOSTS: &[&str] = &[
+        "accounts.google.com",
+        "accounts.youtube.com",
+        "login.microsoftonline.com",
+        "login.microsoft.com",
+        "login.live.com",
+        "appleid.apple.com",
+        "unilogin.dk",
+        "nemlog-in.dk",
+        "mitid.dk",
+    ];
+    HOSTS.iter().any(|h| domain_matches(host, h))
 }
 
 pub(crate) fn domain_matches(host: &str, domain: &str) -> bool {
@@ -628,6 +650,31 @@ mod tests {
             ends_at: None,
             started_at: None,
         }]
+    }
+
+    /// A class that allows Google Docs is no use to a student who cannot reach
+    /// the page where they sign in to it.
+    #[cfg(feature = "classroom")]
+    #[test]
+    fn students_can_sign_in_to_the_sites_a_class_allows() {
+        let mut allow = blocklist(&["docs.google.com"]);
+        allow[0].mode = "allowlist".into();
+        for page in [
+            "https://accounts.google.com/v3/signin/identifier?continue=https://docs.google.com/",
+            "https://login.microsoftonline.com/common/oauth2/v2.0/authorize",
+            "https://broker.unilogin.dk/auth/realms/broker",
+        ] {
+            assert!(!url_is_blocked(page, &allow), "{page}");
+        }
+        assert!(url_is_blocked("https://www.google.com/search?q=x", &allow));
+        assert!(url_is_blocked("https://myaccount.google.com/", &allow));
+        assert!(url_is_blocked(
+            "https://accounts.google.com.evil.example/",
+            &allow
+        ));
+        // What a class blocks by name stays blocked.
+        let block = blocklist(&["accounts.google.com"]);
+        assert!(url_is_blocked("https://accounts.google.com/", &block));
     }
 
     #[test]

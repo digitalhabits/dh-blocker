@@ -94,11 +94,6 @@ pub fn run() -> ! {
         }
     };
 
-    // Push once on connect.
-    let (domains, blocks) = derive_payload(&data_path);
-    let mut expiry = allowlist_expiry(&blocks);
-    send_payload(&domains, &blocks, false);
-
     // Background refresh: file-watch + 30 s poll. Read stdin on its
     // own thread so native-host updates do not depend on the extension
     // sending heartbeat messages. Native messaging is commonly quiet
@@ -111,9 +106,21 @@ pub fn run() -> ! {
     // the app's foreground grant only lasts until the user's next input.
     let (slow, fast) = (Duration::from_secs(2), Duration::from_millis(250));
     spawn_file_watcher(&data_path, slow, tx.clone(), || HostEvent::Refresh);
+    #[cfg(feature = "classroom")]
+    spawn_file_watcher(
+        &crate::classroom_policy::room_path(&data_path),
+        slow,
+        tx.clone(),
+        || HostEvent::Refresh,
+    );
     spawn_file_watcher(&settings_path, fast, tx.clone(), || HostEvent::OpenSettings);
     spawn_poller(tx.clone());
     spawn_stdin_reader(tx);
+
+    // Push once on connect.
+    let (domains, blocks) = derive_payload(&data_path);
+    let mut expiry = next_deadline(&blocks);
+    send_payload(&domains, &blocks, false);
 
     // On any refresh signal (file-watch or poll tick), re-derive and
     // push. Stdin events only keep lifecycle/logging wired up.
@@ -128,7 +135,7 @@ pub fn run() -> ! {
             Ok(HostEvent::Refresh) | Err(mpsc::RecvTimeoutError::Timeout) => {
                 log_to_file("refresh signal; deriving payload");
                 let (domains, blocks) = derive_payload(&data_path);
-                expiry = allowlist_expiry(&blocks);
+                expiry = next_deadline(&blocks);
                 send_payload(&domains, &blocks, false);
             }
             // A full payload, not a bare flag: older extensions replace their
@@ -136,7 +143,7 @@ pub fn run() -> ! {
             Ok(HostEvent::OpenSettings) => {
                 let key = std::fs::read_to_string(&settings_path).unwrap_or_default();
                 let (domains, blocks) = derive_payload(&data_path);
-                expiry = allowlist_expiry(&blocks);
+                expiry = next_deadline(&blocks);
                 send_payload(&domains, &blocks, opens_settings_for(&key, &launcher));
             }
             Ok(HostEvent::Recv(s)) => {
@@ -385,15 +392,13 @@ fn spawn_file_watcher(
     let path = path.to_path_buf();
     // We poll mtime rather than depend on the `notify` crate so this
     // module stays dependency-light and works identically on every OS.
-    std::thread::spawn(move || {
-        let mut last = mtime(&path);
-        loop {
-            std::thread::sleep(every);
-            let current = mtime(&path);
-            if current != last {
-                last = current;
-                let _ = tx.send(event());
-            }
+    let mut last = mtime(&path);
+    std::thread::spawn(move || loop {
+        std::thread::sleep(every);
+        let current = mtime(&path);
+        if current != last {
+            last = current;
+            let _ = tx.send(event());
         }
     });
 }
@@ -405,6 +410,21 @@ fn allowlist_expiry(blocks: &[BlockInfo]) -> Option<SystemTime> {
         .filter_map(|block| block.ends_at)
         .min()
         .and_then(|ms| UNIX_EPOCH.checked_add(Duration::from_millis(ms)))
+}
+
+/// When the rules next change by themselves: an allow block or the classroom
+/// ends. The host wakes then instead of waiting for the next poll.
+fn next_deadline(blocks: &[BlockInfo]) -> Option<SystemTime> {
+    let expiry = allowlist_expiry(blocks);
+    #[cfg(feature = "classroom")]
+    let expiry = expiry
+        .into_iter()
+        .chain(
+            classroom_deadline(blocks)
+                .and_then(|ms| UNIX_EPOCH.checked_add(Duration::from_millis(ms))),
+        )
+        .min();
+    expiry
 }
 
 fn spawn_poller(tx: mpsc::Sender<HostEvent>) {
@@ -472,6 +492,28 @@ type BlocklistMeta = (
 /// ascending by `endsAt`. This is the single source of truth for what the
 /// extension sees on every frame.
 pub fn derive_payload(data_path: &std::path::Path) -> (Vec<String>, Vec<BlockInfo>) {
+    #[cfg(feature = "classroom")]
+    if let Some(room) =
+        crate::classroom_policy::active_room(data_path, crate::classroom_policy::clock_ms())
+            .filter(|room| !room.websites.is_empty())
+    {
+        let info = classroom_block_info(&room);
+        // Personal rules cannot widen the room or block its required sites.
+        if room.is_allowlist() {
+            return (Vec::new(), vec![info]);
+        }
+        let (domains, mut blocks) = derive_personal_payload(data_path);
+        let mut domains: std::collections::BTreeSet<String> = domains.into_iter().collect();
+        domains.extend(info.domains.iter().cloned());
+        blocks.push(info);
+        blocks.sort_by_key(|b| b.ends_at.unwrap_or(u64::MAX));
+        return (domains.into_iter().collect(), blocks);
+    }
+    derive_personal_payload(data_path)
+}
+
+/// `derive_payload` without the classroom: only the user's own blocks.
+fn derive_personal_payload(data_path: &std::path::Path) -> (Vec<String>, Vec<BlockInfo>) {
     // mtime-keyed parse cache: this runs on every watcher/enforcer tick,
     // but the file only changes on user actions. The derivation below
     // stays live (it depends on now()); only the parse is cached.
@@ -606,6 +648,34 @@ pub fn derive_payload(data_path: &std::path::Path) -> (Vec<String>, Vec<BlockInf
     (domains.into_iter().collect(), blocks)
 }
 
+#[cfg(feature = "classroom")]
+fn classroom_block_info(room: &crate::classroom_policy::Room) -> BlockInfo {
+    BlockInfo {
+        blocklist_id: format!("classroom:{}", room.room_id),
+        name: Some(room.name.clone()),
+        emoji: None,
+        color: None,
+        mode: room.mode.as_str().to_string(),
+        domains: room
+            .websites
+            .iter()
+            .map(|site| normalize_website_entry(site))
+            .collect(),
+        apps: room.app_names().cloned().collect(),
+        source: "classroom",
+        ends_at: Some(room.ends_at),
+        started_at: Some(room.started_at),
+    }
+}
+
+#[cfg(feature = "classroom")]
+fn classroom_deadline(blocks: &[BlockInfo]) -> Option<u64> {
+    blocks
+        .iter()
+        .find(|block| block.source == "classroom")?
+        .ends_at
+}
+
 /// Backward-compatible wrapper that returns just the flat domain list.
 pub fn derive_blocklist(data_path: &std::path::Path) -> Vec<String> {
     derive_payload(data_path).0
@@ -616,6 +686,16 @@ pub fn derive_blocklist(data_path: &std::path::Path) -> Vec<String> {
 /// segments. App-only schedules (no websites) still contribute here
 /// even though `derive_payload` only surfaces domains.
 pub fn derive_blocked_apps(data_path: &std::path::Path) -> Vec<String> {
+    #[cfg(feature = "classroom")]
+    if let Some(room) =
+        crate::classroom_policy::active_room(data_path, crate::classroom_policy::clock_ms())
+    {
+        return desired_classroom_apps(data_path, &room).0;
+    }
+    derive_personal_blocked_apps(data_path)
+}
+
+pub(crate) fn derive_personal_blocked_apps(data_path: &std::path::Path) -> Vec<String> {
     let data = match crate::data_cache::read(data_path) {
         Some(d) => d,
         None => return vec![],
@@ -714,7 +794,19 @@ pub fn derive_blocked_apps(data_path: &std::path::Path) -> Vec<String> {
 /// Effective allowed-app set at `now()`. The website payload contains the
 /// same live manual allow blocks, including app-only spaces.
 pub fn derive_allowed_apps(data_path: &std::path::Path) -> Vec<String> {
-    derive_payload(data_path)
+    #[cfg(feature = "classroom")]
+    if let Some(room) =
+        crate::classroom_policy::active_room(data_path, crate::classroom_policy::clock_ms())
+    {
+        return desired_classroom_apps(data_path, &room).1;
+    }
+    derive_personal_allowed_apps(data_path)
+}
+
+/// The user's own allowed apps. Read from the personal payload, never from
+/// `derive_payload`: that one carries the classroom, whose apps are not theirs.
+pub(crate) fn derive_personal_allowed_apps(data_path: &std::path::Path) -> Vec<String> {
+    derive_personal_payload(data_path)
         .1
         .into_iter()
         .filter(|block| blocklist_mode_is_allowlist(&block.mode))
@@ -722,6 +814,70 @@ pub fn derive_allowed_apps(data_path: &std::path::Path) -> Vec<String> {
         .collect::<std::collections::BTreeSet<_>>()
         .into_iter()
         .collect()
+}
+
+#[cfg(feature = "classroom")]
+pub(crate) fn desired_classroom_apps(
+    data_path: &std::path::Path,
+    room: &crate::classroom_policy::Room,
+) -> (Vec<String>, Vec<String>, bool) {
+    use std::collections::BTreeSet;
+    let room_apps = room.app_names().cloned();
+    if room.is_allowlist() && !room.apps.is_empty() {
+        let allowed = room_apps.collect::<BTreeSet<_>>().into_iter().collect();
+        return (Vec::new(), allowed, true);
+    }
+    let blocked = derive_personal_blocked_apps(data_path)
+        .into_iter()
+        .chain(room_apps)
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    let allowed = derive_personal_allowed_apps(data_path);
+    let allowlist_active = !allowed.is_empty();
+    (blocked, allowed, allowlist_active)
+}
+
+/// Apps a classroom's allow list never hides, whatever the teacher listed:
+/// macOS System Settings, under its current and its older name.
+#[cfg(feature = "classroom")]
+const ROOM_ALWAYS_ALLOWED: &[&str] = &["System Settings", "System Preferences"];
+
+/// What the app watcher enforces during a classroom, as (quit, hidden,
+/// allowed, allow mode on). The room's own blocked apps are hidden, never
+/// quit: the teacher chose them, and a quit can cost a student unsaved work.
+/// An app the student also blocks for themself stays on the quit list, as
+/// that choice was theirs.
+#[cfg(feature = "classroom")]
+pub(crate) fn classroom_watcher_apps(
+    data_path: &std::path::Path,
+    room: &crate::classroom_policy::Room,
+) -> (Vec<String>, Vec<String>, Vec<String>, bool) {
+    let (blocked, mut allowed, allowlist_active) = desired_classroom_apps(data_path, room);
+    if room.is_allowlist() {
+        // A student needs Wi-Fi, sound and display settings in class, and a
+        // teacher's list will never think to name them. A student's own allow
+        // space still hides System Settings: that choice was theirs.
+        //
+        // Failure direction: this leaves the place where website blocking can
+        // be switched off within reach. The teacher's page shows that as
+        // "Websites not blocked", so it is seen rather than prevented.
+        if allowlist_active {
+            allowed.extend(ROOM_ALWAYS_ALLOWED.iter().map(|app| app.to_string()));
+        }
+        return (blocked, Vec::new(), allowed, allowlist_active);
+    }
+    let personal = derive_personal_blocked_apps(data_path);
+    let hidden: Vec<String> = room
+        .app_names()
+        .filter(|app| !personal.contains(app))
+        .cloned()
+        .collect();
+    let quit = blocked
+        .into_iter()
+        .filter(|app| !hidden.contains(app))
+        .collect();
+    (quit, hidden, allowed, allowlist_active)
 }
 
 #[derive(Debug, Clone, Copy)]

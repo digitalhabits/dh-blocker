@@ -325,14 +325,32 @@ fn should_filter_process(process_name: &str) -> bool {
 
 #[cfg(target_os = "macos")]
 fn list_installed_apps_macos() -> Result<Vec<InstalledApp>, String> {
+    // A classroom can name Apple's own apps (Messages, Notes, Calculator),
+    // which live under /System, so Classroom looks there too. The ordinary
+    // picker keeps to /Applications.
+    let dirs: &[&str] = if cfg!(feature = "classroom") {
+        &[
+            "/Applications",
+            "/System/Applications",
+            "/System/Applications/Utilities",
+        ]
+    } else {
+        &["/Applications"]
+    };
+    Ok(macos_apps_in(dirs))
+}
+
+#[cfg(target_os = "macos")]
+fn macos_apps_in(dirs: &[&str]) -> Vec<InstalledApp> {
     use std::collections::HashSet;
-    use std::path::Path;
 
     let mut apps: Vec<InstalledApp> = Vec::new();
     let mut seen: HashSet<String> = HashSet::new();
 
-    let apps_dir = Path::new("/Applications");
-    if let Ok(entries) = std::fs::read_dir(apps_dir) {
+    for apps_dir in dirs {
+        let Ok(entries) = std::fs::read_dir(apps_dir) else {
+            continue;
+        };
         for entry in entries.flatten() {
             let path = entry.path();
             if path.extension().and_then(|e| e.to_str()) == Some("app") {
@@ -362,7 +380,7 @@ fn list_installed_apps_macos() -> Result<Vec<InstalledApp>, String> {
             .to_lowercase()
             .cmp(&b.display_name.to_lowercase())
     });
-    Ok(apps)
+    apps
 }
 
 #[cfg(target_os = "macos")]
@@ -389,4 +407,27 @@ fn should_filter_macos(name: &str) -> bool {
         "system information",
     ];
     filtered.iter().any(|f| lower.contains(f))
+}
+
+#[cfg(all(test, target_os = "macos"))]
+mod macos_scan_tests {
+    use super::macos_apps_in;
+
+    #[test]
+    fn finds_apps_in_every_folder_given_and_skips_missing_ones() {
+        let root = std::env::temp_dir().join(format!("dh-apps-scan-{}", std::process::id()));
+        let (user, system) = (root.join("user"), root.join("system"));
+        std::fs::create_dir_all(user.join("Zoom.app")).unwrap();
+        std::fs::create_dir_all(system.join("Messages.app")).unwrap();
+        let missing = root.join("missing");
+        let dirs = [&user, &missing, &system].map(|dir| dir.to_str().unwrap());
+
+        let names: Vec<_> = macos_apps_in(&dirs)
+            .into_iter()
+            .map(|app| app.display_name)
+            .collect();
+        assert_eq!(names, vec!["Messages", "Zoom"]);
+
+        std::fs::remove_dir_all(root).unwrap();
+    }
 }

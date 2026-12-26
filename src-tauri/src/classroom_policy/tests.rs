@@ -1,4 +1,7 @@
 use super::*;
+use crate::native_host::{
+    classroom_watcher_apps, derive_allowed_apps, derive_blocked_apps, derive_payload,
+};
 use serde_json::json;
 
 static FIXTURES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
@@ -118,6 +121,75 @@ fn checks_teacher_code_locally_and_keeps_leading_zeroes() {
 }
 
 #[test]
+fn allow_room_replaces_both_personal_lists_and_expiry_restores_current_policy() {
+    let fixture = Fixture::new();
+    let mut room = fixture.room(Mode::Allowlist, &["www.lesson.example"], &["Lesson Tool"]);
+    fixture.join(&room);
+    let (blocked, blocks) = derive_payload(&fixture.path);
+    assert!(blocked.is_empty());
+    assert_eq!(blocks.len(), 1);
+    assert_eq!(blocks[0].domains, vec!["lesson.example"]);
+    assert_eq!(blocks[0].source, "classroom");
+    assert!(derive_blocked_apps(&fixture.path).is_empty());
+    assert_eq!(derive_allowed_apps(&fixture.path), vec!["Lesson Tool"]);
+
+    fixture.personal("later.example");
+    assert_eq!(derive_payload(&fixture.path).1.len(), 1);
+    room.started_at -= 60_000;
+    room.ends_at = fixture.started_at;
+    fixture.write(&room_path(&fixture.path), &room);
+    let (blocked, blocks) = derive_payload(&fixture.path);
+    assert_eq!(blocked, vec!["later.example"]);
+    assert_eq!(blocks.len(), 2);
+    assert_eq!(derive_blocked_apps(&fixture.path), vec!["Lesson Tool"]);
+    assert_eq!(derive_allowed_apps(&fixture.path), vec!["Personal Tool"]);
+}
+
+#[test]
+fn allow_room_keeps_personal_app_policy_when_it_lists_only_sites() {
+    let fixture = Fixture::new();
+    fixture.join(&fixture.room(Mode::Allowlist, &["lesson.example"], &[]));
+    assert_eq!(derive_payload(&fixture.path).1.len(), 1);
+    assert_eq!(derive_blocked_apps(&fixture.path), vec!["Lesson Tool"]);
+    assert_eq!(derive_allowed_apps(&fixture.path), vec!["Personal Tool"]);
+}
+
+#[test]
+fn allow_room_keeps_personal_website_policy_when_it_lists_only_apps() {
+    let fixture = Fixture::new();
+    fixture.join(&fixture.room(Mode::Allowlist, &[], &["Lesson Tool"]));
+    let (blocked, blocks) = derive_payload(&fixture.path);
+    assert_eq!(blocked, vec!["lesson.example"]);
+    assert_eq!(blocks.len(), 2);
+    assert!(derive_blocked_apps(&fixture.path).is_empty());
+    assert_eq!(derive_allowed_apps(&fixture.path), vec!["Lesson Tool"]);
+}
+
+#[test]
+fn block_room_adds_to_personal_rules_and_survives_clearing_personal_state() {
+    let fixture = Fixture::new();
+    let room = fixture.room(Mode::Blocklist, &["room.example"], &["Room Tool"]);
+    fixture.join(&room);
+    assert_eq!(
+        derive_payload(&fixture.path).0,
+        vec!["lesson.example", "room.example"]
+    );
+    assert_eq!(
+        derive_blocked_apps(&fixture.path),
+        vec!["Lesson Tool", "Room Tool"]
+    );
+    assert_eq!(derive_allowed_apps(&fixture.path), vec!["Personal Tool"]);
+
+    fixture.write(
+        &fixture.path,
+        &json!({ "settings": { "eulaAcceptedRevision": EULA_REVISION } }),
+    );
+    assert_eq!(derive_payload(&fixture.path).0, vec!["room.example"]);
+    assert_eq!(derive_blocked_apps(&fixture.path), vec!["Room Tool"]);
+    assert!(derive_allowed_apps(&fixture.path).is_empty());
+}
+
+#[test]
 fn the_code_always_opens_the_way_out_and_typing_only_where_the_teacher_allows_it() {
     let salt = "0123456789abcdef";
     let hash = format!("{:x}", Sha256::digest(format!("{salt}:0123")));
@@ -169,4 +241,42 @@ fn wrong_codes_pause_further_tries() {
     guard.record(true, 80_000);
     guard.record(false, 80_001);
     assert!(!guard.locked(80_002));
+}
+
+#[test]
+fn a_classroom_hides_the_apps_it_blocks_and_quits_only_what_the_student_blocked() {
+    let fixture = Fixture::new();
+    // "Lesson Tool" is also on the student's own block list.
+    let room = fixture.room(
+        Mode::Blocklist,
+        &["room.example"],
+        &["Room Tool", "Lesson Tool"],
+    );
+    fixture.join(&room);
+    let (quit, hidden, allowed, allow_on) = classroom_watcher_apps(&fixture.path, &room);
+    assert_eq!(quit, ["Lesson Tool"]);
+    assert_eq!(hidden, ["Room Tool"]);
+    assert_eq!(allowed, ["Personal Tool"]);
+    assert!(allow_on);
+
+    // An allow-only classroom names nothing to hide: allow mode already hides the rest.
+    let allow_room = fixture.room(Mode::Allowlist, &[], &["Room Tool"]);
+    let (quit, hidden, allowed, allow_on) = classroom_watcher_apps(&fixture.path, &allow_room);
+    assert!(quit.is_empty() && hidden.is_empty());
+    // System Settings is never hidden by a room's allow list.
+    assert_eq!(
+        allowed,
+        ["Room Tool", "System Settings", "System Preferences"]
+    );
+    assert!(allow_on);
+}
+
+#[test]
+fn a_students_own_allow_space_still_hides_system_settings_in_a_room_that_only_blocks() {
+    let fixture = Fixture::new();
+    let room = fixture.room(Mode::Blocklist, &[], &["Room Tool"]);
+    fixture.join(&room);
+    let (_, _, allowed, allow_on) = classroom_watcher_apps(&fixture.path, &room);
+    assert!(allow_on);
+    assert_eq!(allowed, ["Personal Tool"]);
 }

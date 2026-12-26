@@ -24,6 +24,15 @@ pub(crate) enum Mode {
     Blocklist,
 }
 
+impl Mode {
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Self::Allowlist => "allowlist",
+            Self::Blocklist => "blocklist",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(
     tag = "type",
@@ -115,6 +124,16 @@ impl Room {
                 }
             }
     }
+
+    pub(crate) fn is_allowlist(&self) -> bool {
+        self.mode == Mode::Allowlist
+    }
+
+    pub(crate) fn app_names(&self) -> impl Iterator<Item = &String> {
+        self.apps
+            .iter()
+            .filter(|n| !crate::app_watcher::is_protected_app_name(n))
+    }
 }
 
 fn matches_leave_code(input: &str, salt: &str, hash: &str) -> bool {
@@ -188,6 +207,8 @@ pub(crate) fn classroom_load_room(app: AppHandle) -> Option<Room> {
 #[tauri::command]
 pub(crate) fn classroom_save_room(app: AppHandle, room: Room) -> Result<(), String> {
     save_room(&crate::commands::get_data_path(&app), &room, clock_ms())?;
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    crate::commands::app_blocking::sync_blocked_apps_from_disk(&app);
     Ok(())
 }
 
@@ -277,6 +298,8 @@ pub(crate) fn classroom_leave_room(
     if !leave_room_if(&path, join_epoch)? {
         return Ok(LeaveResult::Gone);
     }
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    crate::commands::app_blocking::sync_blocked_apps_from_disk(&app);
     Ok(LeaveResult::Left)
 }
 
