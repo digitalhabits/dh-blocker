@@ -530,8 +530,18 @@ pub fn native_host_is_current(_browser: BrowserTarget) -> bool {
 // process running, which locks the file the next build replaces and
 // takes the store app's host registration. MSIX still stages a copy
 // outside WindowsApps and registers that.
+//
+// Classroom never touches it at all. Both editions answer to the one host
+// name the extension calls, so a Classroom that registered itself would take
+// the ordinary Blocker's browser connection and silently stop its website
+// blocking; one that unregistered would do the same. Classroom blocks through
+// Automation and Accessibility only (see `blocking_method`).
 fn dev_build_leaves_native_host_alone() -> bool {
-    cfg!(all(target_os = "windows", debug_assertions))
+    cfg!(all(target_os = "windows", debug_assertions)) || classroom_leaves_native_host_alone()
+}
+
+fn classroom_leaves_native_host_alone() -> bool {
+    cfg!(feature = "classroom")
 }
 
 #[cfg(target_os = "macos")]
@@ -660,7 +670,7 @@ pub fn sync_extension_mode_native_hosts(
 /// unless `force` is true (explicit user refresh).
 #[cfg(target_os = "macos")]
 pub fn sync_firefox_native_host(force: bool) -> std::io::Result<()> {
-    if !crate::profile_scan::firefox_app_installed() {
+    if classroom_leaves_native_host_alone() || !crate::profile_scan::firefox_app_installed() {
         return Ok(());
     }
     let binary =
@@ -837,6 +847,9 @@ fn clear_startup_install_marker() {
 
 #[cfg(not(target_os = "windows"))]
 fn install_one(browser: BrowserTarget, binary: &str) -> std::io::Result<()> {
+    if classroom_leaves_native_host_alone() {
+        return Ok(());
+    }
     let dir = browser
         .manifest_dir()
         .ok_or_else(|| std::io::Error::other("cannot resolve manifest dir"))?;
@@ -857,6 +870,9 @@ fn install_one(browser: BrowserTarget, binary: &str) -> std::io::Result<()> {
 
 #[cfg(not(target_os = "windows"))]
 fn uninstall_one(browser: BrowserTarget) -> std::io::Result<()> {
+    if classroom_leaves_native_host_alone() {
+        return Ok(());
+    }
     let dir = browser
         .manifest_dir()
         .ok_or_else(|| std::io::Error::other("cannot resolve manifest dir"))?;
@@ -875,6 +891,9 @@ fn uninstall_one(browser: BrowserTarget) -> std::io::Result<()> {
 
 #[cfg(target_os = "windows")]
 fn install_one(browser: BrowserTarget, binary: &str) -> std::io::Result<()> {
+    if classroom_leaves_native_host_alone() {
+        return Ok(());
+    }
     // 1. Write the manifest to %LOCALAPPDATA%\Digital Habits Blocker\native-host\.
     let dir = browser
         .manifest_dir()
@@ -895,6 +914,9 @@ fn install_one(browser: BrowserTarget, binary: &str) -> std::io::Result<()> {
 
 #[cfg(target_os = "windows")]
 fn uninstall_one(browser: BrowserTarget) -> std::io::Result<()> {
+    if classroom_leaves_native_host_alone() {
+        return Ok(());
+    }
     // Remove registry key + manifest file.
     let _ = delete_hkcu_key(&registry_key_path(browser));
     if let Some(dir) = browser.manifest_dir() {

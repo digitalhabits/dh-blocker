@@ -42,7 +42,20 @@ pub fn path() -> Option<PathBuf> {
 
 #[cfg(target_os = "macos")]
 pub fn blocklist_path() -> Option<PathBuf> {
+    // Both editions share this folder, and the mirror is the ordinary Blocker's.
+    // Classroom never blocks through an extension, so without this it would
+    // delete the file as unused, and Safari would stop blocking for that Blocker.
+    if cfg!(feature = "classroom") {
+        return None;
+    }
     path().map(|dir| dir.join(BLOCKLIST_FILENAME))
+}
+
+#[cfg(all(test, target_os = "macos", feature = "classroom"))]
+#[test]
+fn classroom_leaves_the_ordinary_blockers_mirror_alone() {
+    assert_eq!(blocklist_path(), None);
+    assert!(remove_blocklist_mirror().is_ok());
 }
 
 #[cfg(all(target_os = "macos", feature = "system-test"))]

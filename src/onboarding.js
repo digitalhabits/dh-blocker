@@ -3,7 +3,7 @@
 import { state, appState } from './state.js';
 import { invoke } from '@tauri-apps/api/core';
 import { tSettings } from './i18n.js';
-import { SHOWS_REBRAND_NOTICE } from '@app-edition';
+import { AUTOMATION_ONLY, SHOWS_REBRAND_NOTICE } from '@app-edition';
 import { hasSeenAnyOnboarding, saveData } from './persistence.js';
 import {
     AUTOMATION_BROWSER_KEYS, BROWSER_STORE_LINKS, bannerHeadlineKey, browserIconUrl,
@@ -315,6 +315,8 @@ export function migrationEnforcementDescHtml(firefoxInstalled = enforcementCopyF
 }
 
 export function settingsEnforcementHintHtml(firefoxInstalled = enforcementCopyFirefoxInstalled) {
+    // Classroom never uses the extension, so only the Automation wording applies.
+    if (AUTOMATION_ONLY) return tSettings('settingsEnforcementRowHintMacAutomation');
     if (!state.isMacOSDesktop) {
         return tSettings('settingsEnforcementRowHintExtension') + enforcementExtensionOnlyNote();
     }

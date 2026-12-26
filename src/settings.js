@@ -12,6 +12,7 @@ import { tauriAPI, openUrl } from './tauri-api.js';
 import { tSettings, tSettingsFmt } from './i18n.js';
 import { invoke } from '@tauri-apps/api/core';
 import { message } from '@tauri-apps/plugin-dialog';
+import { AUTOMATION_ONLY } from '@app-edition';
 import logoReddFocusUrl from './images/logo-reddfocus.svg';
 import { escapeHtml } from './utils.js';
 import { DEFAULT_OVERRIDE_WORDS, MAX_OVERRIDE_WORDS_DESKTOP, MAX_OVERRIDE_WORDS_SETTING_STEP, MIN_MAX_OVERRIDE_WORDS_SETTING, getDifficultyTypingCharCount, getMaxOverrideWords, getOverrideEstimatedMinutes, normalizeMaxOverrideWordsSetting, normalizeOverrideCount } from './override-challenge.js';
@@ -853,7 +854,8 @@ export function syncUninstallConfirmModal(browsers) {
     applyUninstallConfirmModalStaticCopy();
     const callout = document.getElementById('uninstall-firefox-callout');
     if (!callout) return;
-    const showFirefox = !!(browsers && firefoxHasReddFocusExtension(browsers.firefox));
+    // Classroom does not use the extension, so it has nothing to say about it.
+    const showFirefox = !AUTOMATION_ONLY && !!(browsers && firefoxHasReddFocusExtension(browsers.firefox));
     callout.classList.toggle('hidden', !showFirefox);
 }
 
