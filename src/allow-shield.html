@@ -128,6 +128,24 @@
             text-overflow: ellipsis;
             white-space: nowrap;
         }
+        /* The Classroom edition's "Classroom ends" row, laid out like the
+           detail rows on the website block page. */
+        #ends {
+            display: flex;
+            justify-content: space-between;
+            align-items: baseline;
+            gap: 12px;
+            margin: 0 0 24px;
+            padding-top: 18px;
+            border-top: 1px solid var(--card-border);
+            font-size: 14px;
+            text-align: left;
+        }
+        #ends-label { opacity: 0.75; }
+        #ends-value {
+            font-weight: 500;
+            font-variant-numeric: tabular-nums;
+        }
         #desktop-btn {
             display: block;
             width: 100%;
@@ -155,6 +173,10 @@
                 <span id="pill-emoji" aria-hidden="true" hidden></span>
                 <span id="pill-name"></span>
             </span>
+        </div>
+        <div id="ends" hidden>
+            <span id="ends-label"></span>
+            <span id="ends-value"></span>
         </div>
         <button id="desktop-btn" type="button"></button>
     </main>

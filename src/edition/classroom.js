@@ -127,6 +127,15 @@ export function editionHoldsUninstall(now = Date.now()) {
     return !!activeRoom(now);
 }
 
+export function editionWarningSpace(now) {
+    const room = activeRoom(now);
+    if (!room?.apps.length) return null;
+    const { roomId, name, mode, apps } = room;
+    // Past the first minute the card follows a rule change or restart, not the join.
+    const updated = now - room.startedAt > 60_000;
+    return { blocklist: { id: `classroom:${roomId}`, name, mode, apps, classroomUpdated: updated }, source: 'classroom' };
+}
+
 // --- Tabs and the status card ---------------------------------------------
 
 function showTab(next) {

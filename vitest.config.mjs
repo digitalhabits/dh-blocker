@@ -18,6 +18,12 @@ export default defineConfig(({ mode }) => ({
                 mode === 'classroom' ? './src/edition/classroom.js' : './src/edition/regular.js',
                 import.meta.url,
             )),
+            // The full-screen cover's edition half, kept apart so the cover
+            // window does not load the whole Classroom panel.
+            '@app-edition-shield': fileURLToPath(new URL(
+                mode === 'classroom' ? './src/edition/classroom-shield.js' : './src/edition/regular-shield.js',
+                import.meta.url,
+            )),
         },
     },
     define: {

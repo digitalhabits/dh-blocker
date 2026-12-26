@@ -637,7 +637,9 @@ non-destructively (`sweep_allowlist`) rather than quit:
   Nothing is escalated to `SIGKILL`. Deliberately left usable: an app that
   ignores a hide request without being full screen (asked again each sweep),
   a full-screen app on a display that does not have focus, and on Windows an
-  elevated app, which cannot be minimised and has no cover.
+  elevated app, which cannot be minimised and has no cover. Normal hides
+  emit a brief notice to the floating indicator, once per app while it stays
+  frontmost, so hiding feels intentional.
 
 Same enforcement model on macOS and Windows; only process enumeration and
 hide/quit primitives differ. Linux has no app watcher (no-op).

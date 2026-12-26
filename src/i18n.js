@@ -507,6 +507,7 @@ export const SETTINGS_TRANSLATIONS = {
         allowIndicatorNoWebsitesLeft: 'None. Another focus space blocks the listed websites.',
         allowIndicatorNoAppsLeft: 'None. Another focus space blocks the listed apps.',
         allowIndicatorDismiss: 'Hide until this focus session ends',
+        allowIndicatorHiddenNotice: '{app} tucked away',
         allowShieldHeading: 'Blocked by Digital Habits: Blocker',
         allowShieldBody: '{app} isn\'t one of the apps you\'ve allowed yourself to use.',
         allowShieldReturnToDesktop: 'Return to desktop',
@@ -553,8 +554,15 @@ export const SETTINGS_TRANSLATIONS = {
             '<strong>{blocklist}</strong> are starting — time to wrap up.<br>When you click <strong>{letsGo}</strong>, we’ll give you 30 seconds to save your work in {apps}, then we’ll close it for you.',
         appBlockingWarningSummaryMultiPluralHtml:
             '<strong>{blocklist}</strong> are starting — time to wrap up.<br>When you click <strong>{letsGo}</strong>, we’ll give you 30 seconds to save your work in {apps}, then we’ll close them for you.',
+        // Classroom: the room's rules changed, or the app restarted mid-lesson.
+        appBlockingWarningUpdatedHeadingHtml: '<strong>{name}</strong> has been updated',
+        appBlockingWarningUpdatedSummarySingleHtml:
+            '<strong>{blocklist}</strong> now blocks {apps}.<br>When you click <strong>{letsGo}</strong>, we’ll give you 30 seconds to save your work, then we’ll close it for you.',
+        appBlockingWarningUpdatedSummaryMultiHtml:
+            '<strong>{blocklist}</strong> now blocks {apps}.<br>When you click <strong>{letsGo}</strong>, we’ll give you 30 seconds to save your work, then we’ll close them for you.',
+        appBlockingAllowlistUpdatedIntroHtml: '<strong>{name}</strong> now only allows these apps:',
         appBlockingAllowlistIntro:
-            'Your device will become a toolkit with just the apps you\'ve allowed yourself to use.',
+            'Your device will be a toolkit with just the apps you\'ve allowed yourself to use:',
         appBlockingAllowlistActionNoWarnedHtml:
             'When you click <strong>{letsGo}</strong>, all other apps will be hidden when you try to open them.',
         appBlockingAllowlistActionSingleWarnedHtml:
@@ -1516,6 +1524,7 @@ export const SETTINGS_TRANSLATIONS = {
         allowIndicatorNoWebsitesLeft: 'Ingen. Et andet fokusrum blokerer de valgte hjemmesider.',
         allowIndicatorNoAppsLeft: 'Ingen. Et andet fokusrum blokerer de valgte apps.',
         allowIndicatorDismiss: 'Skjul indtil denne fokussession slutter',
+        allowIndicatorHiddenNotice: '{app} er skjult',
         allowShieldHeading: 'Blokeret af Digital Habits: Blocker',
         allowShieldBody: '{app} er ikke en af de apps, du har givet dig selv lov til at bruge.',
         allowShieldReturnToDesktop: 'Tilbage til skrivebordet',
@@ -1562,8 +1571,14 @@ export const SETTINGS_TRANSLATIONS = {
             '<strong>{blocklist}</strong> starter — tid til at runde af.<br>Når du klikker på <strong>{letsGo}</strong>, får du 30 sekunder til at gemme dit arbejde i {apps}, derefter lukkes den ned.',
         appBlockingWarningSummaryMultiPluralHtml:
             '<strong>{blocklist}</strong> starter — tid til at runde af.<br>Når du klikker på <strong>{letsGo}</strong>, får du 30 sekunder til at gemme dit arbejde i {apps}, derefter lukkes de ned.',
+        appBlockingWarningUpdatedHeadingHtml: '<strong>{name}</strong> er blevet opdateret',
+        appBlockingWarningUpdatedSummarySingleHtml:
+            '<strong>{blocklist}</strong> blokerer nu {apps}.<br>Når du klikker på <strong>{letsGo}</strong>, får du 30 sekunder til at gemme dit arbejde, derefter lukkes den ned.',
+        appBlockingWarningUpdatedSummaryMultiHtml:
+            '<strong>{blocklist}</strong> blokerer nu {apps}.<br>Når du klikker på <strong>{letsGo}</strong>, får du 30 sekunder til at gemme dit arbejde, derefter lukkes de ned.',
+        appBlockingAllowlistUpdatedIntroHtml: '<strong>{name}</strong> tillader nu kun disse apps:',
         appBlockingAllowlistIntro:
-            'Din enhed bliver et værktøjssæt med kun de apps, du har givet dig selv lov til at bruge.',
+            'Din enhed vil være et værktøjssæt med kun de apps, du har givet dig selv lov til at bruge:',
         appBlockingAllowlistActionNoWarnedHtml:
             'Når du klikker på <strong>{letsGo}</strong>, skjules alle andre apps, når du forsøger at åbne dem.',
         appBlockingAllowlistActionSingleWarnedHtml:
@@ -2511,6 +2526,7 @@ export const SETTINGS_TRANSLATIONS = {
         allowIndicatorNoWebsitesLeft: '无。列出的网站已被其他专注空间屏蔽。',
         allowIndicatorNoAppsLeft: '无。列出的应用已被其他专注空间屏蔽。',
         allowIndicatorDismiss: '隐藏，直到本次专注结束',
+        allowIndicatorHiddenNotice: '已暂时隐藏 {app}',
         allowShieldHeading: '已被 Digital Habits: Blocker 屏蔽',
         allowShieldBody: '{app} 不在你允许自己使用的应用之中。',
         allowShieldReturnToDesktop: '返回桌面',
@@ -2552,7 +2568,7 @@ export const SETTINGS_TRANSLATIONS = {
         appBlockingWarningSummaryMultiPluralHtml:
             '<strong>{blocklist}</strong> 即将开始 — 是时候收尾了。<br>点击 <strong>{letsGo}</strong> 后，你有 30 秒保存 {apps} 中的工作，然后我们会为你关闭它们。',
         appBlockingAllowlistIntro:
-            '你的设备将变成一个工具箱，只保留你允许自己使用的应用。',
+            '你的设备将是一个工具箱，只保留你允许自己使用的应用：',
         appBlockingAllowlistActionNoWarnedHtml:
             '点击 <strong>{letsGo}</strong> 后，当你尝试打开其他应用时，它们会被隐藏。',
         appBlockingAllowlistActionSingleWarnedHtml:

@@ -1845,7 +1845,8 @@ fn sweep_allowlist(
 
     let mut hid_frontmost = false;
     #[cfg(target_os = "macos")]
-    let mut fullscreen_frontmost: Option<(u32, String)> = None;
+    let mut fullscreen_frontmost: Option<(u32, String, bool)> = None;
+    let mut asked_frontmost_to_hide = false;
     // Listed once per sweep, and only if something needs minimising.
     #[cfg(target_os = "windows")]
     let mut sweep_windows: Option<Vec<UserFacingWindow>> = None;
@@ -1892,16 +1893,15 @@ fn sweep_allowlist(
         if is_frontmost {
             let full_screen = fullscreen_displays.contains_key(&pid.as_u32());
             if keep_or_start_cover(full_screen, crate::allow_shield::is_covering(pid.as_u32())) {
-                fullscreen_frontmost = Some((pid.as_u32(), display_name.clone()));
+                let named = rule.names(&proc_name, proc_exe.as_deref())
+                    || rule.names(&proc_name, app_exe.as_deref());
+                fullscreen_frontmost = Some((pid.as_u32(), display_name.clone(), named));
             }
             if full_screen {
                 hide_allowlist_app(pid, &proc_name);
                 continue;
             }
         }
-        // Only the cover uses the display name so far.
-        #[cfg(not(target_os = "macos"))]
-        let _ = display_name;
 
         #[cfg(target_os = "macos")]
         let hid = hide_allowlist_app(pid, &proc_name);
@@ -1912,8 +1912,19 @@ fn sweep_allowlist(
             sweep_windows.get_or_insert_with(collect_user_facing_windows),
         );
         if is_frontmost {
+            asked_frontmost_to_hide = true;
+            // AppKit reports NO when hiding the active app even though the hide
+            // goes through, so the notice cannot wait on `hid`.
+            if first_hide_notice_for(&LAST_HIDE_NOTICE_PID, pid.as_u32()) {
+                if let Some(a) = app {
+                    crate::allow_indicator::notify_app_hidden(a, &display_name);
+                }
+            }
             hid_frontmost |= hid;
         }
+    }
+    if !asked_frontmost_to_hide {
+        LAST_HIDE_NOTICE_PID.store(0, Ordering::SeqCst);
     }
 
     #[cfg(target_os = "macos")]
@@ -1929,11 +1940,21 @@ fn sweep_allowlist(
     let display = |pid: &u32| fullscreen_displays.get(pid).copied().flatten();
     #[cfg(target_os = "macos")]
     match fullscreen_frontmost {
-        Some((pid, name)) => {
-            crate::allow_shield::note_fullscreen_non_allowed(app, pid, &name, display(&pid))
+        Some((pid, name, named)) => {
+            crate::allow_shield::note_fullscreen_non_allowed(app, pid, &name, named, display(&pid))
         }
         None => crate::allow_shield::clear(app),
     }
+}
+
+/// The app the "hidden" notice was last shown for, 0 for none.
+static LAST_HIDE_NOTICE_PID: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+/// True the first time `pid` is asked to hide while it stays frontmost. An
+/// app that will not hide (an elevated one on Windows, say) is asked again on
+/// every sweep; saying "hidden" each time would be both noisy and untrue.
+fn first_hide_notice_for(last: &std::sync::atomic::AtomicU32, pid: u32) -> bool {
+    last.swap(pid, Ordering::SeqCst) != pid
 }
 
 /// Whether the frontmost non-allowed app gets the cover on this sweep.

@@ -928,6 +928,20 @@ fn named_hidden_apps_are_hidden_and_never_enter_the_quit_countdown() {
 }
 
 #[test]
+fn the_hidden_notice_is_sent_once_while_an_app_stays_frontmost() {
+    let last = std::sync::atomic::AtomicU32::new(0);
+    assert!(first_hide_notice_for(&last, 41));
+    // Still frontmost on the following sweeps: it did not hide.
+    assert!(!first_hide_notice_for(&last, 41));
+    assert!(!first_hide_notice_for(&last, 41));
+    // Another app, then the first one again once nothing non-allowed was
+    // frontmost in between.
+    assert!(first_hide_notice_for(&last, 42));
+    last.store(0, Ordering::SeqCst);
+    assert!(first_hide_notice_for(&last, 41));
+}
+
+#[test]
 fn a_covered_app_stays_covered_when_it_stops_looking_full_screen() {
     // Opening a menu in a full-screen app shifts its window, so the
     // full-screen check blinks. The cover must not come down for that.

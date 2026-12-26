@@ -217,6 +217,8 @@ fn teacher_changes_replace_the_rules_and_can_move_the_end_or_change_the_leave_ru
     assert_eq!(updated.teacher, "Ms Christensen");
     assert_eq!(updated.websites, ["a.example"]);
     assert_eq!(updated.apps, ["Google Chrome", "chrome"]);
+    // The student is shown the teacher's name for the app, not "chrome" too.
+    assert_eq!(updated.display_apps(), ["Google Chrome"]);
     assert_eq!(updated.ends_at, room.ends_at);
     // A change that would leave nothing to enforce is refused and the room stays as it was.
     let mut empty = rules(3, &[]);
@@ -357,4 +359,55 @@ fn a_students_own_allow_space_still_hides_system_settings_in_a_room_that_only_bl
     let (_, _, allowed, allow_on) = classroom_watcher_apps(&fixture.path, &room);
     assert!(allow_on);
     assert_eq!(allowed, ["Personal Tool"]);
+}
+
+#[test]
+#[cfg(target_os = "macos")] // the cover is macOS only
+fn the_full_screen_cover_speaks_about_the_lesson_when_the_classroom_is_the_reason() {
+    use crate::allow_shield::build_shield_payload;
+
+    // A room that allows only some apps is the reason for every hidden app.
+    let fixture = Fixture::new();
+    fixture.join(&fixture.room(Mode::Allowlist, &[], &["Lesson Tool"]));
+    let cover = build_shield_payload(&fixture.path, "Chess", false);
+    let room = cover.classroom.expect("the classroom is the reason");
+    assert_eq!(room.name, "Lesson");
+    assert_eq!(room.ends_at, fixture.started_at + 60_000);
+    assert!(!room.blocks_app);
+    assert!(cover.space_names.is_empty());
+
+    // A room that blocks apps is the reason for the apps it names. It has no
+    // allowed list, which is where the cover used to give up and show nothing.
+    let fixture = Fixture::new();
+    fixture.join(&fixture.room(Mode::Blocklist, &[], &["Room Tool"]));
+    let cover = build_shield_payload(&fixture.path, "Room Tool", true);
+    assert!(
+        cover
+            .classroom
+            .expect("the classroom is the reason")
+            .blocks_app
+    );
+
+    // An app that room does not name is hidden by the student's own focus space.
+    let cover = build_shield_payload(&fixture.path, "Chess", false);
+    assert_eq!(cover.classroom, None);
+    assert_eq!(cover.app_name, "Chess");
+}
+
+#[test]
+fn a_room_shows_the_teachers_app_names_not_the_names_they_run_under() {
+    let fixture = Fixture::new();
+    // As the student app saves it on joining: `apps` expanded for matching,
+    // `appLabels` as the teacher chose them.
+    let mut room = fixture.room(Mode::Blocklist, &[], &["Calculator", "CalculatorApp"]);
+    room.app_labels = vec!["Calculator".into()];
+    assert_eq!(room.display_apps(), ["Calculator"]);
+    // Matching still uses every name.
+    assert_eq!(room.app_names().count(), 2);
+    // A room saved before labels existed shows what it has.
+    room.app_labels.clear();
+    assert_eq!(room.display_apps(), ["Calculator", "CalculatorApp"]);
+    // The field name is what the student app writes.
+    let saved = serde_json::to_value(&room).unwrap();
+    assert!(saved.get("appLabels").is_some());
 }
