@@ -19,7 +19,8 @@
 //!   there shows the hidden parts.
 //! - A page picked parts no longer fit, because the site changed: Focus still
 //!   answers, so the site opens with those parts showing.
-//! - Windows has no host for this yet, so there the site opens unchanged.
+//! - Windows does not say either which windows are private, so there too a
+//!   private window shows the hidden parts.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -133,7 +134,7 @@ pub(crate) const CONFIRM_EVERY: Duration = Duration::from_secs(2);
 const CONFIRM_FRESH: Duration = Duration::from_secs(6);
 /// Safari can slow an extension's timers down, so Focus gets longer there.
 /// The price: this long until a student who turns Focus off loses the site.
-#[cfg(any(target_os = "macos", test))]
+#[cfg(target_os = "macos")]
 const CONFIRM_FRESH_SAFARI: Duration = Duration::from_secs(20);
 
 #[derive(Serialize, Deserialize)]
@@ -153,7 +154,6 @@ pub(crate) fn confirm(data_path: &Path, browser: &str, hiding: &[String]) -> std
 }
 
 /// The parts Focus in `browser` recently confirmed that it hides.
-#[cfg(any(target_os = "macos", test))]
 fn confirmed(data_path: &Path, browser: &str) -> Vec<String> {
     if browser != "safari" {
         return read_confirmation(&confirmation_path(data_path, browser), CONFIRM_FRESH);
@@ -165,7 +165,6 @@ fn confirmed(data_path: &Path, browser: &str) -> Vec<String> {
     Vec::new()
 }
 
-#[cfg(any(target_os = "macos", test))]
 fn read_confirmation(path: &Path, max_age: Duration) -> Vec<String> {
     let fresh = std::fs::metadata(path)
         .and_then(|meta| meta.modified())
@@ -221,10 +220,8 @@ fn share(folder: &Path, hiding: Option<&ClassHiding>) -> std::io::Result<()> {
     }
 }
 
-#[cfg(any(target_os = "macos", test))]
 pub(crate) use plan::*;
 
-#[cfg(any(target_os = "macos", test))]
 mod plan {
     use std::collections::HashSet;
     use std::time::Instant;
@@ -285,6 +282,7 @@ mod plan {
 
         /// Whether the class hides anything at this address. Other addresses
         /// only follow the class's website list.
+        #[cfg(target_os = "macos")]
         pub(crate) fn hides_on(&self, url: &str) -> bool {
             !self.parts_on(url).is_empty()
         }
@@ -378,6 +376,43 @@ mod plan {
                 }
             }
         }
+    }
+
+    /// `adjust` for Windows, which reads one address bar at a time: where the
+    /// window should go, given where the ordinary plan sends it.
+    #[cfg(any(target_os = "windows", test))]
+    pub(crate) fn adjust_address_bar(
+        text: &str,
+        planned: Option<String>,
+        page: &str,
+        class: &ClassFocus,
+        missing_since: Option<Instant>,
+        now: Instant,
+    ) -> Option<String> {
+        let Some(url) = crate::block_page::address_bar_text_to_url(text) else {
+            return planned;
+        };
+        let tab = Tab {
+            window_id: String::new(),
+            tab_ref: 0,
+            url,
+        };
+        let mut actions: Vec<TabAction> = planned
+            .map(|target| (String::new(), 0, target))
+            .into_iter()
+            .collect();
+        let tabs = std::slice::from_ref(&tab);
+        let private = HashSet::new();
+        adjust(
+            tabs,
+            &mut actions,
+            page,
+            class,
+            missing_since,
+            &private,
+            now,
+        );
+        actions.pop().map(|(_, _, target)| target)
     }
 }
 

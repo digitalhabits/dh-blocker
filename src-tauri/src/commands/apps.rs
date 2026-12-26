@@ -305,6 +305,7 @@ fn should_filter_process(process_name: &str) -> bool {
         "conhost",
         "redd-block",
         "reddblock",
+        "digital habits classroom",
         "setup",
         "uninstall",
         "update",

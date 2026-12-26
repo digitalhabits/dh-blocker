@@ -489,7 +489,7 @@ fn windows_registry_points_at_manifest(
     browser: BrowserTarget,
     manifest_path: &std::path::Path,
 ) -> bool {
-    let Some(registered) = read_hkcu_default(&registry_key_path(browser)) else {
+    let Some(registered) = read_hkcu_default(&registry_key_path(browser, HOST_NAME)) else {
         return false;
     };
     std::path::Path::new(&registered) == manifest_path
@@ -548,7 +548,7 @@ fn classroom_leaves_native_host_alone() -> bool {
 /// own host name, once per browser and run. Only called once a class hides
 /// something: the file goes in the browser's folder, which other classes have
 /// no reason to touch.
-#[cfg(all(feature = "classroom", target_os = "macos"))]
+#[cfg(all(feature = "classroom", not(target_os = "ios")))]
 pub(crate) fn open_class_host(browser: BrowserTarget) {
     static DONE: std::sync::Mutex<Vec<BrowserTarget>> = std::sync::Mutex::new(Vec::new());
     let Ok(mut done) = DONE.lock() else { return };
@@ -561,26 +561,51 @@ pub(crate) fn open_class_host(browser: BrowserTarget) {
     }
 }
 
-#[cfg(all(feature = "classroom", target_os = "macos"))]
+#[cfg(all(feature = "classroom", not(target_os = "ios")))]
 fn install_class_host(browser: BrowserTarget) -> std::io::Result<()> {
-    let dir = browser
-        .manifest_dir()
+    let path = class_host_path(browser)
         .ok_or_else(|| std::io::Error::other("cannot resolve manifest dir"))?;
     let binary =
         current_binary_path().ok_or_else(|| std::io::Error::other("cannot resolve current exe"))?;
     let body = class_host_body(browser, &binary);
-    let path = dir.join(format!("{}.json", crate::classroom_focus::HOST_NAME));
     let current = std::fs::read(&path)
         .ok()
         .and_then(|raw| serde_json::from_slice::<serde_json::Value>(&raw).ok());
-    if current.as_ref() == Some(&body) {
-        return Ok(());
+    if current.as_ref() != Some(&body) {
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        std::fs::write(&path, serde_json::to_vec_pretty(&body)?)?;
     }
-    std::fs::create_dir_all(&dir)?;
-    std::fs::write(path, serde_json::to_vec_pretty(&body)?)
+    // Windows browsers find the file through the registry.
+    #[cfg(target_os = "windows")]
+    {
+        let key = registry_key_path(browser, crate::classroom_focus::HOST_NAME);
+        let path = path.to_string_lossy();
+        if read_hkcu_default(&key).as_deref() != Some(&*path) {
+            write_hkcu_default(&key, &path)?;
+        }
+    }
+    Ok(())
 }
 
-#[cfg(all(feature = "classroom", target_os = "macos"))]
+/// Where the file goes. On Windows that is Classroom's own folder, not
+/// `manifest_dir`: the ordinary Blocker keeps its own files there.
+#[cfg(all(feature = "classroom", not(target_os = "ios")))]
+fn class_host_path(browser: BrowserTarget) -> Option<PathBuf> {
+    let name = crate::classroom_focus::HOST_NAME;
+    #[cfg(target_os = "windows")]
+    return Some(
+        dirs::data_local_dir()?
+            .join(crate::product_identity::BUNDLE_ID)
+            .join("native-host")
+            .join(format!("{name}-{}.json", browser_slug(browser))),
+    );
+    #[cfg(not(target_os = "windows"))]
+    Some(browser.manifest_dir()?.join(format!("{name}.json")))
+}
+
+#[cfg(all(feature = "classroom", not(target_os = "ios")))]
 fn class_host_body(browser: BrowserTarget, binary: &str) -> serde_json::Value {
     let mut body = manifest_body(browser, binary);
     body["name"] = json!(crate::classroom_focus::HOST_NAME);
@@ -588,7 +613,7 @@ fn class_host_body(browser: BrowserTarget, binary: &str) -> serde_json::Value {
     body
 }
 
-#[cfg(all(test, feature = "classroom", target_os = "macos"))]
+#[cfg(all(test, feature = "classroom"))]
 #[test]
 fn classroom_never_takes_the_ordinary_blockers_host() {
     let body = class_host_body(BrowserTarget::Chrome, "/Applications/Classroom");
@@ -603,13 +628,17 @@ fn classroom_never_takes_the_ordinary_blockers_host() {
     assert_eq!(body["allowed_extensions"], json!([FIREFOX_EXT_ID]));
 }
 
-#[cfg(all(feature = "classroom", target_os = "macos"))]
+#[cfg(all(feature = "classroom", not(target_os = "ios")))]
 fn uninstall_class_hosts() {
     for browser in BrowserTarget::all() {
-        if let Some(dir) = browser.manifest_dir() {
-            let name = format!("{}.json", crate::classroom_focus::HOST_NAME);
-            let _ = std::fs::remove_file(dir.join(name));
+        if let Some(path) = class_host_path(browser) {
+            let _ = std::fs::remove_file(path);
         }
+        #[cfg(target_os = "windows")]
+        let _ = delete_hkcu_key(&registry_key_path(
+            browser,
+            crate::classroom_focus::HOST_NAME,
+        ));
     }
 }
 
@@ -840,8 +869,12 @@ fn install_targets() -> Vec<BrowserTarget> {
 /// `install()` call definitely re-writes (uninstall is rare and the
 /// re-write cost on the next install is acceptable).
 pub fn uninstall() -> std::io::Result<()> {
-    #[cfg(all(feature = "classroom", target_os = "macos"))]
-    uninstall_class_hosts();
+    // Only its own: the rest belongs to the ordinary Blocker.
+    #[cfg(all(feature = "classroom", not(target_os = "ios")))]
+    if classroom_leaves_native_host_alone() {
+        uninstall_class_hosts();
+        return Ok(());
+    }
     for browser in install_targets() {
         if let Err(e) = uninstall_one(browser) {
             log::warn!("native-host uninstall for {browser:?} failed: {e}");
@@ -975,7 +1008,7 @@ fn install_one(browser: BrowserTarget, binary: &str) -> std::io::Result<()> {
     std::fs::write(&manifest_path, serde_json::to_vec_pretty(&body)?)?;
 
     // 2. Register the manifest path in HKCU.
-    let registry_key = registry_key_path(browser);
+    let registry_key = registry_key_path(browser, HOST_NAME);
     let manifest_str = manifest_path
         .to_str()
         .ok_or_else(|| std::io::Error::other("non-utf8 manifest path"))?;
@@ -989,7 +1022,7 @@ fn uninstall_one(browser: BrowserTarget) -> std::io::Result<()> {
         return Ok(());
     }
     // Remove registry key + manifest file.
-    let _ = delete_hkcu_key(&registry_key_path(browser));
+    let _ = delete_hkcu_key(&registry_key_path(browser, HOST_NAME));
     if let Some(dir) = browser.manifest_dir() {
         let manifest_path = dir.join(format!("{HOST_NAME}-{}.json", browser_slug(browser)));
         if manifest_path.exists() {
@@ -1010,18 +1043,18 @@ fn browser_slug(browser: BrowserTarget) -> &'static str {
 }
 
 #[cfg(target_os = "windows")]
-fn registry_key_path(browser: BrowserTarget) -> String {
+fn registry_key_path(browser: BrowserTarget, host: &str) -> String {
     // All HKCU — no UAC. Chrome/Brave/Edge use the same schema under
     // their vendor key; Firefox uses Mozilla\NativeMessagingHosts.
     match browser {
         BrowserTarget::Chrome => {
-            format!(r"Software\Google\Chrome\NativeMessagingHosts\{HOST_NAME}")
+            format!(r"Software\Google\Chrome\NativeMessagingHosts\{host}")
         }
         BrowserTarget::Brave => {
-            format!(r"Software\BraveSoftware\Brave-Browser\NativeMessagingHosts\{HOST_NAME}")
+            format!(r"Software\BraveSoftware\Brave-Browser\NativeMessagingHosts\{host}")
         }
-        BrowserTarget::Edge => format!(r"Software\Microsoft\Edge\NativeMessagingHosts\{HOST_NAME}"),
-        BrowserTarget::Firefox => format!(r"Software\Mozilla\NativeMessagingHosts\{HOST_NAME}"),
+        BrowserTarget::Edge => format!(r"Software\Microsoft\Edge\NativeMessagingHosts\{host}"),
+        BrowserTarget::Firefox => format!(r"Software\Mozilla\NativeMessagingHosts\{host}"),
     }
 }
 

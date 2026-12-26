@@ -319,3 +319,38 @@ fn ordinary_block_pages_are_left_alone() {
     let parked = build_blocked_url(PAGE, "https://reddit.com/", &[]);
     assert!(tick(&parked, FocusState::Missing, LONG, false).is_empty());
 }
+
+/// One look at a Windows address bar in a class that allows YouTube only.
+fn bar(text: &str, planned: Option<&str>, state: FocusState, waited: Duration) -> Option<String> {
+    let now = Instant::now();
+    let since = (state == FocusState::Missing).then(|| now - waited);
+    let planned = planned.map(String::from);
+    adjust_address_bar(text, planned, PAGE, &class(state), since, now)
+}
+
+#[test]
+fn a_windows_address_bar_follows_the_same_rules() {
+    let long = GRACE + Duration::from_secs(1);
+    // Browsers leave "https://" out of the bar.
+    let site = "youtube.com/watch?v=1";
+    assert_eq!(bar(site, None, FocusState::Ready, long), None);
+    assert_eq!(bar(site, None, FocusState::Missing, Duration::ZERO), None);
+    let closed = bar(site, None, FocusState::Missing, long).unwrap();
+    assert!(closed.starts_with(PAGE) && closed.contains("focus=missing"));
+
+    // The ordinary plan would reopen it: the class allows the site.
+    let back = Some("https://youtube.com/watch?v=1");
+    assert_eq!(bar(&closed, back, FocusState::Missing, long), None);
+    assert_eq!(bar(&closed, back, FocusState::Ready, long).as_deref(), back);
+}
+
+#[test]
+fn a_windows_address_bar_elsewhere_keeps_the_ordinary_plan() {
+    let long = GRACE + Duration::from_secs(1);
+    let page = Some("file:///C:/x/blocked.html?u=reddit.com");
+    for text in ["reddit.com", "", "just typing"] {
+        let kept = bar(text, page, FocusState::Missing, long);
+        assert_eq!(kept.as_deref(), page, "{text}");
+        assert_eq!(bar(text, None, FocusState::Missing, long), None, "{text}");
+    }
+}

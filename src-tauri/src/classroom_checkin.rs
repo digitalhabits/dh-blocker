@@ -34,36 +34,49 @@ fn presence(app: &AppHandle, room: &Room) -> &'static str {
     }
 }
 
-/// Browsers nothing here can block websites in, by app name and bundle id.
-#[cfg(any(target_os = "macos", test))]
-const UNWATCHED_BROWSERS: &[(&str, &str)] = &[
-    ("Opera", "com.operasoftware.Opera"),
-    ("Opera GX", "com.operasoftware.OperaGX"),
-    ("Arc", "company.thebrowser.Browser"),
-    ("Dia", "company.thebrowser.dia"),
-    ("Vivaldi", "com.vivaldi.Vivaldi"),
-    ("DuckDuckGo", "com.duckduckgo.macos.browser"),
-    ("Chromium", "org.chromium.Chromium"),
-    ("Zen", "app.zen-browser.zen"),
-    ("Orion", "com.kagi.kagimacOS"),
-    ("Tor Browser", "org.torproject.torbrowser"),
+/// Browsers nothing here can block websites in: app name, Mac bundle id and
+/// Windows program, empty where there is none or it passes for a watched one.
+const UNWATCHED_BROWSERS: &[(&str, &str, &str)] = &[
+    ("Opera", "com.operasoftware.Opera", "opera.exe"),
+    ("Opera GX", "com.operasoftware.OperaGX", "opera.exe"),
+    ("Arc", "company.thebrowser.Browser", "arc.exe"),
+    ("Dia", "company.thebrowser.dia", ""),
+    ("Vivaldi", "com.vivaldi.Vivaldi", "vivaldi.exe"),
+    (
+        "DuckDuckGo",
+        "com.duckduckgo.macos.browser",
+        "duckduckgo.exe",
+    ),
+    ("Chromium", "org.chromium.Chromium", ""),
+    ("Zen", "app.zen-browser.zen", "zen.exe"),
+    ("Orion", "com.kagi.kagimacOS", ""),
+    ("Tor Browser", "org.torproject.torbrowser", ""),
 ];
 
 #[cfg(target_os = "macos")]
 fn unwatched_browser_open(room: &Room) -> bool {
     UNWATCHED_BROWSERS
         .iter()
-        .any(|(name, id)| app_is_usable(room, name) && crate::running_apps::any_running(&[id]))
+        .any(|(name, id, _)| app_is_usable(room, name) && crate::running_apps::any_running(&[id]))
 }
 
-/// Not told on Windows yet: a teacher there still reads "Connected".
 #[cfg(not(target_os = "macos"))]
-fn unwatched_browser_open(_room: &Room) -> bool {
-    false
+fn unwatched_browser_open(room: &Room) -> bool {
+    use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System};
+    let mut sys = System::new();
+    // Names only, as in `enforcer::running_browsers`.
+    sys.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing());
+    let running: std::collections::HashSet<String> = sys
+        .processes()
+        .values()
+        .map(|process| process.name().to_string_lossy().to_ascii_lowercase())
+        .collect();
+    UNWATCHED_BROWSERS
+        .iter()
+        .any(|(name, _, exe)| running.contains(*exe) && app_is_usable(room, name))
 }
 
 /// Whether the class leaves this app open, rather than hiding it.
-#[cfg(any(target_os = "macos", test))]
 fn app_is_usable(room: &Room, name: &str) -> bool {
     let listed = room.apps.iter().any(|app| app.eq_ignore_ascii_case(name));
     if room.is_allowlist() {
