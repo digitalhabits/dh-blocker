@@ -509,6 +509,8 @@ struct ProductionAutomationIo<'a> {
 impl AutomationIo for ProductionAutomationIo<'_> {
     fn active_blocks(&mut self) -> Option<Vec<BlockInfo>> {
         let path = crate::commands::canonical_data_path(self.app)?;
+        #[cfg(feature = "classroom")]
+        crate::classroom_focus::tell_safari(&path);
         let (_domains, blocks) = native_host::derive_payload(&path);
         Some(blocks)
     }

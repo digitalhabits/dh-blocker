@@ -3,8 +3,8 @@
 //! A teacher can allow a website and hide parts of it, such as the recommended
 //! videos on YouTube. Automation can only read and set a tab's address, so the
 //! hiding itself is Focus's job. This module decides what is hidden, tells Focus
-//! over a native-messaging host of its own (`native_host/classroom.rs`),
-//! and keeps the site closed in browsers where Focus has not confirmed that it hides
+//! over a native-messaging host of its own (`native_host/classroom.rs`), or in
+//! Safari through a shared folder (`tell_safari`), and keeps the site closed in browsers where Focus has not confirmed that it hides
 //! everything asked for there. Other sites are not held up by it.
 //!
 //! The ordinary Blocker's host name is never used: only one program can answer
@@ -15,7 +15,8 @@
 //!   closed, with a page that says how to add Focus. Otherwise turning Focus off
 //!   would bring back what the teacher hid.
 //! - A browser that will not say whether a window is private: the site stays
-//!   open. The teacher did allow it.
+//!   open. The teacher did allow it. Safari never says, so a private window
+//!   there shows the hidden parts.
 //! - A page picked parts no longer fit, because the site changed: Focus still
 //!   answers, so the site opens with those parts showing.
 //! - Windows has no host for this yet, so there the site opens unchanged.
@@ -79,6 +80,11 @@ impl ClassHiding {
     }
 }
 
+/// Whether students need Focus in this room, and so the way to get it.
+pub(crate) fn needs_focus(room: &Room) -> bool {
+    ClassHiding::from_room(room).is_some()
+}
+
 pub(crate) fn current(data_path: &Path) -> Option<ClassHiding> {
     classroom_policy::active_room(data_path, classroom_policy::clock_ms())
         .and_then(|room| ClassHiding::from_room(&room))
@@ -110,6 +116,8 @@ fn is_focus_listing(url: &str) -> bool {
         Some("chromewebstore.google.com") => ("/detail/", CHROMIUM_EXT_ID),
         Some("microsoftedge.microsoft.com") => ("/detail/", EDGE_ADDONS_EXT_ID),
         Some("addons.mozilla.org") => ("/addon/", "digitalhabits-focus"),
+        // For Safari, Focus is an app from the App Store.
+        Some("apps.apple.com") => ("/app/", "id1660218371"),
         _ => return false,
     };
     let path = url.split(['?', '#']).next().unwrap_or("");
@@ -123,6 +131,10 @@ pub(crate) const CONFIRM_EVERY: Duration = Duration::from_secs(2);
 /// Older than this and Focus is taken to be gone. Two browser profiles can
 /// share one file, so a closing host leaves it to go stale, not deletes it.
 const CONFIRM_FRESH: Duration = Duration::from_secs(6);
+/// Safari can slow an extension's timers down, so Focus gets longer there.
+/// The price: this long until a student who turns Focus off loses the site.
+#[cfg(any(target_os = "macos", test))]
+const CONFIRM_FRESH_SAFARI: Duration = Duration::from_secs(20);
 
 #[derive(Serialize, Deserialize)]
 struct Confirmation {
@@ -143,7 +155,14 @@ pub(crate) fn confirm(data_path: &Path, browser: &str, hiding: &[String]) -> std
 /// The parts Focus in `browser` recently confirmed that it hides.
 #[cfg(any(target_os = "macos", test))]
 fn confirmed(data_path: &Path, browser: &str) -> Vec<String> {
-    read_confirmation(&confirmation_path(data_path, browser), CONFIRM_FRESH)
+    if browser != "safari" {
+        return read_confirmation(&confirmation_path(data_path, browser), CONFIRM_FRESH);
+    }
+    #[cfg(target_os = "macos")]
+    if let Some(folder) = crate::app_group::path() {
+        return read_confirmation(&folder.join(SAFARI_ANSWER), CONFIRM_FRESH_SAFARI);
+    }
+    Vec::new()
 }
 
 #[cfg(any(target_os = "macos", test))]
@@ -159,6 +178,47 @@ fn read_confirmation(path: &Path, max_age: Duration) -> Vec<String> {
         .and_then(|raw| serde_json::from_slice::<Confirmation>(&raw).ok())
         .map(|confirmation| confirmation.hiding)
         .unwrap_or_default()
+}
+
+// ---- Safari ---------------------------------------------------------------
+
+// Safari only lets an extension talk to the app it came with. Focus's app and
+// Classroom share an App Group folder, so the two messages lie there as files
+// (Focus's side is `ClassroomLink` in its SafariWebExtensionHandler.swift).
+#[cfg(target_os = "macos")]
+const SAFARI_ASK: &str = "classroom-hiding.json";
+#[cfg(target_os = "macos")]
+const SAFARI_ANSWER: &str = "classroom-focus-safari.json";
+
+/// Keep what the class hides where Focus in Safari reads it, and nothing there
+/// when no class hides anything. Called on every tick, writes only on a change.
+#[cfg(target_os = "macos")]
+pub(crate) fn tell_safari(data_path: &Path) {
+    static TOLD: std::sync::Mutex<Option<Option<ClassHiding>>> = std::sync::Mutex::new(None);
+    let Ok(mut told) = TOLD.lock() else { return };
+    let now = current(data_path);
+    if told.as_ref() == Some(&now) {
+        return;
+    }
+    let Some(folder) = crate::app_group::path() else {
+        return;
+    };
+    match share(&folder, now.as_ref()) {
+        Ok(()) => *told = Some(now),
+        Err(error) => log::warn!("classroom: Focus in Safari was not told: {error}"),
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn share(folder: &Path, hiding: Option<&ClassHiding>) -> std::io::Result<()> {
+    let ask = folder.join(SAFARI_ASK);
+    match hiding {
+        Some(hiding) => crate::app_group::atomic_write(&ask, &serde_json::to_vec(hiding)?),
+        None => match std::fs::remove_file(ask) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error),
+            _ => Ok(()),
+        },
+    }
 }
 
 #[cfg(any(target_os = "macos", test))]

@@ -213,6 +213,7 @@
       .focus-help p { margin: 10px 0 0; color: var(--text-muted); font-size: 14px; line-height: 1.5; }
       .focus-help .focus-private { display: flex; justify-content: center; gap: 7px; margin: -12px 0 22px; color: var(--pill-fallback); font-weight: 600; }
       .focus-private svg { flex: none; width: 16px; height: 16px; margin-top: 2px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
+      .focus-steps { width: fit-content; margin: 20px auto 0; padding-left: 22px; text-align: left; color: var(--text-muted); font-size: 14px; line-height: 1.6; }
       .focus-more { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--divider); }
       .focus-more h2 { margin: 0; font-family: var(--font-heading); font-size: 18px; font-weight: 500; }
       .focus-more #focus-note { font-size: 13px; }
@@ -362,6 +363,7 @@
           </div>
         </div>
         <a id="focus-add" class="focus-add" target="_blank" rel="noopener noreferrer"></a>
+        <ol id="focus-steps" class="focus-steps" hidden></ol>
         <p id="focus-after"></p>
         <div class="focus-more">
           <h2 id="focus-own-title"></h2>

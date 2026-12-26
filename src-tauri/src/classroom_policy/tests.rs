@@ -351,6 +351,14 @@ fn a_classroom_hides_the_apps_it_blocks_and_quits_only_what_the_student_blocked(
         ["Room Tool", "System Settings", "System Preferences"]
     );
     assert!(allow_on);
+
+    // A class that needs Focus leaves the way to get it for Safari open.
+    let mut room = fixture.room(Mode::Allowlist, &["dr.dk"], &["Room Tool"]);
+    room.hide = serde_json::from_str(r#"[{"site":"dr.dk","selector":"aside"}]"#).unwrap();
+    let (_, _, allowed, _) = classroom_watcher_apps(&fixture.path, &room);
+    for app in ["App Store", "Digital Habits Focus"] {
+        assert!(allowed.iter().any(|a| a == app), "{app}");
+    }
 }
 
 #[test]

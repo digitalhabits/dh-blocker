@@ -848,6 +848,13 @@ pub(crate) fn desired_classroom_apps(
 #[cfg(feature = "classroom")]
 const ROOM_ALWAYS_ALLOWED: &[&str] = &["System Settings", "System Preferences"];
 
+/// For Safari, Focus is an app from the App Store that must be opened once. A
+/// class that needs Focus never hides either, or a student could not add it.
+/// Failure direction: they can look around the App Store, but an app they get
+/// there is still hidden.
+#[cfg(feature = "classroom")]
+const ROOM_FOCUS_APPS: &[&str] = &["App Store", "Digital Habits Focus"];
+
 /// What the app watcher enforces during a classroom, as (quit, hidden,
 /// allowed, allow mode on). The room's own blocked apps are hidden, never
 /// quit: the teacher chose them, and a quit can cost a student unsaved work.
@@ -869,6 +876,9 @@ pub(crate) fn classroom_watcher_apps(
         // "Websites not blocked", so it is seen rather than prevented.
         if allowlist_active {
             allowed.extend(ROOM_ALWAYS_ALLOWED.iter().map(|app| app.to_string()));
+            if crate::classroom_focus::needs_focus(room) {
+                allowed.extend(ROOM_FOCUS_APPS.iter().map(|app| app.to_string()));
+            }
         }
         return (blocked, Vec::new(), allowed, allowlist_active);
     }

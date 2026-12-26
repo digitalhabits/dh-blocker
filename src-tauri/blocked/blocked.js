@@ -130,8 +130,11 @@
       {
         edge: "https://microsoftedge.microsoft.com/addons/detail/gmjfgjdhnhcegfelcddbdljdffiaepam",
         firefox: "https://addons.mozilla.org/firefox/addon/digitalhabits-focus/",
+        safari: "https://apps.apple.com/app/digital-habits-focus/id1660218371",
       }[browser] ||
       "https://chromewebstore.google.com/detail/redd-focus-hide-distracti/hhblkhfdjijdinijakbmcpkmdfhoadcd";
+    // In Safari, Focus is an app that still has to be switched on afterwards.
+    const safari = browser === "safari";
     const copy = da
       ? {
           missing: {
@@ -140,7 +143,12 @@
             private: "Ingen kan se, hvad du laver. Heller ikke din lærer.",
             related: "Videoforslag",
             comments: "Kommentarer",
-            button: "Tilføj Focus",
+            button: safari ? "Hent Focus i App Store" : "Tilføj Focus",
+            steps: [
+              "Installer Focus, og åbn den én gang.",
+              "Gå til Safari > Indstillinger > Udvidelser, og slå Focus til.",
+              "Giv Focus adgang til alle hjemmesider samme sted.",
+            ],
             after: `Kom tilbage hertil bagefter. ${site} åbner af sig selv.`,
             ownTitle: "Brug den også i din fritid",
             own: "Med Focus kan du gøre hjemmesider som YouTube og Instagram mindre distraherende ved at skjule det, du ikke vil se.",
@@ -159,7 +167,12 @@
             private: "Nobody can see what you do. Not even your teacher.",
             related: "Recommended videos",
             comments: "Comments",
-            button: "Add Focus",
+            button: safari ? "Get Focus in the App Store" : "Add Focus",
+            steps: [
+              "Install Focus and open it once.",
+              "Go to Safari > Settings > Extensions and turn Focus on.",
+              "In the same place, allow Focus on every website.",
+            ],
             after: `Come back here afterwards. ${site} opens by itself.`,
             ownTitle: "Use it in your own time too",
             own: "Focus lets you make websites like YouTube and Instagram less distracting, by hiding the parts you don’t want to see.",
@@ -183,6 +196,13 @@
     setText("focus-private", text.private);
     setText("fd-related", text.related);
     setText("fd-comments", text.comments);
+    if (safari) {
+      const steps = document.getElementById("focus-steps");
+      for (const step of text.steps) {
+        steps.appendChild(document.createElement("li")).textContent = step;
+      }
+      show("focus-steps");
+    }
     setText("focus-after", text.after);
     setText("focus-own-title", text.ownTitle);
     setText("focus-own", text.own);

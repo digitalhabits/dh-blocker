@@ -176,7 +176,7 @@ fn resolve_group_dir_via_ffi() -> Option<PathBuf> {
 }
 
 #[cfg(target_os = "macos")]
-fn atomic_write(target: &Path, bytes: &[u8]) -> io::Result<()> {
+pub(crate) fn atomic_write(target: &Path, bytes: &[u8]) -> io::Result<()> {
     let parent = target
         .parent()
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "target has no parent"))?;

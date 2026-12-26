@@ -257,6 +257,12 @@ fn focus_can_be_added_whatever_the_class_blocks() {
     }
     let allow = [block("allowlist", "wikipedia.org")];
     assert!(!url_is_blocked(firefox, &allow));
+    let safari = "https://apps.apple.com/dk/app/digital-habits-focus/id1660218371";
+    assert!(!url_is_blocked(safari, &allow));
+    assert!(url_is_blocked(
+        "https://apps.apple.com/dk/app/some-game/id1",
+        &allow
+    ));
     assert!(url_is_blocked(
         "https://addons.mozilla.org/da/firefox/addon/some-game/",
         &allow
@@ -281,6 +287,31 @@ fn a_confirmation_counts_while_fresh() {
         .unwrap();
     assert!(confirmed(&path, "chrome").is_empty(), "Focus went quiet");
     std::fs::remove_file(file).unwrap();
+}
+
+#[test]
+#[cfg(target_os = "macos")]
+fn safari_is_told_what_a_class_hides_and_then_nothing() {
+    let folder = std::env::temp_dir().join(format!("redd-focus-safari-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let hiding = ClassHiding::from_room(&room(serde_json::json!({}))).unwrap();
+    share(&folder, Some(&hiding)).unwrap();
+    let told: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(folder.join(SAFARI_ASK)).unwrap()).unwrap();
+    assert_eq!(told, serde_json::to_value(&hiding).unwrap());
+
+    // As Focus's app writes it.
+    let answer = folder.join(SAFARI_ANSWER);
+    std::fs::write(&answer, r#"{"hiding":["dr.dk aside"]}"#).unwrap();
+    assert_eq!(
+        read_confirmation(&answer, CONFIRM_FRESH_SAFARI),
+        ["dr.dk aside"]
+    );
+
+    share(&folder, None).unwrap();
+    share(&folder, None).unwrap();
+    assert!(!folder.join(SAFARI_ASK).exists());
+    std::fs::remove_dir_all(folder).unwrap();
 }
 
 #[test]
