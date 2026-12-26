@@ -1,0 +1,23 @@
+{
+  "productName": "Digital Habits Classroom",
+  "identifier": "com.reddblock.classroom",
+  "build": {
+    "features": ["classroom"],
+    "frontendDist": "../dist-classroom",
+    "beforeDevCommand": "pnpm vite:dev --mode classroom",
+    "beforeBuildCommand": "pnpm vite:build --mode classroom"
+  },
+  "bundle": {
+    "active": false,
+    "icon": [
+      "icons/classroom/32x32.png",
+      "icons/classroom/128x128.png",
+      "icons/classroom/128x128@2x.png",
+      "icons/classroom/icon.icns",
+      "icons/classroom/icon.ico"
+    ],
+    "macOS": {
+      "infoPlist": "Info.classroom.plist"
+    }
+  }
+}

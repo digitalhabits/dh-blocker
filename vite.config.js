@@ -65,6 +65,11 @@ const SUPPORTED_BROWSER_TARGETS = ['safari14', 'ios16'];
 
 export default defineConfig(async ({ mode }) => ({
     plugins: [
+        // The Classroom build names its windows after itself.
+        mode === 'classroom' && {
+            name: 'classroom-title',
+            transformIndexHtml: (html) => html.replace('<title>Digital Habits: Blocker</title>', '<title>Digital Habits: Classroom</title>'),
+        },
         stripDevTestScripts(mode !== 'e2e'),
         emitDevTestScripts(mode === 'e2e'),
         // Bundle analysis: `ANALYZE=1 pnpm vite:build` writes
@@ -81,13 +86,23 @@ export default defineConfig(async ({ mode }) => ({
 
     define: {
         __SYSTEM_TEST_BUILD__: JSON.stringify(process.env.REDD_BLOCK_SYSTEM_TEST_BUILD === '1'),
+        __CLASSROOM_EDITION__: JSON.stringify(mode === 'classroom'),
+    },
+
+    resolve: {
+        alias: {
+            '@app-edition': fileURLToPath(new URL(
+                mode === 'classroom' ? './src/edition/classroom.js' : './src/edition/regular.js',
+                import.meta.url,
+            )),
+        },
     },
 
     // Root directory is src/
     root: 'src',
 
     build: {
-        outDir: '../dist',
+        outDir: mode === 'classroom' ? '../dist-classroom' : '../dist',
         emptyOutDir: true,
         target: SUPPORTED_BROWSER_TARGETS,
         cssTarget: SUPPORTED_BROWSER_TARGETS,

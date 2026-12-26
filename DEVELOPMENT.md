@@ -75,6 +75,10 @@ Also turn on **Settings → System → For developers → Developer Mode**. If `
 
 Built artifacts are copied to `for-distribution/` for upload or direct distribution.
 
+### Classroom desktop build
+
+Run `pnpm build:classroom` on macOS or Windows to compile the Classroom executable locally. The Tauri configuration selects the Classroom frontend and Cargo feature together. The default build continues to select standard Blocker. Classroom installers and public downloads are deferred until the installer compatibility checks pass.
+
 ### Testing
 
 See [testing.md](testing.md) for test commands, coverage limits and visual checks,

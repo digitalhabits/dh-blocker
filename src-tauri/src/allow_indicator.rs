@@ -68,7 +68,7 @@ fn open_window(app: &AppHandle) -> tauri::Result<()> {
     const WIDTH: f64 = 300.0;
     let mut window =
         WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("allow-indicator.html".into()))
-            .title("Digital Habits: Blocker")
+            .title(crate::product_identity::PRODUCT_DISPLAY_NAME)
             .inner_size(WIDTH, 40.0)
             .decorations(false)
             .resizable(false)

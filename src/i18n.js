@@ -3037,9 +3037,14 @@ export function weekdayLetterMon0List() {
     return SETTINGS_TRANSLATIONS.en.dayLetterMon0;
 }
 
+// The Classroom build carries its own name in every string, including the floating window's.
+const rename = (text) => __CLASSROOM_EDITION__ && typeof text === 'string'
+    ? text.replaceAll('Digital Habits: Blocker', 'Digital Habits: Classroom')
+    : text;
+
 export function tSettings(key) {
     const lang = getSettingsLanguage();
-    return SETTINGS_TRANSLATIONS[lang][key] || SETTINGS_TRANSLATIONS.en[key] || key;
+    return rename(SETTINGS_TRANSLATIONS[lang][key] || SETTINGS_TRANSLATIONS.en[key] || key);
 }
 
 /** Replace `{placeholder}` segments in a translated template string. */
