@@ -82,6 +82,9 @@ pub(crate) struct Room {
     pub(crate) teacher: String,
     #[serde(default)]
     pub(crate) version: u64,
+    // Parts of allowed sites that Focus hides (see classroom_focus).
+    #[serde(default)]
+    pub(crate) hide: Vec<crate::classroom_focus::HiddenPart>,
 }
 
 /// What a teacher can change while a room runs, as the check-in reply carries it.
@@ -100,6 +103,8 @@ pub(crate) struct RoomRules {
     #[serde(default)]
     pub(crate) teacher: String,
     pub(crate) version: u64,
+    #[serde(default)]
+    pub(crate) hide: Vec<crate::classroom_focus::HiddenPart>,
     // Older servers left out the end time and leave rule; the joined ones then stay.
     #[serde(default)]
     pub(crate) ends_at: Option<u64>,
@@ -292,6 +297,7 @@ pub(crate) fn replace_rules(
     room.line = rules.line.trim().chars().take(120).collect();
     room.teacher = rules.teacher.trim().chars().take(60).collect();
     room.version = rules.version;
+    room.hide = rules.hide;
     room.ends_at = rules.ends_at.unwrap_or(room.ends_at);
     room.leave = rules.leave.unwrap_or(room.leave);
     if !room.is_valid_at(now_ms) {

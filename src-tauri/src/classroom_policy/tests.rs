@@ -66,6 +66,7 @@ impl Fixture {
             line: String::new(),
             teacher: String::new(),
             version: 1,
+            hide: Vec::new(),
         }
     }
 
@@ -195,6 +196,7 @@ fn teacher_changes_replace_the_rules_and_can_move_the_end_or_change_the_leave_ru
     let room = fixture.room(Mode::Blocklist, &["room.example"], &[]);
     fixture.join(&room);
     let rules = |version: u64, websites: &[&str]| RoomRules {
+        hide: Vec::new(),
         name: " Maths ".into(),
         mode: Mode::Allowlist,
         websites: websites.iter().map(|site| site.to_string()).collect(),

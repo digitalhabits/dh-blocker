@@ -123,8 +123,17 @@
     color: var(--text-muted);
 }
 
-.classroom-rules-cols .classroom-muted {
+.classroom-rules-cols .classroom-muted,
+.classroom-hidden .classroom-muted {
     margin-top: 8px;
+}
+
+.classroom-hidden {
+    margin-top: 14px;
+}
+
+.classroom-hidden > div + div {
+    margin-top: 10px;
 }
 
 .classroom-strip {

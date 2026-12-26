@@ -169,6 +169,8 @@ pub mod browser_policy;
 #[cfg(all(feature = "classroom", any(target_os = "macos", target_os = "windows")))]
 mod classroom_checkin;
 #[cfg(all(feature = "classroom", not(target_os = "ios")))]
+mod classroom_focus;
+#[cfg(all(feature = "classroom", not(target_os = "ios")))]
 mod classroom_policy;
 #[cfg(all(feature = "classroom", any(target_os = "macos", target_os = "windows")))]
 mod classroom_transport;

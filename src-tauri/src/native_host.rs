@@ -33,6 +33,11 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+#[cfg(feature = "classroom")]
+mod classroom;
+#[cfg(feature = "classroom")]
+pub use classroom::run_for_class;
+
 const POLL_INTERVAL: Duration = Duration::from_secs(30);
 
 /// The app writes a browser key here to ask that browser's extension to open

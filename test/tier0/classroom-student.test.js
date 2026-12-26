@@ -71,6 +71,26 @@ describe('Classroom student preview', () => {
         form.querySelector('[data-room-action="close"]').click();
     });
 
+    it('says what is hidden on each website before joining, and saves it', async () => {
+        const shorts = { site: 'youtube.com', item: 'youtubeShorts', name: 'Shorts' };
+        const menu = { site: 'da.wikipedia.org', selector: '#menu', name: '<b>Menu</b>' };
+        const room = preview({ websites: ['youtube.com', 'wikipedia.org'], hide: [shorts, menu, { ...menu, site: 'dr.dk' }] });
+        await findRoom(room);
+        const hidden = select('.classroom-hidden');
+        expect([...hidden.querySelectorAll('.classroom-rules-kind')].map((kind) => kind.textContent)).toEqual(['Hidden on youtube.com', 'Hidden on da.wikipedia.org']);
+        expect([...hidden.querySelectorAll('.classroom-chip')].map((chip) => chip.textContent)).toEqual(['Shorts', '<b>Menu</b>']);
+        expect(hidden.textContent).toContain('To open youtube.com and da.wikipedia.org, you need our browser extension, Focus');
+        expect(validatePreview(room).hide).toHaveLength(3);
+        // Malformed parts are dropped, and so is anything the app does not use.
+        expect(validatePreview(preview({ hide: [{ ...shorts, extra: 1 }, 'youtubeShorts', null, { site: 'dr.dk', name: 'x' }, { ...menu, name: 7 }] })).hide).toEqual([shorts]);
+        expect(validatePreview(preview({ hide: 'youtubeShorts' })).hide).toEqual([]);
+        select('[data-room-action="close"]').click();
+        // Nothing to say when the site is not among the few things allowed.
+        await findRoom(preview({ hide: [shorts] }));
+        expect(select('.classroom-hidden')).toBeNull();
+        select('[data-room-action="close"]').click();
+    });
+
     it('sends the confirmed name when joining and only student credentials when departing', async () => {
         await findRoom(preview({ leave: { type: 'code', salt: 'a'.repeat(16), codeHash: 'f'.repeat(64) } }));
         select('#classroom-student-name').value = 'Amira';

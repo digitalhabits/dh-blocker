@@ -37,6 +37,7 @@ const COPY = {
         nextCode: 'Next lesson? Enter a classroom code', join: 'Join',
         previewCode: (code) => `Classroom ${code}`, until: (time, teacher) => teacher ? `Until ${time} with ${teacher}` : `Until ${time}`,
         onlyThese: 'Only these will work', theseBlocked: 'These will be blocked', none: 'None',
+        hidden: (site) => `Hidden on ${site}`, hiddenNote: (sites) => `To open ${sites}, you need our browser extension, Focus.`,
         browserTip: 'To visit an allowed website, use a browser the classroom also allows.',
         missing: (apps) => `Not found on this computer: ${apps}.`,
         leaveRule: (code, words) => `If you need to leave early, you can ${!code ? `type ${words} words` : words ? `enter a code from your teacher or type ${words} words` : 'enter a code from your teacher'} (your teacher will see that you left).`,
@@ -70,6 +71,7 @@ const COPY = {
         nextCode: 'Næste lektion? Skriv en kode', join: 'Deltag',
         previewCode: (code) => `Klasseværelse ${code}`, until: (time, teacher) => teacher ? `Indtil ${time} med ${teacher}` : `Indtil ${time}`,
         onlyThese: 'Kun disse virker', theseBlocked: 'Disse blokeres', none: 'Ingen',
+        hidden: (site) => `Skjult på ${site}`, hiddenNote: (sites) => `For at åbne ${sites} skal du bruge vores browserudvidelse, Focus.`,
         browserTip: 'Brug en browser, som klasseværelset også tillader, for at besøge en tilladt hjemmeside.',
         missing: (apps) => `Findes ikke på denne computer: ${apps}.`,
         leaveRule: (code, words) => `Hvis du har brug for at gå før tid, kan du ${!code ? `skrive ${words} ord` : words ? `indtaste en kode fra din lærer eller skrive ${words} ord` : 'indtaste en kode fra din lærer'} (din lærer kan se, at du er gået).`,
@@ -150,19 +152,32 @@ function ruleIcon(allow) {
     return `<svg class="classroom-rules-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/>${allow ? '<path d="M8.5 12.2l2.5 2.5 4.5-5"/>' : '<path d="M5.7 5.7l12.6 12.6"/>'}</svg>`;
 }
 
+/** What the class hides, as [site, names] pairs. Same rule as classroom_focus.rs. */
+function hiddenParts(room) {
+    const bySite = new Map();
+    if (room.mode !== 'allowlist') return [];
+    for (const { site, name } of room.hide || []) {
+        if (!room.websites.some((allowed) => site === allowed || site.endsWith(`.${allowed}`))) continue;
+        bySite.set(site, [...(bySite.get(site) || []), name]);
+    }
+    return [...bySite];
+}
+
 /** The rules as chips, like the ones the teacher picked. The same before and
  *  after joining, so students recognise what they said yes to. */
-function rulesHtml(room, title) {
+function rulesHtml(room, title, before = false) {
     const allow = room.mode === 'allowlist';
     const chip = (item, icon = '') => `<li class="classroom-chip">${icon && `<img class="classroom-chip-icon" src="${escapeHtml(icon)}" alt="">`}${escapeHtml(item)}</li>`;
     const group = (kind, chips, empty) => `<div><p class="classroom-rules-kind">${kind}</p>${chips.length ? `<ul class="classroom-chips">${chips.join('')}</ul>` : `<p class="classroom-muted">${empty}</p>`}</div>`;
     const apps = room.appLabels?.length ? room.appLabels : room.apps;
+    const hidden = hiddenParts(room);
     // An allow list naming only one kind of thing leaves the other kind alone.
     return `<p class="classroom-rules-title">${ruleIcon(allow)}${t(title)}</p>
             <div class="classroom-rules-cols">
                 ${group(t('websites'), room.websites.map((site) => chip(site)), t(allow ? 'allWebsites' : 'none'))}
                 ${group(t('apps'), apps.map((app) => chip(app, appIconUrl(app))), t(allow ? 'allApps' : 'none'))}
-            </div>`;
+            </div>
+            ${hidden.length ? `<div class="classroom-hidden">${hidden.map(([site, names]) => group(escapeHtml(t('hidden', site)), names.map((name) => chip(name)))).join('')}${before ? `<p class="classroom-muted">${escapeHtml(t('hiddenNote', new Intl.ListFormat(getSettingsLanguage()).format(hidden.map(([site]) => site))))}</p>` : ''}</div>` : ''}`;
 }
 
 // The student's own spaces that are on now, or whose schedule starts before the lesson ends.
@@ -254,7 +269,7 @@ function previewHtml({ room, code, missingApps }) {
         <p class="classroom-muted">${escapeHtml(t('until', endTime(room.endsAt), room.teacher))}</p>
         ${room.line ? `<p class="classroom-line">${escapeHtml(room.line)}</p>` : ''}
         <div class="classroom-card classroom-chips-card">
-            ${rulesHtml(room, allow ? 'onlyThese' : 'theseBlocked')}
+            ${rulesHtml(room, allow ? 'onlyThese' : 'theseBlocked', true)}
         </div>
         <ul class="classroom-notes">${notes.map((note) => `<li>${note}</li>`).join('')}</ul>
         ${missingApps.length ? `<p class="form-hint warning">${escapeHtml(t('missing', missingApps.join(', ')))}</p>` : ''}

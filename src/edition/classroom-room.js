@@ -49,7 +49,13 @@ export function validatePreview(room, now = Date.now()) {
     const line = typeof room.line === 'string' ? room.line.trim().slice(0, 120) : '';
     const teacher = typeof room.teacher === 'string' ? room.teacher.trim().slice(0, ROOM_NAME_LIMIT) : '';
     const version = Number.isSafeInteger(room.version) && room.version > 0 ? room.version : 0;
-    return { roomId, name: normaliseName(room.name), mode, websites, apps, appAliases, endsAt, leave, line, teacher, version };
+    // Parts of allowed sites that Focus hides. A malformed one is dropped, which
+    // leaves that part showing on a site the class allows anyway.
+    const text = (value) => typeof value === 'string' && value.length > 0;
+    const hide = (Array.isArray(room.hide) ? room.hide : [])
+        .filter((part) => text(part?.site) && text(part.name) && (text(part.item) || text(part.selector)))
+        .map(({ site, item, selector, name }) => ({ site, ...(text(item) ? { item } : { selector }), name: name.slice(0, 60) }));
+    return { roomId, name: normaliseName(room.name), mode, websites, apps, appAliases, endsAt, leave, line, teacher, version, hide };
 }
 
 // macOS matches bundle names, Windows matches executable names. Expand only

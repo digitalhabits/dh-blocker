@@ -31,6 +31,9 @@ fn main() {
     if redd_block_lib::native_host::is_native_host_invocation() {
         #[cfg(target_os = "windows")]
         redd_block_lib::windows_process::set_native_host_process_directory();
+        #[cfg(feature = "classroom")]
+        redd_block_lib::native_host::run_for_class();
+        #[cfg(not(feature = "classroom"))]
         redd_block_lib::native_host::run();
     }
 
