@@ -77,7 +77,9 @@ Built artifacts are copied to `for-distribution/` for upload or direct distribut
 
 ### Classroom desktop build
 
-Run `pnpm build:classroom` on macOS or Windows to compile the Classroom executable locally. The Tauri configuration selects the Classroom frontend and Cargo feature together. The default build continues to select standard Blocker. Classroom installers and public downloads are deferred until the installer compatibility checks pass.
+Run `pnpm build:classroom` on macOS or Windows to compile the Classroom executable locally. The Tauri configuration selects the Classroom frontend and Cargo feature together. The default build continues to select standard Blocker.
+
+`scripts/build-classroom-pkg.sh` makes the Mac installer and `pnpm build:classroom:win`, on Windows, the Windows one. The `Classroom Windows` workflow also installs and removes that one beside a stand-in for the ordinary Blocker, and signs it for a `classroom-v*` tag. It publishes nothing.
 
 ### Testing
 

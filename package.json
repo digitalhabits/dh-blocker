@@ -16,6 +16,7 @@
     "build:mac-pkg:debug": "./scripts/build-mac-pkg.sh",
     "build:mac-all": "pnpm run build:mac && pnpm run build:mac-pkg",
     "build:ios": "bash ./scripts/ios-appstore-build.sh",
+    "build:classroom:win": "powershell -ExecutionPolicy Bypass -File ./scripts/build-classroom-win.ps1",
     "build:win": "powershell -ExecutionPolicy Bypass -File ./scripts/build-win.ps1",
     "build:win:unsigned": "powershell -ExecutionPolicy Bypass -File ./scripts/build-win.ps1 -Unsigned",
     "build:win-store": "powershell -ExecutionPolicy Bypass -File ./scripts/build-win-store.ps1",
