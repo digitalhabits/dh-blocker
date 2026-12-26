@@ -18,6 +18,12 @@ function Wait-Until([scriptblock]$test) {
     }
     return $false
 }
+# Not `Start-Process -Wait`: that also waits for what the program starts, and
+# Classroom, started by its installer, is meant to keep running.
+function Invoke-Quietly([string]$program) {
+    $process = Start-Process $program -ArgumentList '/S' -PassThru
+    if (-not $process.WaitForExit(120000)) { throw "FAILED: $program is still running after two minutes" }
+}
 function Get-RunValue([string]$name) {
     (Get-ItemProperty $run -ErrorAction SilentlyContinue).$name
 }
@@ -45,7 +51,7 @@ function Assert-BlockerUntouched([string]$when) {
 }
 
 try {
-    Start-Process $Installer -ArgumentList '/S' -Wait
+    Invoke-Quietly $Installer
     Assert (Test-Path $exe) 'Classroom is installed'
     Assert (Test-Path (Join-Path $app 'classroom-blocked\blocked.html')) 'its block page is installed'
     Assert (Wait-Until { Get-Process 'Digital Habits Classroom' -ErrorAction SilentlyContinue }) 'Classroom starts by itself'
@@ -57,7 +63,7 @@ try {
     New-Item -Force "$hosts\org.digitalhabits.classroom" -Value 'classroom.json' | Out-Null
     New-ItemProperty -Force $run -Name 'Digital Habits Classroom' -Value 'classroom' | Out-Null
 
-    Start-Process (Join-Path $app 'uninstall.exe') -ArgumentList '/S' -Wait
+    Invoke-Quietly (Join-Path $app 'uninstall.exe')
     # The uninstaller continues from a copy of itself, so wait for the result.
     Assert (Wait-Until { -not (Test-Path $exe) }) 'Classroom is removed'
     Assert (-not (Get-Process 'Digital Habits Classroom' -ErrorAction SilentlyContinue)) 'and has stopped'
