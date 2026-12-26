@@ -36,6 +36,9 @@ fn protected_names_are_never_targets() {
     for name in [
         "Digital Habits Blocker",
         "Digital Habits: Blocker",
+        "Digital Habits Classroom",
+        "Digital Habits: Classroom",
+        "Blocker Classroom",
         "ReDD Blocker",
         "redd-block",
         "Finder",
@@ -377,6 +380,7 @@ fn stopping_one_block_cancels_its_tracked_app_while_another_block_remains() {
             None,
             &apps,
             &allowed,
+            &Arc::new(RwLock::new(HashSet::new())),
             &AtomicBool::new(false),
             &AtomicBool::new(false),
             &pending,
@@ -429,6 +433,7 @@ fn stopping_allow_mode_cancels_its_intention_card_with_another_block_active() {
     sweep(
         None,
         &apps,
+        &Arc::new(RwLock::new(HashSet::new())),
         &Arc::new(RwLock::new(HashSet::new())),
         &AtomicBool::new(false),
         &AtomicBool::new(false),
@@ -886,6 +891,57 @@ fn windows_upgrade_installer_and_accessibility_tools_are_exempt_in_allow_mode() 
 }
 
 #[test]
+fn named_hidden_apps_are_hidden_and_never_enter_the_quit_countdown() {
+    let none: Vec<String> = Vec::new();
+    let hidden = vec!["Discord".to_string()];
+    let allowed = vec!["Notes".to_string(), "Discord".to_string()];
+
+    // Nothing named and no allow mode: the hide sweep has nothing to do.
+    let idle = HideRule::new(false, &none, &none);
+    assert!(!idle.active());
+    assert!(!idle.hides("Discord", None));
+
+    // Named apps alone: only they are hidden; everything else is left alone.
+    let named = HideRule::new(false, &none, &hidden);
+    assert!(named.active());
+    assert!(named.hides("Discord", None));
+    assert!(named.hides("discord.exe", None));
+    assert!(!named.hides("Notes", None));
+
+    // Allow mode alone is unchanged: everything outside the list is hidden.
+    let allow = HideRule::new(true, &allowed, &none);
+    assert!(allow.hides("Slack", None));
+    assert!(!allow.hides("Discord", None));
+    // An allow list with nothing on it is not allow mode.
+    assert!(!HideRule::new(true, &none, &none).active());
+
+    // Together, a named app is hidden even though the allow list has it.
+    let both = HideRule::new(true, &allowed, &hidden);
+    assert!(both.hides("Discord", None));
+    assert!(both.hides("Slack", None));
+    assert!(!both.hides("Notes", None));
+
+    // A hidden app is not on the quit list, so no countdown or kill reaches it.
+    assert!(!should_keep_quit_entry(
+        &none, &none, false, "Discord", None
+    ));
+}
+
+#[test]
+fn the_hidden_notice_is_sent_once_while_an_app_stays_frontmost() {
+    let last = std::sync::atomic::AtomicU32::new(0);
+    assert!(first_hide_notice_for(&last, 41));
+    // Still frontmost on the following sweeps: it did not hide.
+    assert!(!first_hide_notice_for(&last, 41));
+    assert!(!first_hide_notice_for(&last, 41));
+    // Another app, then the first one again once nothing non-allowed was
+    // frontmost in between.
+    assert!(first_hide_notice_for(&last, 42));
+    last.store(0, Ordering::SeqCst);
+    assert!(first_hide_notice_for(&last, 41));
+}
+
+#[test]
 fn a_covered_app_stays_covered_when_it_stops_looking_full_screen() {
     // Opening a menu in a full-screen app shifts its window, so the
     // full-screen check blinks. The cover must not come down for that.
@@ -894,6 +950,17 @@ fn a_covered_app_stays_covered_when_it_stops_looking_full_screen() {
     assert!(keep_or_start_cover(true, true));
     // An ordinary app that was never covered is only hidden.
     assert!(!keep_or_start_cover(false, false));
+}
+
+#[test]
+fn a_classroom_allow_room_starts_without_the_block_start_card() {
+    // A personal allow space starting shows the card, as before.
+    assert!(start_card_due(false, true));
+    // A room's allow list does not: the student just joined on purpose.
+    assert!(!start_card_due(true, true));
+    // Nothing started, nothing shown.
+    assert!(!start_card_due(false, false));
+    assert!(!start_card_due(true, false));
 }
 
 // ---- explicit Windows blocks: which windows count --------------------

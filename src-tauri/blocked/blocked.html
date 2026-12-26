@@ -199,6 +199,64 @@
         font-variant-numeric: tabular-nums;
       }
 
+      .focus-add {
+        display: inline-block;
+        padding: 11px 22px;
+        border-radius: 8px;
+        background: var(--pill-fallback);
+        color: var(--card-bg);
+        font-size: 15px;
+        font-weight: 600;
+        text-decoration: none;
+      }
+      .focus-add:focus-visible { outline: 3px solid var(--text-muted); outline-offset: 2px; }
+      .focus-help p { margin: 10px 0 0; color: var(--text-muted); font-size: 14px; line-height: 1.5; }
+      .focus-help .focus-private { display: flex; justify-content: center; gap: 7px; margin: -12px 0 22px; color: var(--pill-fallback); font-weight: 600; }
+      .focus-private svg { flex: none; width: 16px; height: 16px; margin-top: 2px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
+      .focus-steps { width: fit-content; margin: 20px auto 0; padding-left: 22px; text-align: left; color: var(--text-muted); font-size: 14px; line-height: 1.6; }
+      .focus-more { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--divider); }
+      .focus-more h2 { margin: 0; font-family: var(--font-heading); font-size: 18px; font-weight: 500; }
+      .focus-more #focus-note { font-size: 13px; }
+
+      /* A looping picture of Focus: two boxes get ticked, and the recommended
+         videos and the comments go away. Drawn here, so it needs no file. */
+      .fd { --t: 9s; position: relative; margin: 0 0 24px; padding: 12px; border: 1px solid var(--card-border); border-radius: 10px; background: var(--bg); text-align: left; }
+      .fd-page { display: grid; grid-template-columns: 1fr 30%; gap: 12px; }
+      .fd i { display: block; border-radius: 4px; background: var(--fd-shade); }
+      .fd { --fd-shade: rgba(27, 61, 74, 0.16); }
+      .fd-video { display: grid; place-items: center; height: 118px; border-radius: 6px; background: #1b3d4a; }
+      .fd-video svg { width: 34px; height: 34px; fill: #fff; }
+      .fd-title { width: 70%; height: 9px; margin-top: 10px; }
+      .fd-comments { margin-top: 12px; display: grid; gap: 7px; }
+      .fd-comments div { display: grid; grid-template-columns: 14px 1fr; align-items: center; gap: 7px; }
+      .fd-comments i { height: 7px; }
+      .fd-comments i:first-child { height: 14px; border-radius: 50%; }
+      .fd-comments div:last-child i:last-child { width: 72%; }
+      .fd-related { display: grid; gap: 8px; align-content: start; }
+      .fd-related i { height: 46px; }
+      .fd-related i:nth-child(1) { background: #e3b7a5; }
+      .fd-related i:nth-child(2) { background: #c9d8a8; }
+      .fd-related i:nth-child(3) { background: #b2d5f7; }
+      .fd-panel { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 12px; padding: 9px 12px; border-radius: 8px; background: var(--card-bg); font-size: 13px; font-weight: 600; }
+      .fd-panel b { font-weight: inherit; }
+      .fd-panel > span { display: inline-flex; align-items: center; gap: 7px; }
+      .fd-box { position: relative; width: 16px; height: 16px; border: 1.5px solid var(--text-muted); border-radius: 4px; }
+      /* Focus's own no-entry sign: chosen means hidden. */
+      .fd-box svg { position: absolute; inset: 0; width: 13px; height: 13px; fill: none; stroke: #b4432e; stroke-width: 2.8; stroke-linecap: round; animation: fd-tick1 var(--t) infinite; }
+      .fd-panel > span:last-child .fd-box svg { animation-name: fd-tick2; }
+      .fd-related { animation: fd-gone1 var(--t) infinite; }
+      .fd-comments { animation: fd-gone2 var(--t) infinite; }
+      @keyframes fd-tick1 { 0%, 21% { opacity: 0; } 22%, 93% { opacity: 1; } 96%, 100% { opacity: 0; } }
+      @keyframes fd-tick2 { 0%, 47% { opacity: 0; } 48%, 93% { opacity: 1; } 96%, 100% { opacity: 0; } }
+      @keyframes fd-gone1 { 0%, 24% { opacity: 1; transform: none; } 30%, 93% { opacity: 0; transform: translateX(10px); } 98%, 100% { opacity: 1; transform: none; } }
+      @keyframes fd-gone2 { 0%, 50% { opacity: 1; transform: none; } 56%, 93% { opacity: 0; transform: translateY(6px); } 98%, 100% { opacity: 1; transform: none; } }
+      @media (prefers-color-scheme: dark) { .fd { --fd-shade: rgba(245, 240, 232, 0.18); } .fd-video { background: #0c1620; } }
+      /* Without motion: the first box ticked and its videos gone. */
+      @media (prefers-reduced-motion: reduce) {
+        .fd *, .fd-panel > span:last-child .fd-box svg { animation: none; }
+        .fd-related, .fd-panel > span:last-child .fd-box svg { opacity: 0; }
+      }
+
       footer {
         margin-top: 28px;
         color: var(--footer-text);
@@ -286,6 +344,34 @@
 
       <h1>Blocked by Digital Habits: Blocker</h1>
       <p class="subtitle" id="subtitle">This site is on your current blocklist.</p>
+
+      <!-- Classroom only: how to add the Focus extension (see blocked.js). -->
+      <div id="focus-help" class="focus-help" hidden>
+        <p class="focus-private"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4"/></svg><span id="focus-private"></span></p>
+        <div class="fd" aria-hidden="true">
+          <div class="fd-page">
+            <div>
+              <div class="fd-video"><svg viewBox="0 0 24 24"><path d="M7 4.5v15l13-7.5z"/></svg></div>
+              <i class="fd-title"></i>
+              <div class="fd-comments"><div><i></i><i></i></div><div><i></i><i></i></div></div>
+            </div>
+            <div class="fd-related"><i></i><i></i><i></i></div>
+          </div>
+          <div class="fd-panel">
+            <span><span class="fd-box"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M4.93 4.93l14.14 14.14"/></svg></span><b id="fd-related"></b></span>
+            <span><span class="fd-box"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M4.93 4.93l14.14 14.14"/></svg></span><b id="fd-comments"></b></span>
+          </div>
+        </div>
+        <a id="focus-add" class="focus-add" target="_blank" rel="noopener noreferrer"></a>
+        <ol id="focus-steps" class="focus-steps" hidden></ol>
+        <p id="focus-after"></p>
+        <div class="focus-more">
+          <h2 id="focus-own-title"></h2>
+          <p id="focus-own"></p>
+          <p id="focus-maker"></p>
+          <p id="focus-note"></p>
+        </div>
+      </div>
 
       <div id="pill-wrap" hidden>
         <span class="blocklist-pill" id="pill">

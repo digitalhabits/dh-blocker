@@ -72,6 +72,17 @@ pub struct ShieldPayload {
     pub emoji: Option<String>,
     pub language: Option<String>,
     pub theme: Option<String>,
+    /// Set when a classroom, not the user's own focus space, hides the app.
+    pub classroom: Option<ShieldClassroom>,
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq, Eq)]
+pub struct ShieldClassroom {
+    pub name: String,
+    pub ends_at: u64,
+    /// True when the classroom blocks this app by name; false when it allows
+    /// only some apps and this is not one of them.
+    pub blocks_app: bool,
 }
 
 /// Which app the cover is up for, if any. Pure, so the decisions can be
@@ -212,13 +223,15 @@ pub fn prewarm(app: Option<&AppHandle>) {
 }
 
 /// The frontmost app is non-allowed and in a full-screen Space, where it
-/// cannot be hidden: cover it.
+/// cannot be hidden: cover it. `named` is true when the app is hidden because
+/// something names it; see `build_shield_payload`.
 /// `display` is the display that app's full-screen window is on. The cover
 /// goes there and nowhere else: other displays may be showing allowed apps.
 pub fn note_fullscreen_non_allowed(
     app: Option<&AppHandle>,
     pid: u32,
     app_name: &str,
+    named: bool,
     display: Option<DisplayRect>,
 ) {
     if cfg!(feature = "e2e-webdriver") {
@@ -251,7 +264,7 @@ pub fn note_fullscreen_non_allowed(
     let missing = decision == ShieldDecision::Keep && !shield_window_visible(app);
     if decision == ShieldDecision::Show || missing {
         let path = crate::commands::canonical_data_path_static();
-        let shown = show_or_update_shield(app, build_shield_payload(&path, app_name));
+        let shown = show_or_update_shield(app, build_shield_payload(&path, app_name, named));
         if let Ok(mut g) = runtime().lock() {
             if !shown {
                 g.tracker.on_show_failed();
@@ -339,13 +352,18 @@ fn clear_inner(app: Option<&AppHandle>, ignore_hold: bool) {
 /// block and the user's language and theme when the saved data gives them.
 /// Never fails — unreadable data leaves those empty and the page falls back
 /// to a plain sentence, because a cover without detail still covers.
-pub(crate) fn build_shield_payload(path: &Path, app_name: &str) -> ShieldPayload {
+///
+/// `named` is true when the app is hidden because something names it. Only
+/// a classroom names apps to hide, so with a classroom running that makes
+/// the classroom the reason.
+pub(crate) fn build_shield_payload(path: &Path, app_name: &str, named: bool) -> ShieldPayload {
     let mut payload = ShieldPayload {
         app_name: app_name.to_string(),
         space_names: Vec::new(),
         emoji: None,
         language: None,
         theme: None,
+        classroom: None,
     };
     let Some(data) = crate::data_cache::read(path) else {
         return payload;
@@ -353,6 +371,25 @@ pub(crate) fn build_shield_payload(path: &Path, app_name: &str) -> ShieldPayload
     let settings = &data["settings"];
     payload.language = settings["language"].as_str().map(String::from);
     payload.theme = settings["themeMode"].as_str().map(String::from);
+
+    // A classroom that allows only some apps replaces the user's own app
+    // lists while it runs (`native_host::desired_classroom_apps`), and one
+    // that blocks apps hides the ones it names. Either way the cover speaks
+    // about the lesson, not about a focus space.
+    #[cfg(feature = "classroom")]
+    if let Some(room) =
+        crate::classroom_policy::active_room(path, crate::classroom_policy::clock_ms())
+            .filter(|room| named || (room.is_allowlist() && !room.apps.is_empty()))
+    {
+        payload.classroom = Some(ShieldClassroom {
+            name: room.name,
+            ends_at: room.ends_at,
+            blocks_app: named,
+        });
+        return payload;
+    }
+    #[cfg(not(feature = "classroom"))]
+    let _ = named;
 
     let (_blocked_sites, blocks) = native_host::derive_payload(path);
     let mut names = BTreeSet::new();
@@ -699,7 +736,7 @@ mod tests {
             }
         }
         crate::data_cache::invalidate(&path);
-        let payload = build_shield_payload(&path, "Chess");
+        let payload = build_shield_payload(&path, "Chess", false);
         let _ = std::fs::remove_file(&path);
         payload
     }

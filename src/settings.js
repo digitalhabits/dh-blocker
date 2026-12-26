@@ -12,6 +12,7 @@ import { tauriAPI, openUrl } from './tauri-api.js';
 import { tSettings, tSettingsFmt } from './i18n.js';
 import { invoke } from '@tauri-apps/api/core';
 import { message } from '@tauri-apps/plugin-dialog';
+import { AUTOMATION_ONLY, editionHoldsUninstall } from '@app-edition';
 import logoReddFocusUrl from './images/logo-reddfocus.svg';
 import { escapeHtml } from './utils.js';
 import { DEFAULT_OVERRIDE_WORDS, MAX_OVERRIDE_WORDS_DESKTOP, MAX_OVERRIDE_WORDS_SETTING_STEP, MIN_MAX_OVERRIDE_WORDS_SETTING, getDifficultyTypingCharCount, getMaxOverrideWords, getOverrideEstimatedMinutes, normalizeMaxOverrideWordsSetting, normalizeOverrideCount } from './override-challenge.js';
@@ -853,7 +854,8 @@ export function syncUninstallConfirmModal(browsers) {
     applyUninstallConfirmModalStaticCopy();
     const callout = document.getElementById('uninstall-firefox-callout');
     if (!callout) return;
-    const showFirefox = !!(browsers && firefoxHasReddFocusExtension(browsers.firefox));
+    // Classroom does not use the extension, so it has nothing to say about it.
+    const showFirefox = !AUTOMATION_ONLY && !!(browsers && firefoxHasReddFocusExtension(browsers.firefox));
     callout.classList.toggle('hidden', !showFirefox);
 }
 
@@ -937,7 +939,7 @@ export function setupInAppUninstall({ recovery = false } = {}) {
     btn.addEventListener('click', async () => {
         // A healthy startup checks for a block or schedule again at click
         // time. The recovery screen is reached only when loading fails.
-        if (!recovery && hasAnyBlockingStateToClear()) {
+        if (!recovery && uninstallIsHeld()) {
             refreshUninstallButtonState();
             return;
         }
@@ -973,9 +975,15 @@ export function setupInAppUninstall({ recovery = false } = {}) {
     });
 }
 
+// Uninstalling mid-block is refused; the Classroom edition counts a joined
+// room as a block.
+function uninstallIsHeld() {
+    return hasAnyBlockingStateToClear() || editionHoldsUninstall();
+}
+
 // Refresh Uninstall / Open Settings buttons when blocks are active (same gate as macOS).
 export function refreshUninstallButtonState() {
-    const blocking = hasAnyBlockingStateToClear();
+    const blocking = uninstallIsHeld();
     const disabledHint = tSettings('uninstallDisabledHint');
 
     for (const { btnId, hintId } of [
@@ -1013,7 +1021,7 @@ export function setupWindowsUninstallGuidance({ recovery = false } = {}) {
     else refreshUninstallButtonState();
 
     btn.addEventListener('click', async () => {
-        if (!recovery && hasAnyBlockingStateToClear()) {
+        if (!recovery && uninstallIsHeld()) {
             refreshUninstallButtonState();
             return;
         }

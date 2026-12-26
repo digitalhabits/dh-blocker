@@ -72,6 +72,147 @@
     }
   }
 
+  // ---- Classroom ------------------------------------------------------
+  // A block that comes from a classroom speaks about the lesson: which
+  // classroom blocks the site and when it ends. No space pill, no start time.
+  if (source === "classroom") {
+    let site = originalUrl;
+    try {
+      site = new URL(originalUrl).hostname.replace(/^www\./, "");
+    } catch {
+      // Keep whatever was passed; an unparseable address is still shown.
+    }
+    const room = blocklistName || (da ? "klasseværelset" : "the classroom");
+    const focus = params.get("focus");
+    if (focus) {
+      showFocusHelp(focus, room, site.replace(/^m\./, ""));
+      return;
+    }
+    const allow = blockMode === "allowlist";
+    document.querySelector("h1").textContent = da ? "Blokeret i timen" : "Blocked during class";
+    if (subtitleEl) {
+      subtitleEl.textContent = da
+        ? allow
+          ? `${site} er ikke en af de hjemmesider, der virker i ${room}.`
+          : `${site} er blokeret i ${room}.`
+        : allow
+          ? `${site} isn't one of the sites that work in ${room}.`
+          : `${site} is blocked in ${room}.`;
+    }
+    document.getElementById("row-url").hidden = true;
+    if (endsAt) {
+      setText("ends-label", da ? "Klasseværelset slutter" : "Classroom ends");
+      const renderLeft = () => {
+        const minutes = Math.ceil((endsAt - Date.now()) / 60000);
+        const left = da
+          ? `${minutes} ${minutes === 1 ? "minut" : "minutter"} tilbage`
+          : `${minutes} ${minutes === 1 ? "minute" : "minutes"} left`;
+        setText("countdown", formatClock(endsAt));
+        setText("ends-at-suffix", minutes > 0 ? " · " + left : "");
+      };
+      renderLeft();
+      setInterval(renderLeft, 15000);
+      show("row-ends");
+    } else {
+      document.querySelector(".details").hidden = true;
+    }
+    return;
+  }
+
+  // The class allows this site with parts of it hidden, which the Focus
+  // extension does. This page helps the student get it going; Classroom sends
+  // the tab back to the site by itself once Focus answers. `why` is "missing" or
+  // "private" (extensions do not run in incognito).
+  function showFocusHelp(why, room, address) {
+    const site = address === "youtube.com" ? "YouTube" : address;
+    const browser = params.get("browser");
+    const store =
+      {
+        edge: "https://microsoftedge.microsoft.com/addons/detail/gmjfgjdhnhcegfelcddbdljdffiaepam",
+        firefox: "https://addons.mozilla.org/firefox/addon/digitalhabits-focus/",
+        safari: "https://apps.apple.com/app/digital-habits-focus/id1660218371",
+      }[browser] ||
+      "https://chromewebstore.google.com/detail/redd-focus-hide-distracti/hhblkhfdjijdinijakbmcpkmdfhoadcd";
+    // In Safari, Focus is an app that still has to be switched on afterwards.
+    const safari = browser === "safari";
+    const copy = da
+      ? {
+          missing: {
+            title: `Tilføj Focus for at bruge ${site}`,
+            lead: `I ${room} bruger I ${site} uden det, der distraherer. Det klarer Focus for dig.`,
+            private: "Ingen kan se, hvad du laver. Heller ikke din lærer.",
+            related: "Videoforslag",
+            comments: "Kommentarer",
+            button: safari ? "Hent Focus i App Store" : "Tilføj Focus",
+            steps: [
+              "Installer Focus, og åbn den én gang.",
+              "Gå til Safari > Indstillinger > Udvidelser, og slå Focus til.",
+              "Giv Focus adgang til alle hjemmesider samme sted.",
+            ],
+            after: `Kom tilbage hertil bagefter. ${site} åbner af sig selv.`,
+            ownTitle: "Brug den også i din fritid",
+            own: "Med Focus kan du gøre hjemmesider som YouTube og Instagram mindre distraherende ved at skjule det, du ikke vil se.",
+            maker: "Focus er lavet af Center for Digitale Vaner og bygger på mere end 10 års forskning på University of Oxford.",
+            note: "Har du allerede Focus? Tjek, at den er slået til, opdateret og må bruges på alle hjemmesider.",
+          },
+          private: {
+            title: `Åbn ${site} i et almindeligt vindue`,
+            lead: `I ${room} virker ${site} ikke i private vinduer (inkognito). Åbn et almindeligt vindue, og prøv igen der.`,
+          },
+        }
+      : {
+          missing: {
+            title: `Add Focus to use ${site}`,
+            lead: `In ${room} you use ${site} without the distracting parts. Focus hides them for you.`,
+            private: "Nobody can see what you do. Not even your teacher.",
+            related: "Recommended videos",
+            comments: "Comments",
+            button: safari ? "Get Focus in the App Store" : "Add Focus",
+            steps: [
+              "Install Focus and open it once.",
+              "Go to Safari > Settings > Extensions and turn Focus on.",
+              "In the same place, allow Focus on every website.",
+            ],
+            after: `Come back here afterwards. ${site} opens by itself.`,
+            ownTitle: "Use it in your own time too",
+            own: "Focus lets you make websites like YouTube and Instagram less distracting, by hiding the parts you don’t want to see.",
+            maker: "It’s built by the Centre for Digital Habits, based on more than 10 years of research at the University of Oxford.",
+            note: "Already have Focus? Check that it’s turned on, up to date and allowed on every website.",
+          },
+          private: {
+            title: `Open ${site} in a normal window`,
+            lead: `In ${room}, ${site} doesn’t work in private (incognito) windows. Open a normal window and try again there.`,
+          },
+        };
+    const text = copy[why] || copy.missing;
+    document.title = text.title;
+    document.querySelector("h1").textContent = text.title;
+    setText("subtitle", text.lead);
+    document.querySelector(".details").hidden = true;
+    if (!text.button) return;
+    const add = document.getElementById("focus-add");
+    add.textContent = text.button;
+    add.href = store;
+    setText("focus-private", text.private);
+    setText("fd-related", text.related);
+    setText("fd-comments", text.comments);
+    if (safari) {
+      const steps = document.getElementById("focus-steps");
+      for (const step of text.steps) {
+        steps.appendChild(document.createElement("li")).textContent = step;
+      }
+      show("focus-steps");
+    }
+    setText("focus-after", text.after);
+    setText("focus-own-title", text.ownTitle);
+    setText("focus-own", text.own);
+    setText("focus-maker", text.maker);
+    setText("focus-note", text.note);
+    // The page is about Focus, so it carries the logo to look for in the store.
+    document.querySelector(".app-icon").src = "./focus-logo.svg";
+    show("focus-help");
+  }
+
   // ---- Blocklist pill -------------------------------------------------
   if (blocklistName) {
     setText("pill-name", blocklistName);
