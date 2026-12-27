@@ -39,7 +39,8 @@ async function fit(win) {
     const { classList, style } = document.body;
     // Lay out at the new width now, so the list's height is measured at it.
     style.width = `${width}px`;
-    const height = document.getElementById('list').hidden ? HEADER_HEIGHT : expandedHeight();
+    const expanded = !document.getElementById('list').hidden;
+    const height = expanded ? expandedHeight() : HEADER_HEIGHT;
     const [scale, position, size, monitor] = await Promise.all([
         win.scaleFactor(), win.outerPosition(), win.outerSize(), currentMonitor(),
     ]);
@@ -48,7 +49,9 @@ async function fit(win) {
     const next = place({
         position, size, wasUp: classList.contains('up'), width: px(width), height: px(height), bar: px(HEADER_HEIGHT), work,
     });
+    // Together, so the chevron turns straight to where it will point.
     classList.toggle('up', next.up);
+    document.getElementById('toggle').setAttribute('aria-expanded', String(expanded));
     await Promise.all([
         win.setSize(new LogicalSize(width, height)),
         win.setPosition(new PhysicalPosition(next.x, next.y)),
@@ -160,10 +163,8 @@ async function init() {
     toggle.onclick = async () => {
         toggle.disabled = true;
         try {
-            const expand = list.hidden;
-            list.hidden = !expand;
+            list.hidden = !list.hidden;
             await fit(win);
-            toggle.setAttribute('aria-expanded', String(expand));
         } finally {
             toggle.disabled = false;
         }
