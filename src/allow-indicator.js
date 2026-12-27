@@ -9,7 +9,13 @@ const MAX_HEIGHT = 360;
 // list leaves no blank space and a long one scrolls inside MAX_HEIGHT.
 function expandedHeight() {
     const list = document.getElementById('list');
-    return Math.min(MAX_HEIGHT, HEADER_HEIGHT + list.scrollHeight);
+    // Scroll only a list that is too long. The window is still as tall as the bar
+    // here, so any list would get a scrollbar; on Windows that takes up width,
+    // which can wrap a line and so keep the scrollbar once the window has grown.
+    list.style.overflow = 'hidden';
+    const height = HEADER_HEIGHT + list.scrollHeight;
+    if (height > MAX_HEIGHT) list.style.overflow = '';
+    return Math.min(MAX_HEIGHT, height);
 }
 
 // As wide as the header's text needs; a longer one is cut off at MAX_WIDTH.
