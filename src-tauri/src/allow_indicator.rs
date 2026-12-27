@@ -2,8 +2,15 @@
 //! until the active session ends; neither the window nor its controls write rules.
 use crate::{block_page::url_is_blocked, native_host};
 use serde::Serialize;
+#[cfg(target_os = "macos")]
+use std::sync::atomic::Ordering;
 use std::{collections::BTreeSet, path::Path, time::Duration};
+#[cfg(target_os = "macos")]
+use tauri::Listener;
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
+
+#[cfg(target_os = "macos")]
+mod grab_cursor;
 
 const LABEL: &str = "allow-indicator";
 
@@ -91,7 +98,7 @@ fn open_window(app: &AppHandle) -> tauri::Result<()> {
     #[cfg(target_os = "macos")]
     {
         let target = window.clone();
-        window.run_on_main_thread(move || round_macos_corners(&target))?;
+        window.run_on_main_thread(move || style_macos_window(&target))?;
     }
     #[cfg(not(target_os = "macos"))]
     let _ = window;
@@ -100,11 +107,12 @@ fn open_window(app: &AppHandle) -> tauri::Result<()> {
 
 /// Undecorated macOS windows are square. Clip the content view to a rounded
 /// rect and clear the window background so the corners are see-through, using
-/// public AppKit only (no `macOSPrivateApi`). Windows 11 already rounds
+/// public AppKit only (no `macOSPrivateApi`); `grab_cursor` then adds the open
+/// hand. Windows 11 already rounds
 /// undecorated windows that keep their DWM shadow, Tauri's default.
 #[cfg(target_os = "macos")]
 #[allow(deprecated)] // Cocoa FFI pending migration to objc2.
-fn round_macos_corners(window: &tauri::WebviewWindow) {
+fn style_macos_window(window: &tauri::WebviewWindow) {
     use cocoa::appkit::{NSColor, NSView, NSWindow};
     use cocoa::base::{id, nil, NO, YES};
     use objc::{msg_send, sel, sel_impl};
@@ -123,6 +131,7 @@ fn round_macos_corners(window: &tauri::WebviewWindow) {
         let _: () = msg_send![layer, setMasksToBounds: YES];
         ns_window.setHasShadow_(YES);
         let _: () = msg_send![ns_window, invalidateShadow];
+        grab_cursor::install(ns_window);
     }
 }
 
@@ -131,6 +140,10 @@ pub fn register(app: &tauri::App) {
         return;
     }
     let app = app.handle().clone();
+    #[cfg(target_os = "macos")]
+    app.listen_any("allow-indicator-up", |event| {
+        grab_cursor::OPENS_UP.store(event.payload() == "true", Ordering::Relaxed);
+    });
     let path = crate::commands::canonical_data_path_static();
     std::thread::spawn(move || {
         let mut opened = false;

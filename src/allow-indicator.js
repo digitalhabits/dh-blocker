@@ -52,6 +52,7 @@ async function fit(win) {
     await Promise.all([
         win.setSize(new LogicalSize(width, height)),
         win.setPosition(new PhysicalPosition(next.x, next.y)),
+        win.emit('allow-indicator-up', next.up),
     ]);
 }
 

@@ -4,6 +4,7 @@
   "platforms": ["macOS", "windows", "linux"],
   "permissions": [
     "core:event:allow-listen",
+    "core:event:allow-emit",
     "core:window:allow-show",
     "core:window:allow-destroy",
     "core:window:allow-set-size",
