@@ -41,8 +41,10 @@ async function fit(win) {
     style.width = `${width}px`;
     const expanded = !document.getElementById('list').hidden;
     const height = expanded ? expandedHeight() : HEADER_HEIGHT;
+    // The inner size, as that is what setSize sets: on Windows the outer one adds
+    // invisible borders, which would push the window sideways on every call.
     const [scale, position, size, monitor] = await Promise.all([
-        win.scaleFactor(), win.outerPosition(), win.outerSize(), currentMonitor(),
+        win.scaleFactor(), win.outerPosition(), win.innerSize(), currentMonitor(),
     ]);
     const px = (points) => Math.round(points * scale);
     const work = monitor?.workArea ?? { position, size: { height: Infinity } };
