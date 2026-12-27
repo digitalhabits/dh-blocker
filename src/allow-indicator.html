@@ -19,6 +19,10 @@
         #toggle-label { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
         #chevron { flex: none; opacity: 0.6; transform: rotate(-90deg); transition: transform 150ms ease; }
         #toggle[aria-expanded="true"] #chevron { transform: none; }
+        /* No room below: the list sits above the bar. */
+        body.up { display: flex; flex-direction: column-reverse; }
+        body.up main { padding: 6px 14px; }
+        .up #toggle[aria-expanded="true"] #chevron { transform: rotate(180deg); }
         #dismiss { width: 30px; height: 30px; flex: none; display: grid; place-items: center; padding: 0; }
         #check { flex: none; color: var(--chip-text); }
         main { max-height: calc(100vh - 40px); overflow: auto; padding: 0 14px 12px; overflow-wrap: anywhere; }

@@ -19,8 +19,9 @@ plus platform-relevant tags; strips markdown).
 - [windows] Blocked apps are now minimised, and closed only if that doesn't
   work. The “Let’s go!” screen and countdown now say so.
 - [desktop] The small window shown during an Allow Focus Space now says what
-  you can use, such as “All websites and Claude”. Drag it by any part of the
-  bar.
+  you can use, such as “All websites and Claude”. It is only as wide as its
+  text, you can drag it by any part of the bar, and near the bottom of the
+  screen its list opens upwards.
 
 ## v3.14.0
 

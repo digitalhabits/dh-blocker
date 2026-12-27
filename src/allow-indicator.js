@@ -1,7 +1,7 @@
-import { LogicalSize, getCurrentWindow } from '@tauri-apps/api/window';
+import { LogicalSize, PhysicalPosition, currentMonitor, getCurrentWindow } from '@tauri-apps/api/window';
 import { SETTINGS_TRANSLATIONS } from './i18n.js';
 
-const WIDTH = 300;
+const MAX_WIDTH = 300;
 const HEADER_HEIGHT = 40;
 const MAX_HEIGHT = 360;
 
@@ -10,6 +10,49 @@ const MAX_HEIGHT = 360;
 function expandedHeight() {
     const list = document.getElementById('list');
     return Math.min(MAX_HEIGHT, HEADER_HEIGHT + list.scrollHeight);
+}
+
+// As wide as the header's text needs; a longer one is cut off at MAX_WIDTH.
+function fittingWidth() {
+    const label = document.getElementById('toggle-label');
+    const text = document.createRange();
+    text.selectNodeContents(label);
+    const rest = document.querySelector('header').offsetWidth - label.clientWidth;
+    return Math.min(MAX_WIDTH, Math.ceil(rest + text.getBoundingClientRect().width) + 1);
+}
+
+// Where the window goes, in physical pixels. The bar and its right edge stay
+// put; the list opens above the bar only where it would not fit below.
+export function place({ position, size, wasUp, width, height, bar, work }) {
+    const barTop = wasUp ? position.y + size.height - bar : position.y;
+    const top = work.position.y;
+    const up = barTop + height > top + work.size.height && barTop + bar - height >= top;
+    return {
+        up: up && height > bar,
+        x: position.x + size.width - width,
+        y: up ? barTop + bar - height : barTop,
+    };
+}
+
+async function fit(win) {
+    const width = fittingWidth();
+    const { classList, style } = document.body;
+    // Lay out at the new width now, so the list's height is measured at it.
+    style.width = `${width}px`;
+    const height = document.getElementById('list').hidden ? HEADER_HEIGHT : expandedHeight();
+    const [scale, position, size, monitor] = await Promise.all([
+        win.scaleFactor(), win.outerPosition(), win.outerSize(), currentMonitor(),
+    ]);
+    const px = (points) => Math.round(points * scale);
+    const work = monitor?.workArea ?? { position, size: { height: Infinity } };
+    const next = place({
+        position, size, wasUp: classList.contains('up'), width: px(width), height: px(height), bar: px(HEADER_HEIGHT), work,
+    });
+    classList.toggle('up', next.up);
+    await Promise.all([
+        win.setSize(new LogicalSize(width, height)),
+        win.setPosition(new PhysicalPosition(next.x, next.y)),
+    ]);
 }
 
 // One item goes by its name, several by their number. The check mark beside it
@@ -118,7 +161,7 @@ async function init() {
         try {
             const expand = list.hidden;
             list.hidden = !expand;
-            await win.setSize(new LogicalSize(WIDTH, expand ? expandedHeight() : HEADER_HEIGHT));
+            await fit(win);
             toggle.setAttribute('aria-expanded', String(expand));
         } finally {
             toggle.disabled = false;
@@ -130,7 +173,7 @@ async function init() {
         const key = JSON.stringify(payload);
         if (key === previous) return;
         renderIndicator(payload);
-        if (!list.hidden) await win.setSize(new LogicalSize(WIDTH, expandedHeight()));
+        await fit(win);
         if (previous === undefined) await win.show();
         previous = key;
     });
