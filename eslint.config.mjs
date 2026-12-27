@@ -20,6 +20,7 @@ export default [
             // nested checkout (including its generated dist bundle).
             '.claude/**',
             'dist/**',
+            'dist-classroom/**',
             'node_modules/**',
             // Removed vendored extension checkout may remain on developer
             // machines as ignored local state.
@@ -59,6 +60,7 @@ export default [
                 ...globals.browser,
                 // Compile-time constant injected by vite.config.js `define`.
                 __SYSTEM_TEST_BUILD__: 'readonly',
+                __CLASSROOM_EDITION__: 'readonly',
             },
         },
     },

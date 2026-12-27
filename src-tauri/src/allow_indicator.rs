@@ -7,6 +7,17 @@ use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
 
 const LABEL: &str = "allow-indicator";
 
+/// Show a brief calm notice in the floating allow-mode indicator (if open)
+/// when a non-allowed app is tucked away, so the hide feels intentional.
+pub fn notify_app_hidden(app: &AppHandle, app_name: &str) {
+    if cfg!(feature = "e2e-webdriver") || app_name.trim().is_empty() {
+        return;
+    }
+    if let Some(window) = app.get_webview_window(LABEL) {
+        let _ = window.emit_to(LABEL, "allow-indicator-notice", app_name);
+    }
+}
+
 #[derive(Serialize, Clone)]
 struct Indicator {
     names: BTreeSet<String>,
@@ -17,6 +28,8 @@ struct Indicator {
     blocked_apps: bool,
     language: Option<String>,
     theme: Option<String>,
+    // The teacher's line, in an allow-list classroom only.
+    line: Option<String>,
 }
 
 fn snapshot(path: &Path) -> Option<Indicator> {
@@ -41,10 +54,20 @@ fn snapshot(path: &Path) -> Option<Indicator> {
                 names.extend(block.name.iter().cloned());
             }
             websites.extend(block.domains.iter().cloned());
-            apps.extend(block.apps.iter().cloned());
+            // A classroom's block carries every name its apps run under, for
+            // matching. Its apps are added below as the teacher named them.
+            if block.source != "classroom" {
+                apps.extend(block.apps.iter().cloned());
+            }
         } else {
             blocked_apps.extend(block.apps.iter().map(|a| a.to_ascii_lowercase()));
         }
+    }
+    // An apps-only classroom is not in the website payload, so read it directly.
+    let room = classroom_room(path);
+    if let Some(room) = &room {
+        names.insert(room.name.clone());
+        apps.extend(room.apps.iter().cloned());
     }
     if websites.is_empty() && apps.is_empty() {
         return None;
@@ -61,14 +84,39 @@ fn snapshot(path: &Path) -> Option<Indicator> {
         blocked_apps: !blocked_apps.is_empty(),
         language: settings["language"].as_str().map(String::from),
         theme: settings["themeMode"].as_str().map(String::from),
+        line: room.and_then(|room| room.line),
     })
+}
+
+/// The running allow-list classroom, whose line replaces the summary when the teacher wrote one.
+struct ClassroomRoom {
+    name: String,
+    apps: Vec<String>,
+    line: Option<String>,
+}
+
+#[cfg(feature = "classroom")]
+fn classroom_room(path: &Path) -> Option<ClassroomRoom> {
+    let room = crate::classroom_policy::active_room(path, crate::classroom_policy::clock_ms())
+        .filter(|room| room.is_allowlist())?;
+    let line = room.line.trim();
+    Some(ClassroomRoom {
+        apps: room.display_apps(),
+        line: (!line.is_empty()).then(|| line.to_string()),
+        name: room.name,
+    })
+}
+
+#[cfg(not(feature = "classroom"))]
+fn classroom_room(_: &Path) -> Option<ClassroomRoom> {
+    None
 }
 
 fn open_window(app: &AppHandle) -> tauri::Result<()> {
     const WIDTH: f64 = 300.0;
     let mut window =
         WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("allow-indicator.html".into()))
-            .title("Digital Habits: Blocker")
+            .title(crate::product_identity::PRODUCT_DISPLAY_NAME)
             .inner_size(WIDTH, 40.0)
             .decorations(false)
             .resizable(false)

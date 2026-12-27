@@ -67,6 +67,12 @@ impl Pending {
         block_page::plan_address_bar_action(self.shown.get(key)?, blocks, page)
     }
 
+    /// What the window last showed, for the class's own check.
+    #[cfg(feature = "classroom")]
+    pub fn shown(&self, key: &str) -> &str {
+        self.shown.get(key).map_or("", String::as_str)
+    }
+
     /// Called only after navigation succeeds. A restore remains pending until
     /// a later observation confirms its destination in this same window.
     pub fn navigated(&mut self, key: &str, target: &str, page: &str) {

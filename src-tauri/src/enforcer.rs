@@ -421,13 +421,8 @@ fn tick(app: &AppHandle, state: &Arc<Mutex<EnforcerState>>) {
     // each scan repeats process lookups. Neither result is used by the
     // grant-based compliance paths.
     let scan_result = profile_scan::scan_filter(|label| {
-        let key = match label {
-            "firefox" => BrowserKey::Firefox,
-            "chrome" => BrowserKey::Chrome,
-            "brave" => BrowserKey::Brave,
-            "edge" => BrowserKey::Edge,
-            "safari" => BrowserKey::Safari,
-            _ => return false,
+        let Some(key) = browser_for_label(label) else {
+            return false;
         };
         if !running.contains(&key) {
             return false;
@@ -833,6 +828,50 @@ fn diagnose_issue(b: &BrowserStatus) -> ExtensionIssue {
 ///
 /// macOS Safari/Chromium are judged by Automation permission via the
 /// watcher's cached state, a live osascript probe, and the silent TCC
+fn browser_for_label(label: &str) -> Option<BrowserKey> {
+    Some(match label {
+        "firefox" => BrowserKey::Firefox,
+        "chrome" => BrowserKey::Chrome,
+        "brave" => BrowserKey::Brave,
+        "edge" => BrowserKey::Edge,
+        "safari" => BrowserKey::Safari,
+        _ => return None,
+    })
+}
+
+/// Running browsers whose chosen method is not blocking right now: the same
+/// judgement as the enforcer's tick, plus a stalled Windows Automation watcher.
+/// Classroom reports any of these to the teacher as "partial".
+#[cfg(all(feature = "classroom", any(target_os = "macos", target_os = "windows")))]
+pub(crate) fn unenforced_running_browsers(app: &AppHandle) -> Vec<BrowserKey> {
+    let running = running_browsers();
+    #[cfg(target_os = "macos")]
+    let extension_browsers = extension_browsers(&running, |key| {
+        !judged_by_extension(
+            key.uses_automation_on_macos(app),
+            key.uses_accessibility_on_macos(app),
+        )
+    });
+    #[cfg(target_os = "windows")]
+    let extension_browsers = extension_browsers(&running, |key| {
+        crate::blocking_method::uses_automation(app, key.setting_key())
+    });
+    let scan = profile_scan::scan_filter(|label| {
+        browser_for_label(label).is_some_and(|key| extension_browsers.contains(&key))
+    });
+    running
+        .into_iter()
+        .filter(|&key| {
+            let uses_extension = extension_browsers.contains(&key);
+            #[cfg(target_os = "windows")]
+            if !uses_extension {
+                return !crate::uia_web_automation::watcher_running();
+            }
+            compliance_issue(app, key, &scan, true, uses_extension).is_some()
+        })
+        .collect()
+}
+
 /// read (in that order). Only `Unknown` across all three is treated as
 /// compliant — same leniency as before for unmeasurable state. Firefox
 /// on macOS uses the extension scan. Windows Automation browsers need

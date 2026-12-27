@@ -3,6 +3,7 @@
 // Extracted verbatim from app.js.
 import { state, appState } from './state.js';
 import { MAC_BLOCKING_METHOD_KEYS, WINDOWS_BLOCKING_METHOD_KEYS, ALL_BLOCKING_METHOD_KEYS, windowsBrowserMethod } from './browser-blocking-method.js';
+import { AUTOMATION_ONLY } from '@app-edition';
 // Preserve the existing imports used by app, onboarding, and in-app tests.
 export { MAC_BLOCKING_METHOD_KEYS, WINDOWS_BLOCKING_METHOD_KEYS, ALL_BLOCKING_METHOD_KEYS, windowsBrowserMethod };
 import { invoke } from '@tauri-apps/api/core';
@@ -200,7 +201,8 @@ export function syncBlockingMethodRowVisibility(browsers = {}) {
         if (row) row.classList.toggle('hidden', !installed.has(key));
     }
     const section = document.getElementById('settings-blocking-method-section');
-    if (section) section.classList.toggle('hidden', installed.size === 0);
+    // Classroom has one method per browser, so there is nothing to choose.
+    if (section) section.classList.toggle('hidden', installed.size === 0 || AUTOMATION_ONLY);
 }
 
 export function syncBlockingMethodLabelIcons() {
@@ -215,8 +217,8 @@ export function syncBlockingMethodSelects(methods = getBlockingMethodsMap()) {
         const select = document.getElementById(`blocking-method-${key}`);
         if (!select) continue;
         const value = state.isWindowsDesktop
-            ? windowsBrowserMethod(key, methods, lastSettingsBlockingMethodBrowsers?.[key])
-            : (methods[key] || methodDefaultForKey(key));
+            ? windowsBrowserMethod(key, methods, lastSettingsBlockingMethodBrowsers?.[key], AUTOMATION_ONLY)
+            : (methodIsValidForKey(key, methods[key]) ? methods[key] : methodDefaultForKey(key));
         select.value = value;
         select.disabled = false;
         // A saved Extension choice outranks the policy fallback, so say why nothing blocks.
@@ -781,13 +783,15 @@ export function getBlockingMethodsMap() {
 // wrappers are the part that reads `state`.
 export function methodDefaultForKey(key) {
     // Firefox keeps defaulting to the extension on macOS, so installs that
-    // predate the accessibility method are untouched. Windows defaults are
-    // policy-aware and live in `windowsBrowserMethod`.
-    return state.isMacOSDesktop && key === 'firefox' ? 'extension' : 'automation';
+    // predate the accessibility method are untouched; Classroom never uses the
+    // extension, so it is on Accessibility. Windows defaults live in `windowsBrowserMethod`.
+    if (state.isMacOSDesktop && key === 'firefox') return AUTOMATION_ONLY ? 'accessibility' : 'extension';
+    return 'automation';
 }
 
 export function methodIsValidForKey(key, method) {
     if (!['automation', 'extension', 'accessibility'].includes(method)) return false;
+    if (AUTOMATION_ONLY && method === 'extension') return false;
     if (state.isWindowsDesktop) return method !== 'accessibility';
     if (key === 'firefox') return method !== 'automation';
     return method !== 'accessibility';
@@ -795,14 +799,15 @@ export function methodIsValidForKey(key, method) {
 
 /** Methods a browser can actually offer, in the order the UI should show. */
 export function methodOptionsForKey(key) {
-    return state.isMacOSDesktop && key === 'firefox' ? ['extension', 'accessibility'] : ['automation', 'extension'];
+    const options = state.isMacOSDesktop && key === 'firefox' ? ['extension', 'accessibility'] : ['automation', 'extension'];
+    return AUTOMATION_ONLY ? options.filter((method) => method !== 'extension') : options;
 }
 
 export function browserBlockingMethod(key, browser) {
     if (!blockingMethodKeys().includes(key)) return 'extension';
     if (state.isWindowsDesktop) {
         return windowsBrowserMethod(key, getBlockingMethodsMap(), browser
-            || lastOnboardingState?.browsers?.[key] || state.lastMigrationBrowserState?.browsers?.[key]);
+            || lastOnboardingState?.browsers?.[key] || state.lastMigrationBrowserState?.browsers?.[key], AUTOMATION_ONLY);
     }
     const stored = getBlockingMethodsMap()[key];
     // A method the browser cannot use falls back to its default rather than
@@ -2235,12 +2240,14 @@ export async function updateBehaviourChangeBanner(state) {
     const allCompliant = detectedKeys.length > 0
         && detectedKeys.every(k => effectiveBrowserComplianceStatus(k, browsers) === 'compliant');
     const hasBrowserIssues = detectedKeys.length > 0 && !allCompliant;
+    // Browser protection only force-closes extension browsers, so with none it has nothing to turn on.
+    const needsProtection = !enforcementEnabled && detectedKeys.some(k => browserBlockingMethod(k, browsers[k]) === 'extension');
 
     // Enforcement skips Windows browsers on Automation, so there is nothing to ask for.
     const shouldShow = !behaviourBannerDismissedThisSession
         && !windowsBrowserSetupIsAutomatic(browsers)
         && detectedKeys.length > 0
-        && (hasBrowserIssues || !enforcementEnabled);
+        && (hasBrowserIssues || needsProtection);
     if (!shouldShow) {
         banner.classList.add('hidden');
         return;
@@ -2256,7 +2263,7 @@ export async function updateBehaviourChangeBanner(state) {
     const parts = [];
     const actionSummary = buildBannerActionSummary(browsers, detectedKeys);
     if (actionSummary) parts.push(actionSummary);
-    if (!enforcementEnabled && detectedKeys.length > 0) {
+    if (needsProtection) {
         parts.push(tSettings('bannerTurnOnBrowserProtection'));
     }
 

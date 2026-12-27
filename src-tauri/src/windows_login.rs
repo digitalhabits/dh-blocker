@@ -19,7 +19,10 @@ fn delete_run_value(name: &str) {
 /// legacy product names from prior rebrands.
 pub fn disable_autostart() {
     delete_run_value(crate::product_identity::AUTOSTART_RUN_VALUE);
-    scrub_legacy_autostart_run_values();
+    // The old names were only ever the ordinary Blocker's.
+    if !cfg!(feature = "classroom") {
+        scrub_legacy_autostart_run_values();
+    }
 }
 
 /// Best-effort: delete only the legacy-name Run values left behind by a

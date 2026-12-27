@@ -1,4 +1,6 @@
 fn main() {
+    check_edition();
+
     // Build the Safari bridge dylib before tauri_build::build(). Tauri's
     // bundle.macOS.frameworks lists target/safari-bridge/libsafari_bridge.dylib
     // and build.rs validates it exists — on a clean CI checkout the file is
@@ -26,6 +28,31 @@ fn main() {
     }
 
     tauri_build::build();
+}
+
+fn check_edition() {
+    println!("cargo:rerun-if-env-changed=TAURI_CONFIG");
+    let classroom = std::env::var_os("CARGO_FEATURE_CLASSROOM").is_some();
+    let config: serde_json::Value = std::env::var("TAURI_CONFIG")
+        .ok()
+        .map(|config| serde_json::from_str(&config).expect("invalid TAURI_CONFIG"))
+        .unwrap_or_default();
+    assert_eq!(
+        classroom,
+        config["identifier"] == "com.reddblock.classroom",
+        "use the Classroom Tauri config with the classroom Cargo feature"
+    );
+    if classroom {
+        let target_os = std::env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
+        assert!(
+            matches!(target_os.as_str(), "macos" | "windows"),
+            "Classroom is a desktop edition for macOS and Windows"
+        );
+        assert_eq!(
+            config["build"]["frontendDist"], "../dist-classroom",
+            "Classroom must embed the Classroom frontend"
+        );
+    }
 }
 
 fn watch_icon_assets() {

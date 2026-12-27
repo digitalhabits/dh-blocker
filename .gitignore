@@ -9,6 +9,7 @@ yarn.lock
 
 # Build outputs
 dist/
+dist-classroom/
 build/
 appx-build/
 msix-build/

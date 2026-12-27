@@ -262,6 +262,32 @@ fn derive_payload_keeps_allowlist_only_websites_out_of_legacy_blocklist() {
 }
 
 #[test]
+#[cfg(feature = "classroom")]
+fn the_host_wakes_at_whichever_ends_first_the_allow_block_or_the_classroom() {
+    let block = |mode: &str, source: &'static str, ends_at: u64| BlockInfo {
+        blocklist_id: source.into(),
+        name: None,
+        emoji: None,
+        color: None,
+        mode: mode.into(),
+        domains: vec![],
+        apps: vec![],
+        source,
+        ends_at: Some(ends_at),
+        started_at: None,
+    };
+    let at = |ms| Some(UNIX_EPOCH + Duration::from_millis(ms));
+    // A block-mode classroom has a deadline of its own.
+    let room = block("blocklist", "classroom", 2_000);
+    assert_eq!(next_deadline(std::slice::from_ref(&room)), at(2_000));
+    for own_end in [1_000, 3_000] {
+        let blocks = [block("allowlist", "activeBlock", own_end), room.clone()];
+        assert_eq!(next_deadline(&blocks), at(own_end.min(2_000)));
+    }
+    assert_eq!(next_deadline(&[]), None);
+}
+
+#[test]
 fn derive_payload_keeps_legacy_flat_blocklist_for_blocklist_mode_only() {
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)

@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
+import { renderEditionShield } from '@app-edition-shield';
 import { SETTINGS_TRANSLATIONS } from './i18n.js';
 
 function resolveTranslations(language) {
@@ -32,6 +33,9 @@ function renderShield(payload) {
     emojiEl.hidden = !emoji;
 
     document.getElementById('desktop-btn').textContent = t.allowShieldReturnToDesktop;
+
+    // The Classroom edition rewords the cover when a classroom is the reason.
+    renderEditionShield(payload, lang);
 }
 
 async function init() {

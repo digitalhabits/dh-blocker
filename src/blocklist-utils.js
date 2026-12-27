@@ -10,6 +10,8 @@ export const ALWAYS_ON_END_TIME = new Date(9999, 11, 31, 23, 59, 59, 999).getTim
 export const PROTECTED_APP_NAMES = [
     'digital habits blocker',
     'digital habits: blocker',
+    'digital habits classroom',
+    'digital habits: classroom',
     'redd block',
     'redd blocker',
     'redd-block',
@@ -23,7 +25,7 @@ export const PROTECTED_DOMAINS = [
     '127.0.0.1', '0.0.0.0', '::1',
     'broadcasthost', 'local',
     'reddfocus.org', 'www.reddfocus.org',
-    'digitalhabits.org', 'www.digitalhabits.org',
+    'digitalhabits.org', 'www.digitalhabits.org', 'digitalevaner.dk',
     'ulyngs.github.io', 'digitalhabits.github.io'
 ];
 

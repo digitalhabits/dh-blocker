@@ -425,12 +425,13 @@ export function warningCopyKey(key) {
     return state.isWindowsDesktop ? key.replace(/Html$/, 'WindowsHtml') : key;
 }
 
-export function buildDefaultWarningSummaryHtml(names, blocklistName, letsGoLabel, plural = false) {
+export function buildDefaultWarningSummaryHtml(names, blocklistName, letsGoLabel, plural = false, updated = false) {
     const apps = joinAppListWithLimit(names, 3);
     const bl = escapeHtml(blocklistName);
     const letsGo = escapeHtml(letsGoLabel || tSettings('appBlockingLetsGo'));
-    const summaryKey = `appBlockingWarningSummary${names.length === 1 ? 'Single' : 'Multi'}${plural ? 'Plural' : ''}Html`;
-    return tSettingsFmt(warningCopyKey(summaryKey), { blocklist: bl, letsGo, apps });
+    const summaryKey = `appBlockingWarning${updated ? 'Updated' : ''}Summary${names.length === 1 ? 'Single' : 'Multi'}${plural ? 'Plural' : ''}Html`;
+    // Only the ordinary start card has Windows wording.
+    return tSettingsFmt(updated ? summaryKey : warningCopyKey(summaryKey), { blocklist: bl, letsGo, apps });
 }
 
 function getAllowlistWarningAppInitial(name) {
@@ -673,6 +674,7 @@ export async function applyScheduleStartOverlayPresentation({
     blocklistEmoji,
     appNames,
     plural = false,
+    updated = false,
     allowedAppNames = [],
     isAllowlistWarning = false,
     headingEl,
@@ -694,14 +696,16 @@ export async function applyScheduleStartOverlayPresentation({
         if (useCustom && overlay.heading) {
             headingEl.innerHTML = formatScheduleOverlayHeadingHtml(overlay.heading, blocklistName);
         } else {
-            headingEl.innerHTML = tSettingsFmt(plural ? 'appBlockingWarningHeadingPluralHtml' : 'appBlockingWarningHeadingHtml', {
+            headingEl.innerHTML = tSettingsFmt(updated ? 'appBlockingWarningUpdatedHeadingHtml' : plural ? 'appBlockingWarningHeadingPluralHtml' : 'appBlockingWarningHeadingHtml', {
                 name: escapeHtml(blocklistName),
             });
         }
     }
 
     if (summaryEl) {
-        if (isAllowlistWarning) {
+        if (isAllowlistWarning && updated) {
+            summaryEl.innerHTML = tSettingsFmt('appBlockingAllowlistUpdatedIntroHtml', { name: escapeHtml(blocklistName) });
+        } else if (isAllowlistWarning) {
             summaryEl.textContent = tSettings('appBlockingAllowlistIntro');
         } else if (useCustom && overlay.message) {
             summaryEl.innerHTML = formatScheduleOverlayCustomMessageHtml(
@@ -710,7 +714,7 @@ export async function applyScheduleStartOverlayPresentation({
                 letsGoText,
             );
         } else {
-            summaryEl.innerHTML = buildDefaultWarningSummaryHtml(appNames, blocklistName, letsGoText, plural);
+            summaryEl.innerHTML = buildDefaultWarningSummaryHtml(appNames, blocklistName, letsGoText, plural, updated);
         }
     }
     allowlistAppsEl?.classList.toggle('hidden', !isAllowlistWarning);

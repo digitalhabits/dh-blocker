@@ -15,11 +15,12 @@ import { confirmDiscardEditorEdits, editorHasUnsavedEdits, getWhenToBlockKind, r
 import { updateOverrideAllButtonVisibility } from './settings.js';
 import { formatDuration, formatTime } from './app.js';
 import { usagePingTick } from './usage-ping.js';
+import { renderEdition, WEEK_CALENDAR } from '@app-edition';
 
 export function render() {
     updateOnboardingVisibility();
 
-    updateWeekCalendar();
+    if (WEEK_CALENDAR) updateWeekCalendar();
     renderBlocklistSelector();
 
     const savedFocusSpaces = state.appData.blocklists;
@@ -42,6 +43,7 @@ export function render() {
     }
 
     renderBlocklists();
+    renderEdition();
     syncSelectedControlState();
 
     syncSchedulerChromeVisibility();

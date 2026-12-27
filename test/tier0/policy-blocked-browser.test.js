@@ -1,4 +1,5 @@
 import { describe, expect, test, vi } from 'vitest';
+import { AUTOMATION_ONLY } from '@app-edition';
 
 // An organisation browser policy (NativeMessagingUserLevelHosts=0) stops the
 // browser reaching Blocker. Where nothing else blocks it (macOS extension mode),
@@ -255,7 +256,8 @@ describe('policy-blocked browsers on Windows', () => {
         state.isMacOSDesktop = true;
         state.appData.settings.blockingMethods = {};
         expect(browserBlockingMethod('safari')).toBe('automation');
-        expect(browserBlockingMethod('firefox')).toBe('extension');
+        // Classroom needs no extension, so there Firefox starts on Accessibility.
+        expect(browserBlockingMethod('firefox')).toBe(AUTOMATION_ONLY ? 'accessibility' : 'extension');
         state.isMacOSDesktop = false;
         expect(browserBlockingMethod('chrome')).toBe('extension');
     });

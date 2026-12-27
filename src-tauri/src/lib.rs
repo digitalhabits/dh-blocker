@@ -166,6 +166,14 @@ pub mod block_page;
 pub mod blocking_method;
 #[cfg(not(target_os = "ios"))]
 pub mod browser_policy;
+#[cfg(all(feature = "classroom", any(target_os = "macos", target_os = "windows")))]
+mod classroom_checkin;
+#[cfg(all(feature = "classroom", not(target_os = "ios")))]
+mod classroom_focus;
+#[cfg(all(feature = "classroom", not(target_os = "ios")))]
+mod classroom_policy;
+#[cfg(all(feature = "classroom", any(target_os = "macos", target_os = "windows")))]
+mod classroom_transport;
 #[cfg(not(target_os = "ios"))]
 pub mod data_cache;
 #[cfg(not(target_os = "ios"))]
@@ -250,6 +258,15 @@ unsafe fn install_terminate_guard() {
     }
 }
 
+/// The main window's opening size on macOS. Classroom opens smaller:
+/// its screens are a code field or one card, with empty space
+/// below, but the pre-join screen (rules, notes, name and Join) and the
+/// welcome screen must each fit without scrolling.
+#[cfg(all(target_os = "macos", not(feature = "classroom")))]
+const MACOS_MAIN_SIZE: (f64, f64) = (1000.0, 900.0);
+#[cfg(all(target_os = "macos", feature = "classroom"))]
+const MACOS_MAIN_SIZE: (f64, f64) = (760.0, 700.0);
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     // Windows: register the AppUserModelID for this process so toast
@@ -266,7 +283,10 @@ pub fn run() {
     unsafe {
         use windows::core::PCWSTR;
         use windows::Win32::UI::Shell::SetCurrentProcessExplicitAppUserModelID;
-        let aumid: Vec<u16> = "com.reddblock\0".encode_utf16().collect();
+        let aumid: Vec<u16> = product_identity::BUNDLE_ID
+            .encode_utf16()
+            .chain(std::iter::once(0))
+            .collect();
         if let Err(e) = SetCurrentProcessExplicitAppUserModelID(PCWSTR(aumid.as_ptr())) {
             log::warn!("SetCurrentProcessExplicitAppUserModelID failed: {e}");
         }
@@ -407,7 +427,7 @@ pub fn run() {
             {
                 let win_builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
                     .title("")
-                    .inner_size(1000.0, 900.0)
+                    .inner_size(MACOS_MAIN_SIZE.0, MACOS_MAIN_SIZE.1)
                     .min_inner_size(400.0, 360.0)
                     .resizable(true)
                     .center()
@@ -593,7 +613,7 @@ pub fn run() {
                                             WebviewUrl::default(),
                                         )
                                         .title("")
-                                        .inner_size(1000.0, 900.0)
+                                        .inner_size(MACOS_MAIN_SIZE.0, MACOS_MAIN_SIZE.1)
                                         .min_inner_size(400.0, 360.0)
                                         .resizable(true)
                                         .center()
@@ -650,7 +670,7 @@ pub fn run() {
             #[cfg(target_os = "windows")]
             {
                 let win_builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
-                    .title("Digital Habits: Blocker")
+                    .title(product_identity::PRODUCT_DISPLAY_NAME)
                     .inner_size(840.0, 750.0)
                     .min_inner_size(400.0, 360.0)
                     .resizable(true)
@@ -682,10 +702,16 @@ pub fn run() {
             {
                 // macOS template convention: black + alpha, system tints it.
                 // `include_image!` decodes the PNG at compile time.
+                // Classroom's shield carries a graduation cap, so the two
+                // editions can be told apart when both are installed.
+                #[cfg(feature = "classroom")]
+                let icon = tauri::include_image!("icons/tray-classroom.png");
+                #[cfg(not(feature = "classroom"))]
+                let icon = tauri::include_image!("icons/tray-template.png");
                 let _tray = TrayIconBuilder::new()
-                    .icon(tauri::include_image!("icons/tray-template.png"))
+                    .icon(icon)
                     .icon_as_template(true)
-                    .tooltip("Digital Habits: Blocker")
+                    .tooltip(product_identity::PRODUCT_DISPLAY_NAME)
                     .on_tray_icon_event(|tray, event| {
                         if let TrayIconEvent::Click {
                             button: MouseButton::Left,
@@ -729,6 +755,8 @@ pub fn run() {
             }
             #[cfg(not(target_os = "ios"))]
             allow_indicator::register(app);
+            #[cfg(all(feature = "classroom", any(target_os = "macos", target_os = "windows")))]
+            classroom_checkin::register(app);
 
             // Windows UI Automation: fresh installs, opt-in or policy fallback. The watcher
             // sleeps while no browser uses it and checks each browser's method
@@ -811,7 +839,12 @@ pub fn run() {
             }
 
             // Preserve the existing one-time extension setup hint on Windows.
-            #[cfg(all(target_os = "windows", not(feature = "system-test")))]
+            // Classroom never uses the extension, so it does not suggest it.
+            #[cfg(all(
+                target_os = "windows",
+                not(feature = "system-test"),
+                not(feature = "classroom")
+            ))]
             if !extension_install::startup_install_already_done() {
                 if let Err(e) = extension_install::install() {
                     log::warn!("extension-install hint on startup failed: {e}");
@@ -945,10 +978,20 @@ pub fn run() {
 fn all_commands() -> impl Fn(tauri::ipc::Invoke) -> bool {
     tauri::generate_handler![
         commands::get_app_version,
+        #[cfg(feature = "classroom")]
+        classroom_transport::classroom_request,
+        #[cfg(feature = "classroom")]
+        classroom_transport::classroom_suggested_name,
         commands::is_microsoft_store_package,
         commands::load_data,
         commands::recover_invalid_data,
         commands::save_data,
+        #[cfg(feature = "classroom")]
+        classroom_policy::classroom_load_room,
+        #[cfg(feature = "classroom")]
+        classroom_policy::classroom_save_room,
+        #[cfg(feature = "classroom")]
+        classroom_policy::classroom_leave_room,
         commands::set_window_size,
         commands::open_app_picker,
         commands::list_installed_apps,
@@ -1023,10 +1066,20 @@ fn all_commands() -> impl Fn(tauri::ipc::Invoke) -> bool {
 fn all_commands() -> impl Fn(tauri::ipc::Invoke) -> bool {
     tauri::generate_handler![
         commands::get_app_version,
+        #[cfg(all(feature = "classroom", target_os = "windows"))]
+        classroom_transport::classroom_request,
+        #[cfg(all(feature = "classroom", target_os = "windows"))]
+        classroom_transport::classroom_suggested_name,
         commands::is_microsoft_store_package,
         commands::load_data,
         commands::recover_invalid_data,
         commands::save_data,
+        #[cfg(feature = "classroom")]
+        classroom_policy::classroom_load_room,
+        #[cfg(feature = "classroom")]
+        classroom_policy::classroom_save_room,
+        #[cfg(feature = "classroom")]
+        classroom_policy::classroom_leave_room,
         commands::set_window_size,
         commands::open_app_picker,
         commands::list_installed_apps,

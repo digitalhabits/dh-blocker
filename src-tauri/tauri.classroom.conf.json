@@ -1,0 +1,31 @@
+{
+  "productName": "Digital Habits Classroom",
+  "identifier": "com.reddblock.classroom",
+  "build": {
+    "features": ["classroom"],
+    "frontendDist": "../dist-classroom",
+    "beforeDevCommand": "pnpm vite:dev --mode classroom",
+    "beforeBuildCommand": "pnpm vite:build --mode classroom"
+  },
+  "bundle": {
+    "active": false,
+    "icon": [
+      "icons/classroom/32x32.png",
+      "icons/classroom/128x128.png",
+      "icons/classroom/128x128@2x.png",
+      "icons/classroom/icon.icns",
+      "icons/classroom/icon.ico"
+    ],
+    "macOS": {
+      "infoPlist": "Info.classroom.plist"
+    },
+    "resources": {
+      "blocked/blocked.html": "classroom-blocked/blocked.html",
+      "blocked/blocked.js": "classroom-blocked/blocked.js",
+      "blocked/reddblock-icon.svg": "classroom-blocked/reddblock-icon.svg",
+      "../src/images/logo-reddfocus.svg": "classroom-blocked/focus-logo.svg",
+      "blocked/SchibstedGrotesk-Variable-latin.woff2": "classroom-blocked/SchibstedGrotesk-Variable-latin.woff2",
+      "blocked/SchibstedGrotesk-Variable-latin-ext.woff2": "classroom-blocked/SchibstedGrotesk-Variable-latin-ext.woff2"
+    }
+  }
+}

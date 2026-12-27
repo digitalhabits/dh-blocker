@@ -80,6 +80,7 @@ import { setupTheme, setupUiZoomShortcuts } from './theme.js';
 import { checkForAppUpdate, updateBannerWhatsNewButtonHtml } from './update-banner.js';
 import { updateDownloadInProgress } from './update-banner.js';
 import { setupUsagePingToggle, startUsagePing } from './usage-ping.js';
+import { editionPrivacyLead, setupEdition } from '@app-edition';
 import { applyStoreReviewPromptCopy, startStoreReviewPrompt } from './store-review-prompt.js';
 import { applyStartWarningsLanguage, setupStartWarningsOnboarding, setupStartWarningsToggle, syncIOSStartWarnings } from './ios-start-warnings.js';
 import { getChallengeController } from './challenge-controller.js';
@@ -180,6 +181,7 @@ export async function runPostAcceptanceStartup() {
 
     startupInitializationPromise = (async () => {
         await runExpiryOnce(); // Reconcile blocks and pauses that expired while the app was closed.
+        await setupEdition();
 
         // Paint desktop state before native reconciliation; iOS waits for Screen Time.
         const renderedBeforeNativeStartup = !state.isIOS;
@@ -1003,7 +1005,7 @@ export function applyMigrationOverlayStaticCopy() {
 
 /** First-run EULA screen — localized from current UI language / saved preference / browser locale (da). */
 export function applyEulaOnboardingLanguage() {
-    const title = tSettings('welcomeOnboardingTitle');
+    const title = welcomeTitleHtml();
 
     const shieldLogo = document.getElementById('eula-onboarding-shield-logo');
     if (shieldLogo) {
@@ -1032,12 +1034,13 @@ export function applyEulaOnboardingLanguage() {
     const privacyTitle = document.getElementById('eula-privacy-title');
     if (privacyTitle) privacyTitle.textContent = tSettings('eulaPrivacyTitle');
     const privacyLead = document.getElementById('eula-privacy-lead');
-    if (privacyLead) privacyLead.textContent = tSettings('eulaPrivacyLead');
+    if (privacyLead) privacyLead.textContent = editionPrivacyLead(getSettingsLanguage()) ?? tSettings('eulaPrivacyLead');
     const howWeCountSummary = document.getElementById('eula-how-we-count-summary');
     if (howWeCountSummary) howWeCountSummary.textContent = tSettings('eulaHowWeCount');
     const howWeCountBody = document.getElementById('eula-how-we-count-body');
     if (howWeCountBody) howWeCountBody.innerHTML = tSettings('eulaHowWeCountHtml');
-    document.getElementById('eula-how-we-count')?.classList.remove('hidden');
+    // Classroom keeps the first screen to the one privacy statement.
+    document.getElementById('eula-how-we-count')?.classList.toggle('hidden', __CLASSROOM_EDITION__);
 
     const blurb = document.getElementById('eula-project-blurb');
     if (blurb) blurb.innerHTML = tSettings('eulaProjectBlurb');
@@ -1103,6 +1106,12 @@ export function applyRebrandOnboardingLanguage() {
     if (continueBtn) continueBtn.textContent = tSettings('rebrandNoticeContinueBtn');
 }
 
+// Classroom breaks its long name after "Digital Habits:".
+function welcomeTitleHtml() {
+    const title = tSettings('welcomeOnboardingTitle');
+    return __CLASSROOM_EDITION__ ? title.replace('Digital Habits: ', 'Digital Habits:<br>') : title;
+}
+
 export function applyWelcomeOnboardingLanguage() {
     const shieldLogo = document.getElementById('welcome-onboarding-shield-logo');
     if (shieldLogo) {
@@ -1111,7 +1120,7 @@ export function applyWelcomeOnboardingLanguage() {
     }
 
     const heading = document.getElementById('welcome-onboarding-title');
-    if (heading) heading.innerHTML = tSettings('welcomeOnboardingTitle');
+    if (heading) heading.innerHTML = welcomeTitleHtml();
 
     const subtitle = document.getElementById('welcome-onboarding-subtitle');
     if (subtitle) subtitle.textContent = tSettings('welcomeOnboardingSubtitle');

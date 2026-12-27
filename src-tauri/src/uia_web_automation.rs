@@ -173,6 +173,17 @@ impl UiaBrowser {
         }
     }
 
+    #[cfg(feature = "classroom")]
+    fn host_target(self) -> crate::native_host_install::BrowserTarget {
+        use crate::native_host_install::BrowserTarget;
+        match self {
+            UiaBrowser::Chrome => BrowserTarget::Chrome,
+            UiaBrowser::Edge => BrowserTarget::Edge,
+            UiaBrowser::Brave => BrowserTarget::Brave,
+            UiaBrowser::Firefox => BrowserTarget::Firefox,
+        }
+    }
+
     fn window_class(self) -> &'static str {
         match self {
             UiaBrowser::Firefox => "MozillaWindowClass",
@@ -257,6 +268,8 @@ pub fn start(app: AppHandle, block_page_url: String) {
             last_action: HashMap::new(),
             missing_omnibox_logged: HashSet::new(),
             deferrals: HashMap::new(),
+            #[cfg(feature = "classroom")]
+            focus_missing: HashMap::new(),
         };
         let mut wanted = automation_wanted(&path);
         let mut checked = Instant::now();
@@ -297,6 +310,10 @@ struct Watcher {
     missing_omnibox_logged: HashSet<isize>,
     /// How many ticks a block has waited while the window's bar had focus.
     deferrals: HashMap<isize, u32>,
+    /// Since when each browser process has lacked Focus's confirmation. By
+    /// process, so a browser that has just opened gets its time to answer.
+    #[cfg(feature = "classroom")]
+    focus_missing: HashMap<String, Instant>,
 }
 
 impl Watcher {
@@ -344,10 +361,12 @@ impl Watcher {
         };
         let target = match read_address_bar(&self.automation, hwnd, browser, &omnibox) {
             Ok(AddressBar::Editing) => {
-                let Some(target) =
+                let planned =
                     self.pending
-                        .plan_while_editing(&restore_key, &blocks, &self.block_page_url)
-                else {
+                        .plan_while_editing(&restore_key, &blocks, &self.block_page_url);
+                #[cfg(feature = "classroom")]
+                let planned = self.class_plan(&path, browser, &restore_key, planned, now);
+                let Some(target) = planned else {
                     return;
                 };
                 let waited = self.deferrals.entry(key).or_default();
@@ -364,10 +383,12 @@ impl Watcher {
             }
             Ok(AddressBar::Showing(text)) => {
                 self.deferrals.remove(&key);
-                let Some(target) =
-                    self.pending
-                        .plan(&restore_key, &text, &blocks, &self.block_page_url)
-                else {
+                let planned = self
+                    .pending
+                    .plan(&restore_key, &text, &blocks, &self.block_page_url);
+                #[cfg(feature = "classroom")]
+                let planned = self.class_plan(&path, browser, &restore_key, planned, now);
+                let Some(target) = planned else {
                     return;
                 };
                 target
@@ -408,6 +429,34 @@ impl Watcher {
                 browser.label()
             ),
         }
+    }
+
+    /// The plan with what the class hides taken into account: a site with
+    /// hidden parts stays closed until Focus confirms it hides them.
+    #[cfg(feature = "classroom")]
+    fn class_plan(
+        &mut self,
+        path: &Path,
+        browser: UiaBrowser,
+        window: &str,
+        planned: Option<String>,
+        now: Instant,
+    ) -> Option<String> {
+        use crate::classroom_focus::{adjust_address_bar, class_focus, FocusState};
+        let Some(class) = class_focus(path, browser.setting_key()) else {
+            self.focus_missing.clear();
+            return planned;
+        };
+        let process = window.rsplit(':').next().unwrap_or_default().to_owned();
+        let since = if class.state == FocusState::Missing {
+            crate::native_host_install::open_class_host(browser.host_target());
+            Some(*self.focus_missing.entry(process).or_insert(now))
+        } else {
+            self.focus_missing.remove(&process);
+            None
+        };
+        let shown = self.pending.shown(window);
+        adjust_address_bar(shown, planned, &self.block_page_url, &class, since, now)
     }
 
     fn omnibox_for(&mut self, hwnd: HWND, browser: UiaBrowser) -> Option<IUIAutomationElement> {

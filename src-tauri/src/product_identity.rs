@@ -5,12 +5,32 @@
 //! treats `:` as a legacy path separator), so path segments and
 //! `productName` use the no-colon form.
 
+/// Data container and desktop shortcut identity for the compiled edition.
+#[cfg(not(target_os = "ios"))]
+pub(crate) const BUNDLE_ID: &str = if cfg!(feature = "classroom") {
+    "com.reddblock.classroom"
+} else {
+    "com.reddblock"
+};
+
 /// Filesystem-safe product directory / `.app` basename (no colon).
 pub const PRODUCT_DIR_NAME: &str = "Digital Habits Blocker";
 
+/// This edition's `.app` basename and login item name (`productName`).
+/// Unlike `PRODUCT_DIR_NAME`, never the other edition's.
+#[cfg(not(target_os = "ios"))]
+pub const APP_NAME: &str = if cfg!(feature = "classroom") {
+    "Digital Habits Classroom"
+} else {
+    PRODUCT_DIR_NAME
+};
+
 /// User-facing product name when a colon is allowed.
-#[allow(dead_code)]
-pub const PRODUCT_DISPLAY_NAME: &str = "Digital Habits: Blocker";
+pub const PRODUCT_DISPLAY_NAME: &str = if cfg!(feature = "classroom") {
+    "Digital Habits: Classroom"
+} else {
+    "Digital Habits: Blocker"
+};
 
 /// Older Windows ProgramData / LocalAppData / `.app` folder names, newest first.
 /// Keep Fristed / ReDD Block / ReDD Blocker so upgrades copy data forward.
@@ -18,7 +38,11 @@ pub const LEGACY_PRODUCT_DIR_NAMES: &[&str] = &["ReDD Blocker", "ReDD Block", "F
 
 /// Current Windows watchdog Scheduled Task name.
 #[cfg(target_os = "windows")]
-pub const WATCHDOG_TASK_NAME: &str = "Digital Habits Blocker Watchdog";
+pub const WATCHDOG_TASK_NAME: &str = if cfg!(feature = "classroom") {
+    "Digital Habits Classroom Watchdog"
+} else {
+    "Digital Habits Blocker Watchdog"
+};
 
 /// Prior watchdog task names to delete on register/unregister/uninstall.
 #[cfg(target_os = "windows")]
@@ -26,7 +50,7 @@ pub const LEGACY_WATCHDOG_TASK_NAMES: &[&str] = &["ReDD Blocker Watchdog", "ReDD
 
 /// Current HKCU Run value written by tauri-plugin-autostart (`package_info().name`).
 #[cfg(target_os = "windows")]
-pub const AUTOSTART_RUN_VALUE: &str = "Digital Habits Blocker";
+pub const AUTOSTART_RUN_VALUE: &str = APP_NAME;
 
 /// Prior Run values to delete on uninstall so login items do not orphan.
 #[cfg(target_os = "windows")]

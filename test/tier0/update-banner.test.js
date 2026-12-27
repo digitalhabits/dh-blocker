@@ -36,11 +36,14 @@ afterEach(() => {
 });
 
 test('pressing the button installs the newest release, not the one the banner shows', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => ({ json: async () => ({ windows: '3.11.0' }) })));
+    const fetch = vi.fn(async () => Response.json({ windows: '3.11.0' }));
+    vi.stubGlobal('fetch', fetch);
     await showUpdateBanner('3.10.1', '3.7.0');
     await startUpdateDownload('3.10.1');
     expect(el('update-banner-version').textContent).toBe('3.11.0');
     expect(tauriAPI.downloadAndRunUpdate).toHaveBeenCalledWith('3.11.0');
+    const manifest = import.meta.env.MODE === 'classroom' ? 'latest-classroom-versions.json' : 'latest-versions.json';
+    expect(fetch).toHaveBeenCalledWith(expect.stringContaining(`/dh-blocker/${manifest}?t=`));
 });
 
 test('a dismissed banner stays hidden for that version but shows a newer one', async () => {

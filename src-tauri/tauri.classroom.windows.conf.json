@@ -1,0 +1,13 @@
+{
+  "mainBinaryName": "Digital Habits Classroom",
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "windows": {
+      "nsis": {
+        "customLanguageFiles": null,
+        "installerHooks": "./windows/classroom-hooks.nsh"
+      }
+    }
+  }
+}

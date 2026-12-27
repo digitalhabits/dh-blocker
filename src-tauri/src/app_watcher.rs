@@ -290,6 +290,10 @@ fn forget_pending_warning_ack(pid: u32) {
 const PROTECTED: &[&str] = &[
     "Digital Habits Blocker",
     "Digital Habits: Blocker",
+    // The other edition, when both are installed: each must leave the other be.
+    "Digital Habits Classroom",
+    "Digital Habits: Classroom",
+    "Blocker Classroom", // its name before release
     "ReDD Blocker",
     "Fristed",
     "ReDD Block",
@@ -606,6 +610,50 @@ fn process_is_allowed(
         .any(|label| process_matches_app_label(label, proc_name, proc_exe))
 }
 
+/// What the hide sweep acts on. Allow mode hides everything outside its list.
+/// `hidden` names apps to hide on their own: that is how a classroom blocks
+/// apps. A teacher chose that list, not the student, so its apps are tucked
+/// away instead of quit and nobody loses unsaved work to someone else's list.
+/// A hidden app keeps running; it comes back when the classroom ends.
+#[derive(Clone, Copy)]
+#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
+struct HideRule<'a> {
+    allow_on: bool,
+    allowed: &'a [String],
+    hidden: &'a [String],
+}
+
+#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
+impl<'a> HideRule<'a> {
+    fn new(allowlist_on: bool, allowed: &'a [String], hidden: &'a [String]) -> Self {
+        Self {
+            allow_on: allowlist_on && !allowed.is_empty(),
+            allowed,
+            hidden,
+        }
+    }
+
+    fn active(&self) -> bool {
+        self.allow_on || !self.hidden.is_empty()
+    }
+
+    /// True when the app is hidden because it is named, not because allow
+    /// mode leaves it out. The cover uses this to say why.
+    fn names(&self, proc_name: &str, proc_exe: Option<&std::path::Path>) -> bool {
+        self.hidden
+            .iter()
+            .any(|label| process_matches_blocked(label, proc_name, proc_exe))
+    }
+
+    /// A named app is hidden even where allow mode would let it through.
+    fn hides(&self, proc_name: &str, proc_exe: Option<&std::path::Path>) -> bool {
+        self.names(proc_name, proc_exe)
+            || (self.allow_on
+                && !process_is_allowed(self.allowed, proc_name, proc_exe)
+                && !is_allow_mode_exempt(proc_name, proc_exe))
+    }
+}
+
 // ---- Public handle --------------------------------------------------------
 
 /// Names that should get the AwaitingUserAck warning on their NEXT
@@ -617,16 +665,23 @@ fn process_is_allowed(
 /// go straight to silent Cmd-Q + grace + SIGKILL.
 type PendingWarningApps = Arc<Mutex<HashSet<String>>>;
 type AllowedApps = Arc<RwLock<HashSet<String>>>;
+type HiddenApps = Arc<RwLock<HashSet<String>>>;
 
 /// Public handle returned from `start`. Use `set_policy` to update the
 /// effective blocked/allowed sets; drop-or-call-`stop` to tear down.
 pub struct Handle {
     apps: BlockedApps,
     allowed_apps: AllowedApps,
+    /// Apps hidden rather than quit while named; see `HideRule`. Only the
+    /// Classroom edition names any, so only it keeps the writing end.
+    #[cfg(feature = "classroom")]
+    hidden_apps: HiddenApps,
     allowlist_active: Arc<AtomicBool>,
     /// False until the first `set_policy`, so that call is a baseline
     /// rather than a block-start transition (see `allowlist_block_started`).
     policy_seen: AtomicBool,
+    #[cfg(feature = "classroom")]
+    classroom_allow_room: bool,
     allowlist_warn_pending: Arc<AtomicBool>,
     pending_warning_apps: PendingWarningApps,
     stop: Arc<AtomicBool>,
@@ -635,6 +690,34 @@ pub struct Handle {
 }
 
 impl Handle {
+    /// Say whether allow mode currently comes from a classroom room. While it
+    /// does, the block-start card is not shown: the student has just joined
+    /// on purpose and the join panel already lists the room's rules, and the
+    /// card speaks of apps "you've allowed yourself". Hiding starts all the
+    /// same; the card never gated it.
+    #[cfg(feature = "classroom")]
+    pub(crate) fn set_classroom_allow_room(&mut self, in_allow_room: bool) {
+        self.classroom_allow_room = in_allow_room;
+    }
+
+    /// Replace the apps that are hidden rather than quit (a classroom's block
+    /// list). An empty list turns this off.
+    #[cfg(feature = "classroom")]
+    pub(crate) fn set_hidden_apps(&self, hidden: Vec<String>) {
+        let new: HashSet<String> = hidden.into_iter().filter(|n| !is_protected(n)).collect();
+        let changed = match self.hidden_apps.write() {
+            Ok(mut current) if *current != new => {
+                *current = new;
+                true
+            }
+            _ => false,
+        };
+        if changed {
+            log::info!("app_watcher::set_hidden_apps: hidden apps changed; waking sweep");
+            notify_wake(&self.wake);
+        }
+    }
+
     /// Update blocklist-mode blocked apps and allowlist-mode allowed apps.
     pub fn set_policy(
         &self,
@@ -675,11 +758,18 @@ impl Handle {
         if was_active != allowlist_active {
             changed = true;
         }
-        if allowlist_block_started(
-            first_policy,
-            was_active,
-            allowlist_active,
-            allowlist_newly_started,
+        #[cfg(feature = "classroom")]
+        let room_allow_list = self.classroom_allow_room;
+        #[cfg(not(feature = "classroom"))]
+        let room_allow_list = false;
+        if start_card_due(
+            room_allow_list,
+            allowlist_block_started(
+                first_policy,
+                was_active,
+                allowlist_active,
+                allowlist_newly_started,
+            ),
         ) {
             self.allowlist_warn_pending.store(true, Ordering::SeqCst);
             changed = true;
@@ -768,6 +858,7 @@ impl Handle {
 pub fn start(app: Option<AppHandle>) -> Handle {
     let apps: BlockedApps = Arc::new(RwLock::new(HashSet::new()));
     let allowed_apps: AllowedApps = Arc::new(RwLock::new(HashSet::new()));
+    let hidden_apps: HiddenApps = Arc::new(RwLock::new(HashSet::new()));
     let allowlist_active = Arc::new(AtomicBool::new(false));
     let allowlist_warn_pending = Arc::new(AtomicBool::new(false));
     let pending_warning_apps: PendingWarningApps = Arc::new(Mutex::new(HashSet::new()));
@@ -783,6 +874,7 @@ pub fn start(app: Option<AppHandle>) -> Handle {
     crate::window_events::add_waker(&wake);
     let apps_for_thread = apps.clone();
     let allowed_for_thread = allowed_apps.clone();
+    let hidden_for_thread = hidden_apps.clone();
     let allowlist_active_for_thread = allowlist_active.clone();
     let allowlist_warn_for_thread = allowlist_warn_pending.clone();
     let pending_for_thread = pending_warning_apps.clone();
@@ -793,6 +885,7 @@ pub fn start(app: Option<AppHandle>) -> Handle {
             app,
             apps_for_thread,
             allowed_for_thread,
+            hidden_for_thread,
             allowlist_active_for_thread,
             allowlist_warn_for_thread,
             pending_for_thread,
@@ -803,8 +896,12 @@ pub fn start(app: Option<AppHandle>) -> Handle {
     Handle {
         apps,
         allowed_apps,
+        #[cfg(feature = "classroom")]
+        hidden_apps,
         allowlist_active,
         policy_seen: AtomicBool::new(false),
+        #[cfg(feature = "classroom")]
+        classroom_allow_room: false,
         allowlist_warn_pending,
         pending_warning_apps,
         stop,
@@ -1143,6 +1240,12 @@ fn should_keep_quit_entry(
 /// active→active never counts, whatever the allowed set did: the disk sync
 /// pushes the same policy every 2 s, and re-arming on it would raise the
 /// overlay on every sync for as long as the block runs.
+/// Whether an allow-mode start raises the block-start card. A classroom room's
+/// allow list never does; see `Handle::set_classroom_allow_room`.
+fn start_card_due(room_allow_list: bool, allow_mode_started: bool) -> bool {
+    allow_mode_started && !room_allow_list
+}
+
 fn allowlist_block_started(
     first_policy: bool,
     was_active: bool,
@@ -1237,6 +1340,7 @@ fn run(
     app: Option<AppHandle>,
     apps: BlockedApps,
     allowed_apps: AllowedApps,
+    hidden_apps: HiddenApps,
     allowlist_active: Arc<AtomicBool>,
     allowlist_warn_pending: Arc<AtomicBool>,
     pending_warning_apps: PendingWarningApps,
@@ -1251,6 +1355,7 @@ fn run(
             app.as_ref(),
             &apps,
             &allowed_apps,
+            &hidden_apps,
             &allowlist_active,
             &allowlist_warn_pending,
             &pending_warning_apps,
@@ -1267,14 +1372,20 @@ fn run(
         // the timed sweep drops back to the platform's safety net. Without
         // events (install failure) allow mode polls fast enough to bounce
         // Alt-Tab promptly.
-        let allow_on = allowlist_active.load(Ordering::SeqCst);
+        let evented = evented_safety_net();
+        // Named hidden apps need the same quick cadence as allow mode: without
+        // it an app the classroom hides could stay up until the next slow tick.
+        let hide_on = || {
+            allowlist_active.load(Ordering::SeqCst)
+                || hidden_apps.read().is_ok_and(|hidden| !hidden.is_empty())
+        };
+        let allow_on = hide_on();
         // Also wake on restores of explicitly blocked windows.
         #[cfg(target_os = "windows")]
         crate::window_events::set_listening(allow_on || !entries.is_empty());
         // Likewise a Space change only matters to the full-screen cover.
         #[cfg(target_os = "macos")]
         crate::workspace_events::set_space_wakes(allow_on);
-        let evented = evented_safety_net();
         // While the full-screen cover is up, stay on the fast cadence so it is
         // re-checked and comes down promptly.
         #[cfg(target_os = "macos")]
@@ -1308,9 +1419,9 @@ fn run(
                 interval.min(at.saturating_duration_since(Instant::now()))
             });
         let woken = wait_for_wake(&wake, interval);
-        if woken && allowlist_active.load(Ordering::SeqCst) {
+        if woken && hide_on() {
             allowlist_burst_remaining = ALLOWLIST_BURST_TICKS;
-        } else if !allowlist_active.load(Ordering::SeqCst) {
+        } else if !hide_on() {
             allowlist_burst_remaining = 0;
         }
     }
@@ -1340,6 +1451,7 @@ fn run(
     _app: Option<AppHandle>,
     _apps: BlockedApps,
     _allowed_apps: AllowedApps,
+    _hidden_apps: HiddenApps,
     _allowlist_active: Arc<AtomicBool>,
     _allowlist_warn_pending: Arc<AtomicBool>,
     _pending_warning_apps: PendingWarningApps,
@@ -1357,6 +1469,7 @@ fn sweep(
     app: Option<&AppHandle>,
     apps: &BlockedApps,
     allowed_apps: &AllowedApps,
+    hidden_apps: &HiddenApps,
     allowlist_active: &AtomicBool,
     allowlist_warn_pending: &AtomicBool,
     pending_warning_apps: &PendingWarningApps,
@@ -1373,7 +1486,16 @@ fn sweep(
         Ok(g) => g.iter().cloned().collect(),
         Err(_) => return,
     };
+    let hidden: Vec<String> = match hidden_apps.read() {
+        Ok(g) => g.iter().cloned().collect(),
+        Err(_) => return,
+    };
     let allowlist_on = allowlist_active.load(Ordering::SeqCst);
+    #[cfg_attr(
+        not(any(target_os = "macos", target_os = "windows")),
+        allow(unused_variables)
+    )]
+    let hide_rule = HideRule::new(allowlist_on, &allowed, &hidden);
 
     // One-shot snapshot — the names in here are eligible for the
     // AwaitingUserAck warning on this sweep's first-sighting. Drained
@@ -1383,7 +1505,7 @@ fn sweep(
         Ok(mut p) => p.drain().collect(),
         Err(_) => HashSet::new(),
     };
-    if blocked.is_empty() && !allowlist_on {
+    if blocked.is_empty() && !allowlist_on && hidden.is_empty() {
         #[cfg(target_os = "macos")]
         crate::allow_shield::clear_immediately(app);
         restore::restore_all();
@@ -1441,7 +1563,7 @@ fn sweep(
     let now = Instant::now();
     let mut still_alive: HashSet<sysinfo::Pid> = HashSet::new();
     #[cfg(any(target_os = "macos", target_os = "windows"))]
-    let allowlist_window_pids = if allowlist_on && !allowed.is_empty() {
+    let allowlist_window_pids = if hide_rule.active() {
         Some(current_user_facing_window_pids())
     } else {
         None
@@ -1603,10 +1725,10 @@ fn sweep(
     }
 
     #[cfg(any(target_os = "macos", target_os = "windows"))]
-    if allowlist_on && !allowed.is_empty() {
+    if hide_rule.active() {
         sweep_allowlist(
             app,
-            &allowed,
+            hide_rule,
             &blocklist_matched,
             allowlist_warn_pending,
             entries,
@@ -1679,7 +1801,7 @@ fn refresh_pid(sys: &mut sysinfo::System, pid: sysinfo::Pid) {
                                      // signature would only move the argument list somewhere else
 fn sweep_allowlist(
     app: Option<&AppHandle>,
-    allowed: &[String],
+    rule: HideRule,
     blocklist_matched: &HashSet<sysinfo::Pid>,
     allowlist_warn_pending: &AtomicBool,
     entries: &mut HashMap<sysinfo::Pid, PidEntry>,
@@ -1687,8 +1809,9 @@ fn sweep_allowlist(
     still_alive: &mut HashSet<sysinfo::Pid>,
     allowlist_window_pids: Option<&HashSet<u32>>,
 ) {
+    // The block-start card belongs to allow mode; named hidden apps have none.
     let block_start = allowlist_warn_pending.swap(false, Ordering::SeqCst);
-    if block_start {
+    if block_start && rule.allow_on {
         raise_allowlist_intention_warning(app, entries);
         still_alive.insert(allowlist_intention_pid());
     }
@@ -1697,7 +1820,7 @@ fn sweep_allowlist(
     #[cfg(target_os = "macos")]
     let fullscreen_displays = crate::window_inventory::fullscreen_window_displays();
 
-    let frontmost = frontmost_non_allowed_app(allowed);
+    let frontmost = frontmost_app_unless_protected();
     let frontmost_pid = frontmost.first().map(|(pid, _, _, _)| *pid);
 
     let mut targets: Vec<(
@@ -1713,7 +1836,7 @@ fn sweep_allowlist(
             targets.push((pid, proc_name, display_name, app_exe, true));
         }
     }
-    for (pid, proc_name, display_name, app_exe) in visible_non_allowed_regular_apps(allowed) {
+    for (pid, proc_name, display_name, app_exe) in visible_regular_apps_to_hide(rule) {
         if seen_pids.insert(pid) {
             let is_front = frontmost_pid == Some(pid);
             targets.push((pid, proc_name, display_name, app_exe, is_front));
@@ -1722,7 +1845,8 @@ fn sweep_allowlist(
 
     let mut hid_frontmost = false;
     #[cfg(target_os = "macos")]
-    let mut fullscreen_frontmost: Option<(u32, String)> = None;
+    let mut fullscreen_frontmost: Option<(u32, String, bool)> = None;
+    let mut asked_frontmost_to_hide = false;
     // Listed once per sweep, and only if something needs minimising.
     #[cfg(target_os = "windows")]
     let mut sweep_windows: Option<Vec<UserFacingWindow>> = None;
@@ -1751,21 +1875,13 @@ fn sweep_allowlist(
         let proc_exe = sys
             .process(pid)
             .and_then(|p| p.exe().map(|p| p.to_path_buf()));
-        if process_is_allowed(allowed, &proc_name, proc_exe.as_deref())
+        // Either path clearing the app spares it: allowed, exempt, or simply
+        // not named. An app we cannot place is left alone rather than hidden.
+        if !rule.hides(&proc_name, proc_exe.as_deref())
             || app_exe
                 .as_deref()
-                .is_some_and(|exe| process_is_allowed(allowed, &proc_name, Some(exe)))
+                .is_some_and(|exe| !rule.hides(&proc_name, Some(exe)))
         {
-            continue;
-        }
-        if is_allow_mode_exempt(&proc_name, proc_exe.as_deref())
-            || app_exe
-                .as_deref()
-                .is_some_and(|exe| is_allow_mode_exempt(&proc_name, Some(exe)))
-        {
-            log::debug!(
-                "app_watcher: allowlist skip pid={pid} name='{proc_name}' — exempt in allow mode"
-            );
             continue;
         }
 
@@ -1777,16 +1893,15 @@ fn sweep_allowlist(
         if is_frontmost {
             let full_screen = fullscreen_displays.contains_key(&pid.as_u32());
             if keep_or_start_cover(full_screen, crate::allow_shield::is_covering(pid.as_u32())) {
-                fullscreen_frontmost = Some((pid.as_u32(), display_name.clone()));
+                let named = rule.names(&proc_name, proc_exe.as_deref())
+                    || rule.names(&proc_name, app_exe.as_deref());
+                fullscreen_frontmost = Some((pid.as_u32(), display_name.clone(), named));
             }
             if full_screen {
                 hide_allowlist_app(pid, &proc_name);
                 continue;
             }
         }
-        // Only the cover uses the display name so far.
-        #[cfg(not(target_os = "macos"))]
-        let _ = display_name;
 
         #[cfg(target_os = "macos")]
         let hid = hide_allowlist_app(pid, &proc_name);
@@ -1797,13 +1912,26 @@ fn sweep_allowlist(
             sweep_windows.get_or_insert_with(collect_user_facing_windows),
         );
         if is_frontmost {
+            asked_frontmost_to_hide = true;
+            // AppKit reports NO when hiding the active app even though the hide
+            // goes through, so the notice cannot wait on `hid`.
+            if first_hide_notice_for(&LAST_HIDE_NOTICE_PID, pid.as_u32()) {
+                if let Some(a) = app {
+                    crate::allow_indicator::notify_app_hidden(a, &display_name);
+                }
+            }
             hid_frontmost |= hid;
         }
     }
+    if !asked_frontmost_to_hide {
+        LAST_HIDE_NOTICE_PID.store(0, Ordering::SeqCst);
+    }
 
     #[cfg(target_os = "macos")]
-    if hid_frontmost {
-        handoff_focus_after_hide_macos(allowed, blocklist_matched, sys);
+    // Allow mode hands focus to an allowed app, since whatever macOS picks next
+    // is probably hidden too. With only named apps hidden, its own pick is fine.
+    if hid_frontmost && rule.allow_on {
+        handoff_focus_after_hide_macos(rule.allowed, blocklist_matched, sys);
     }
     #[cfg(not(target_os = "macos"))]
     let _ = hid_frontmost;
@@ -1812,11 +1940,21 @@ fn sweep_allowlist(
     let display = |pid: &u32| fullscreen_displays.get(pid).copied().flatten();
     #[cfg(target_os = "macos")]
     match fullscreen_frontmost {
-        Some((pid, name)) => {
-            crate::allow_shield::note_fullscreen_non_allowed(app, pid, &name, display(&pid))
+        Some((pid, name, named)) => {
+            crate::allow_shield::note_fullscreen_non_allowed(app, pid, &name, named, display(&pid))
         }
         None => crate::allow_shield::clear(app),
     }
+}
+
+/// The app the "hidden" notice was last shown for, 0 for none.
+static LAST_HIDE_NOTICE_PID: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+/// True the first time `pid` is asked to hide while it stays frontmost. An
+/// app that will not hide (an elevated one on Windows, say) is asked again on
+/// every sweep; saying "hidden" each time would be both noisy and untrue.
+fn first_hide_notice_for(last: &std::sync::atomic::AtomicU32, pid: u32) -> bool {
+    last.swap(pid, Ordering::SeqCst) != pid
 }
 
 /// Whether the frontmost non-allowed app gets the cover on this sweep.
@@ -2030,8 +2168,7 @@ fn raise_allowlist_intention_warning(
 }
 
 #[cfg(any(target_os = "macos", target_os = "windows"))]
-fn frontmost_non_allowed_app(
-    _allowed: &[String],
+fn frontmost_app_unless_protected(
 ) -> Vec<(sysinfo::Pid, String, String, Option<std::path::PathBuf>)> {
     let Some((pid, proc_name, display_name, app_exe)) = frontmost_app_pid_and_name() else {
         return Vec::new();
@@ -2043,8 +2180,8 @@ fn frontmost_non_allowed_app(
 }
 
 #[cfg(any(target_os = "macos", target_os = "windows"))]
-fn visible_non_allowed_regular_apps(
-    allowed: &[String],
+fn visible_regular_apps_to_hide(
+    rule: HideRule,
 ) -> Vec<(sysinfo::Pid, String, String, Option<std::path::PathBuf>)> {
     let mut out = Vec::new();
     for (pid, proc_name, display_name, app_exe) in visible_regular_running_apps() {
@@ -2052,10 +2189,7 @@ fn visible_non_allowed_regular_apps(
             continue;
         }
         let exe_ref = app_exe.as_deref();
-        if allowed
-            .iter()
-            .any(|label| process_matches_app_label(label, &proc_name, exe_ref))
-        {
+        if !rule.hides(&proc_name, exe_ref) {
             continue;
         }
         out.push((pid, proc_name, display_name, app_exe));
@@ -2706,6 +2840,7 @@ fn sweep(
     _app: Option<&AppHandle>,
     _apps: &BlockedApps,
     _allowed_apps: &AllowedApps,
+    _hidden_apps: &HiddenApps,
     _allowlist_active: &AtomicBool,
     _allowlist_warn_pending: &AtomicBool,
     _pending_warning_apps: &PendingWarningApps,

@@ -252,6 +252,15 @@ pub fn active_tab_url(pid: i32) -> Option<String> {
     largest_content_web_area(&app)
 }
 
+/// The title of the window the user is in.
+#[cfg(feature = "classroom")]
+pub fn window_title(pid: i32) -> Option<String> {
+    let app = AxElement::for_pid(pid);
+    app.attr_element("AXFocusedWindow")
+        .or_else(|| app.attr_element("AXMainWindow"))?
+        .attr_string("AXTitle")
+}
+
 /// Firefox keeps sidebars and extension panels in the same tree. Their URLs
 /// are never blockable, and treating them as the active tab would redirect
 /// the wrong thing.

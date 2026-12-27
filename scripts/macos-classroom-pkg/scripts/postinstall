@@ -1,0 +1,28 @@
+#!/bin/bash
+# Runs as root once the app is in Applications: opens it for the person who
+# installed it. It removes Classroom's own old copy, from when the app was named
+# "Blocker Classroom", and never touches an ordinary Blocker on the same Mac.
+set +e
+
+APP_PATH='/Applications/Digital Habits Classroom.app'
+OLD_PATH='/Applications/Blocker Classroom.app'
+TARGET_USER="${USER:-$(stat -f '%Su' /dev/console)}"
+[ "$TARGET_USER" = root ] && TARGET_USER="$(stat -f '%Su' /dev/console)"
+TARGET_UID=$(id -u "$TARGET_USER" 2>/dev/null)
+[ -n "$TARGET_UID" ] || exit 0
+
+# A copy that is already running (an older version, or one opened from a disk
+# image) would only be brought to the front, so end it first. A class in
+# progress is saved, and carries on when the new copy opens.
+if pkill -U "$TARGET_UID" -f '/(Blocker|Digital Habits) Classroom\.app/Contents/MacOS/'; then sleep 2; fi
+
+if [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$OLD_PATH/Contents/Info.plist" 2>/dev/null)" = com.reddblock.classroom ]; then
+    rm -rf "$OLD_PATH"
+    # Its login item would point at nothing; the new copy adds its own.
+    HOME_DIR="$(dscl . -read "/Users/$TARGET_USER" NFSHomeDirectory | sed 's/^NFSHomeDirectory: //')"
+    [ -n "$HOME_DIR" ] && rm -f "$HOME_DIR/Library/LaunchAgents/Blocker Classroom.plist"
+fi
+
+# The installer's TMPDIR is deleted when it finishes, so do not pass it on.
+launchctl asuser "$TARGET_UID" sudo -u "$TARGET_USER" /usr/bin/env -u TMPDIR /usr/bin/open "$APP_PATH"
+exit 0
