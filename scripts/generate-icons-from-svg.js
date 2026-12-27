@@ -20,14 +20,14 @@ const IOS_APPICON_DIR = path.join(
 );
 // Must match the rounded-rect fill in assets/reddblock-icon.svg. iOS App Store
 // rejects icons with an alpha channel, so we flatten onto this background.
-const IOS_ICON_BG = { r: 247, g: 245, b: 240 };
+const IOS_ICON_BG = { r: 250, g: 248, b: 245 };
 // Icon sizes needed for various platforms
 const ICON_SIZES = [16, 24, 32, 48, 64, 128, 256, 512, 1024];
 const ICO_SIZES = ICON_SIZES.filter((size) => size <= 256);
 
 function windowsIconSvg() {
     const svg = fs.readFileSync(SVG_PATH, 'utf8');
-    const background = '<rect width="1024" height="1024" rx="150" fill="#F7F5F0"/>';
+    const background = '<rect width="1024" height="1024" rx="150" fill="#FAF8F5"/>';
     if (!svg.includes(background)) throw new Error('Windows icon: canonical background rectangle changed');
     const outline = svg.match(/<path d="([^"]+)" stroke="[^"]+"[^>]*\/>/);
     if (!outline) throw new Error('Windows icon: shield outline missing');
@@ -35,7 +35,7 @@ function windowsIconSvg() {
     // Clip the colour fills to the shield itself, then draw its full stroke
     // outside that clip so the outer half of the outline stays intact.
     return Buffer.from(svg.replace(background, '')
-        .replace(/<rect width="633" height="791" transform="translate\(195 116\)" fill="#F7F5F0"\/>/, '')
+        .replace(/<rect width="633" height="791" transform="translate\(195 116\)" fill="#FAF8F5"\/>/, '')
         .replace(outline[0], '')
         .replace('</g>', `</g>${outline[0]}`)
         .replace(/<rect width="633" height="791" fill="white" transform="translate\(195 116\)"\/>/, `<path d="${outline[1]}"/>`));
