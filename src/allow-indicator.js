@@ -1,7 +1,7 @@
-import { LogicalSize, getCurrentWindow } from '@tauri-apps/api/window';
+import { LogicalSize, PhysicalPosition, currentMonitor, getCurrentWindow } from '@tauri-apps/api/window';
 import { SETTINGS_TRANSLATIONS } from './i18n.js';
 
-const WIDTH = 300;
+const MAX_WIDTH = 300;
 const HEADER_HEIGHT = 40;
 const MAX_HEIGHT = 360;
 
@@ -9,7 +9,97 @@ const MAX_HEIGHT = 360;
 // list leaves no blank space and a long one scrolls inside MAX_HEIGHT.
 function expandedHeight() {
     const list = document.getElementById('list');
-    return Math.min(MAX_HEIGHT, HEADER_HEIGHT + list.scrollHeight);
+    // Scroll only a list that is too long. The window is still as tall as the bar
+    // here, so any list would get a scrollbar; on Windows that takes up width,
+    // which can wrap a line and so keep the scrollbar once the window has grown.
+    list.style.overflow = 'hidden';
+    const height = HEADER_HEIGHT + list.scrollHeight;
+    if (height > MAX_HEIGHT) list.style.overflow = '';
+    return Math.min(MAX_HEIGHT, height);
+}
+
+// As wide as the header's text needs; a longer one is cut off at MAX_WIDTH.
+function fittingWidth() {
+    const label = document.getElementById('toggle-label');
+    const text = document.createRange();
+    text.selectNodeContents(label);
+    const rest = document.querySelector('header').offsetWidth - label.clientWidth;
+    return Math.min(MAX_WIDTH, Math.ceil(rest + text.getBoundingClientRect().width) + 1);
+}
+
+// Where the window goes, in physical pixels. The bar and its right edge stay
+// put; the list opens above the bar only where it would not fit below.
+export function place({ position, size, wasUp, width, height, bar, work }) {
+    const barTop = wasUp ? position.y + size.height - bar : position.y;
+    const top = work.position.y;
+    const up = barTop + height > top + work.size.height && barTop + bar - height >= top;
+    return {
+        up: up && height > bar,
+        x: position.x + size.width - width,
+        y: up ? barTop + bar - height : barTop,
+    };
+}
+
+async function fit(win) {
+    const width = fittingWidth();
+    const { classList, style } = document.body;
+    // Lay out at the new width now, so the list's height is measured at it.
+    style.width = `${width}px`;
+    const expanded = !document.getElementById('list').hidden;
+    const height = expanded ? expandedHeight() : HEADER_HEIGHT;
+    // The inner size, as that is what setSize sets: on Windows the outer one adds
+    // invisible borders, which would push the window sideways on every call.
+    const [scale, position, size, monitor] = await Promise.all([
+        win.scaleFactor(), win.outerPosition(), win.innerSize(), currentMonitor(),
+    ]);
+    const px = (points) => Math.round(points * scale);
+    const work = monitor?.workArea ?? { position, size: { height: Infinity } };
+    const next = place({
+        position, size, wasUp: classList.contains('up'), width: px(width), height: px(height), bar: px(HEADER_HEIGHT), work,
+    });
+    // Together, so the chevron turns straight to where it will point.
+    classList.toggle('up', next.up);
+    document.getElementById('toggle').setAttribute('aria-expanded', String(expanded));
+    await Promise.all([
+        win.setSize(new LogicalSize(width, height)),
+        win.setPosition(new PhysicalPosition(next.x, next.y)),
+        win.emit('allow-indicator-up', next.up),
+    ]);
+}
+
+// One item goes by its name, several by their number. The check mark beside it
+// says "allowed".
+export function summary({ websites, apps }, t) {
+    const part = (items, all, none, many) => items === null ? all
+        : items.length === 0 ? none
+            : items.length === 1 ? items[0].replace(/\.exe$/i, '')
+                : many.replace('{n}', items.length);
+    return t.allowIndicatorSummary
+        .replace('{websites}', () => part(websites, t.allowIndicatorAllWebsites, t.allowIndicatorNoWebsites, t.allowIndicatorCountWebsites))
+        .replace('{apps}', () => part(apps, t.allowIndicatorEveryApp, t.allowIndicatorNoApps, t.allowIndicatorCountApps));
+}
+
+// The header drags the window, except from the close button. A plain click still
+// opens the list.
+function makeDraggable(win, header) {
+    let start = null;
+    let dragged = false;
+    header.addEventListener('pointerdown', (event) => {
+        dragged = false;
+        start = event.button === 0 && !event.target.closest('#dismiss') ? event : null;
+    });
+    header.addEventListener('pointermove', (event) => {
+        if (!start || !(event.buttons & 1)) return;
+        if (Math.hypot(event.clientX - start.clientX, event.clientY - start.clientY) < 4) return;
+        start = null;
+        dragged = true;
+        void win.startDragging();
+    });
+    header.addEventListener('click', (event) => {
+        // Keyboard clicks have no pointer behind them (detail 0).
+        if (dragged && event.detail) event.stopPropagation();
+        dragged = false;
+    }, true);
 }
 
 function renderIndicator(payload) {
@@ -22,17 +112,9 @@ function renderIndicator(payload) {
     document.documentElement.style.colorScheme = theme ?? 'light dark';
     if (theme) document.documentElement.dataset.theme = theme;
     else delete document.documentElement.dataset.theme;
-    const title = payload.names.join(' · ') || t.allowIndicatorUnnamed;
-    const toggle = document.getElementById('toggle');
-    const sites = payload.websites === null ? t.allowIndicatorCountAllWebsites
-        : payload.websites.length === 1 ? t.allowIndicatorCountWebsiteOne
-            : t.allowIndicatorCountWebsites.replace('{n}', payload.websites.length);
-    const apps = payload.apps === null ? t.allowIndicatorCountAllApps
-        : payload.apps.length === 1 ? t.allowIndicatorCountAppOne
-            : t.allowIndicatorCountApps.replace('{n}', payload.apps.length);
-    const label = document.getElementById('toggle-label');
-    label.textContent = title + ' · ' + t.allowIndicatorSummary.replace('{websites}', sites).replace('{apps}', apps);
-    toggle.title = label.textContent;
+    const label = summary(payload, t);
+    document.getElementById('toggle-label').textContent = label;
+    document.getElementById('toggle').title = [payload.names.join(' · '), label].filter(Boolean).join(': ');
     document.getElementById('dismiss').setAttribute('aria-label', t.allowIndicatorDismiss);
     const list = document.getElementById('list');
     list.replaceChildren();
@@ -85,13 +167,12 @@ async function init() {
     const win = getCurrentWindow();
     const toggle = document.getElementById('toggle');
     const list = document.getElementById('list');
+    makeDraggable(win, document.querySelector('header'));
     toggle.onclick = async () => {
         toggle.disabled = true;
         try {
-            const expand = list.hidden;
-            list.hidden = !expand;
-            await win.setSize(new LogicalSize(WIDTH, expand ? expandedHeight() : HEADER_HEIGHT));
-            toggle.setAttribute('aria-expanded', String(expand));
+            list.hidden = !list.hidden;
+            await fit(win);
         } finally {
             toggle.disabled = false;
         }
@@ -102,7 +183,7 @@ async function init() {
         const key = JSON.stringify(payload);
         if (key === previous) return;
         renderIndicator(payload);
-        if (!list.hidden) await win.setSize(new LogicalSize(WIDTH, expandedHeight()));
+        await fit(win);
         if (previous === undefined) await win.show();
         previous = key;
     });
