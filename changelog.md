@@ -18,6 +18,9 @@ plus platform-relevant tags; strips markdown).
   first start, including breaks. Block Focus Space schedules are unchanged.
 - [windows] Blocked apps are now minimised, and closed only if that doesn't
   work. The “Let’s go!” screen and countdown now say so.
+- [desktop] The small window shown during an Allow Focus Space now says what
+  you can use, such as “All websites and Claude”. Drag it by any part of the
+  bar.
 
 ## v3.14.0
 

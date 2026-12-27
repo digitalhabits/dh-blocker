@@ -12,6 +12,41 @@ function expandedHeight() {
     return Math.min(MAX_HEIGHT, HEADER_HEIGHT + list.scrollHeight);
 }
 
+// One item goes by its name, several by their number. The check mark beside it
+// says "allowed".
+export function summary({ websites, apps }, t) {
+    const part = (items, all, none, many) => items === null ? all
+        : items.length === 0 ? none
+            : items.length === 1 ? items[0].replace(/\.exe$/i, '')
+                : many.replace('{n}', items.length);
+    return t.allowIndicatorSummary
+        .replace('{websites}', () => part(websites, t.allowIndicatorAllWebsites, t.allowIndicatorNoWebsites, t.allowIndicatorCountWebsites))
+        .replace('{apps}', () => part(apps, t.allowIndicatorEveryApp, t.allowIndicatorNoApps, t.allowIndicatorCountApps));
+}
+
+// The header drags the window, except from the close button. A plain click still
+// opens the list.
+function makeDraggable(win, header) {
+    let start = null;
+    let dragged = false;
+    header.addEventListener('pointerdown', (event) => {
+        dragged = false;
+        start = event.button === 0 && !event.target.closest('#dismiss') ? event : null;
+    });
+    header.addEventListener('pointermove', (event) => {
+        if (!start || !(event.buttons & 1)) return;
+        if (Math.hypot(event.clientX - start.clientX, event.clientY - start.clientY) < 4) return;
+        start = null;
+        dragged = true;
+        void win.startDragging();
+    });
+    header.addEventListener('click', (event) => {
+        // Keyboard clicks have no pointer behind them (detail 0).
+        if (dragged && event.detail) event.stopPropagation();
+        dragged = false;
+    }, true);
+}
+
 function renderIndicator(payload) {
     const preferred = payload.language || navigator.language;
     const lang = SETTINGS_TRANSLATIONS[preferred] ? preferred
@@ -22,17 +57,9 @@ function renderIndicator(payload) {
     document.documentElement.style.colorScheme = theme ?? 'light dark';
     if (theme) document.documentElement.dataset.theme = theme;
     else delete document.documentElement.dataset.theme;
-    const title = payload.names.join(' · ') || t.allowIndicatorUnnamed;
-    const toggle = document.getElementById('toggle');
-    const sites = payload.websites === null ? t.allowIndicatorCountAllWebsites
-        : payload.websites.length === 1 ? t.allowIndicatorCountWebsiteOne
-            : t.allowIndicatorCountWebsites.replace('{n}', payload.websites.length);
-    const apps = payload.apps === null ? t.allowIndicatorCountAllApps
-        : payload.apps.length === 1 ? t.allowIndicatorCountAppOne
-            : t.allowIndicatorCountApps.replace('{n}', payload.apps.length);
-    const label = document.getElementById('toggle-label');
-    label.textContent = title + ' · ' + t.allowIndicatorSummary.replace('{websites}', sites).replace('{apps}', apps);
-    toggle.title = label.textContent;
+    const label = summary(payload, t);
+    document.getElementById('toggle-label').textContent = label;
+    document.getElementById('toggle').title = [payload.names.join(' · '), label].filter(Boolean).join(': ');
     document.getElementById('dismiss').setAttribute('aria-label', t.allowIndicatorDismiss);
     const list = document.getElementById('list');
     list.replaceChildren();
@@ -85,6 +112,7 @@ async function init() {
     const win = getCurrentWindow();
     const toggle = document.getElementById('toggle');
     const list = document.getElementById('list');
+    makeDraggable(win, document.querySelector('header'));
     toggle.onclick = async () => {
         toggle.disabled = true;
         try {
