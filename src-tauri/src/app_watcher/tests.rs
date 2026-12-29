@@ -16,15 +16,14 @@ fn saved_outlook_rules_cover_new_and_classic_windows_clients() {
     assert!(!process_matches_blocked("olk", "OUTLOOK.EXE", None));
 }
 
-// The watcher's two dangerous behaviours are "force-quits the wrong
-// process" and "force-quits the right process too early". Both are
+// The watcher's two dangerous behaviours are "acts on the wrong process"
+// and "acts on the right process too early". Both are
 // decided by pure functions — the protection list, the label matcher,
 // and the phase machine — so they are asserted here directly.
 //
 // Not covered at this layer: `sweep` itself, which needs a live
-// `sysinfo::Process` to enrol a PID and to call `kill()`. The enrolment
-// rules (warning-eligible first sighting vs. silent mid-block PostQuit)
-// stay with the manual checklist.
+// `sysinfo::Process` to enrol a PID, except for one macOS test that a
+// blocked app is never quit.
 
 // ---- protection list --------------------------------------------
 
@@ -216,7 +215,7 @@ fn awaiting_ack_never_advances_on_its_own() {
 }
 
 #[test]
-fn prequit_holds_until_its_deadline_then_asks_for_a_polite_quit() {
+fn prequit_holds_until_its_deadline() {
     let now = Instant::now();
     let phase = PidPhase::PreQuit {
         quit_at: now + PREQUIT_DURATION,
@@ -229,65 +228,7 @@ fn prequit_holds_until_its_deadline_then_asks_for_a_polite_quit() {
     // The deadline itself fires — `now < quit_at` is the hold condition.
     assert_eq!(
         next_pid_step(&phase, now + PREQUIT_DURATION),
-        PidStep::RequestQuit
-    );
-}
-
-#[test]
-fn postquit_holds_through_the_grace_then_force_kills() {
-    let now = Instant::now();
-    let phase = PidPhase::PostQuit {
-        kill_at: now + POSTQUIT_GRACE,
-    };
-    assert_eq!(next_pid_step(&phase, now), PidStep::Hold);
-    assert_eq!(
-        next_pid_step(&phase, now + POSTQUIT_GRACE - Duration::from_millis(1)),
-        PidStep::Hold
-    );
-    assert_eq!(
-        next_pid_step(&phase, now + POSTQUIT_GRACE),
-        PidStep::ForceKill
-    );
-}
-
-#[test]
-fn the_full_sequence_gives_the_user_both_grace_windows() {
-    // Walk warn -> polite quit -> SIGKILL the way a sweep would, and
-    // check nothing escalates early. Shortening either window is a
-    // user-visible regression (an app killed mid-save).
-    let start = Instant::now();
-    // User clicks "Let's go!" — `sweep` performs this transition.
-    let mut phase = PidPhase::PreQuit {
-        quit_at: start + PREQUIT_DURATION,
-    };
-
-    let mut t = start;
-    while t < start + PREQUIT_DURATION {
-        assert_eq!(
-            next_pid_step(&phase, t),
-            PidStep::Hold,
-            "early quit at {t:?}"
-        );
-        t += Duration::from_secs(1);
-    }
-    let quit_at = start + PREQUIT_DURATION;
-    assert_eq!(next_pid_step(&phase, quit_at), PidStep::RequestQuit);
-
-    phase = PidPhase::PostQuit {
-        kill_at: quit_at + POSTQUIT_GRACE,
-    };
-    let mut t = quit_at;
-    while t < quit_at + POSTQUIT_GRACE {
-        assert_eq!(
-            next_pid_step(&phase, t),
-            PidStep::Hold,
-            "early kill at {t:?}"
-        );
-        t += Duration::from_secs(1);
-    }
-    assert_eq!(
-        next_pid_step(&phase, quit_at + POSTQUIT_GRACE),
-        PidStep::ForceKill
+        PidStep::Enforce
     );
 }
 
@@ -362,7 +303,6 @@ fn stopping_one_block_cancels_its_tracked_app_while_another_block_remains() {
     for phase in [
         PidPhase::AwaitingUserAck,
         PidPhase::PreQuit { quit_at: later },
-        PidPhase::PostQuit { kill_at: later },
     ] {
         let mut entries = HashMap::from([(
             pid,
@@ -395,18 +335,18 @@ fn stopping_one_block_cancels_its_tracked_app_while_another_block_remains() {
 }
 
 #[test]
-fn stopping_blocklist_while_allowlist_remains_drops_quit_entry() {
+fn stopping_blocklist_while_allowlist_remains_drops_its_countdown() {
     // Allow mode hides non-allowed apps instead of quitting them. Once an
     // explicit blocklist stops, any pending quit countdown for that app must
     // be dropped even while an allowlist stays active.
     let blocked = vec!["Slack".to_string()];
     let allowed = vec!["Notes".to_string()];
-    assert!(should_keep_quit_entry(
+    assert!(should_keep_countdown(
         &blocked, &allowed, true, "Slack", None
     ));
-    assert!(!should_keep_quit_entry(&[], &allowed, true, "Slack", None));
+    assert!(!should_keep_countdown(&[], &allowed, true, "Slack", None));
     // Explicit blocklist still wins on overlap, even if Slack is also allowed.
-    assert!(should_keep_quit_entry(
+    assert!(should_keep_countdown(
         &blocked, &blocked, true, "Slack", None
     ));
 }
@@ -439,18 +379,6 @@ fn stopping_allow_mode_cancels_its_intention_card_with_another_block_active() {
     assert!(
         entries.is_empty(),
         "stopped allow mode left its intention card"
-    );
-}
-
-#[test]
-fn blocklist_mode_quits_while_allow_mode_hides() {
-    assert_eq!(
-        enforcement_action_for(EntryOrigin::Blocklist),
-        EnforcementAction::Quit
-    );
-    assert_eq!(
-        enforcement_action_for(EntryOrigin::Allowlist),
-        EnforcementAction::Hide
     );
 }
 
@@ -499,7 +427,6 @@ fn an_app_awaiting_acknowledgement_or_quit_keeps_the_active_cadence() {
     for phase in [
         PidPhase::AwaitingUserAck,
         PidPhase::PreQuit { quit_at: now },
-        PidPhase::PostQuit { kill_at: now },
     ] {
         let entries = HashMap::from([(sysinfo::Pid::from_u32(1), tracked(phase))]);
         assert!(has_active_entries(&entries, true), "{entries:?}");
@@ -740,21 +667,6 @@ fn concurrent_warning_exits_release_the_last_layer_once() {
     });
     assert_eq!(layers.load(Ordering::SeqCst), 0);
     assert_eq!(released.load(Ordering::SeqCst), 1);
-}
-
-#[test]
-fn repeated_kill_failures_stop_until_the_policy_changes() {
-    let pid = sysinfo::Pid::from_u32(4_000_001);
-    assert!(kill_allowed(pid));
-    for _ in 0..MAX_KILL_FAILURES {
-        note_kill_failure(pid, "elevated.exe");
-    }
-    assert!(
-        !kill_allowed(pid),
-        "gives up after {MAX_KILL_FAILURES} failures"
-    );
-    reset_kill_failures();
-    assert!(kill_allowed(pid), "a policy change tries again");
 }
 
 #[cfg(target_os = "macos")]
@@ -1064,4 +976,55 @@ fn the_hide_rule_covers_named_apps_and_everything_outside_an_allow_list() {
 
     // An allow list with no apps in it is no app rule at all.
     assert!(!HideRule::new(true, &[], &[]).active());
+}
+
+/// Blocked apps used to get SIGTERM as soon as they were seen mid-block, and
+/// SIGKILL ten seconds after a countdown.
+#[cfg(target_os = "macos")]
+#[test]
+fn a_blocked_app_on_macos_is_never_quit() {
+    let name = format!("dh-hide-test-{}", std::process::id());
+    let copy = std::env::temp_dir().join(&name);
+    std::fs::copy("/bin/sleep", &copy).unwrap();
+    // macOS kills a copy of a system program that keeps its old signature.
+    let signed = std::process::Command::new("codesign")
+        .args(["--force", "--sign", "-"])
+        .arg(&copy)
+        .output();
+    assert!(signed.is_ok_and(|out| out.status.success()));
+    let mut child = std::process::Command::new(&copy).arg("30").spawn().unwrap();
+    let pid = sysinfo::Pid::from_u32(child.id());
+
+    let apps = Arc::new(RwLock::new(HashSet::from([name.clone()])));
+    let allowed = Arc::new(RwLock::new(HashSet::new()));
+    let pending = Arc::new(Mutex::new(HashSet::new()));
+    let mut sys = sysinfo::System::new();
+    let elapsed = Instant::now();
+    // Opened mid-block, then one whose countdown has just run out.
+    for entries in [
+        HashMap::new(),
+        HashMap::from([(pid, tracked(PidPhase::PreQuit { quit_at: elapsed }))]),
+    ] {
+        let mut entries = entries;
+        for _ in 0..2 {
+            sweep(
+                None,
+                &apps,
+                &allowed,
+                &AtomicBool::new(false),
+                &AtomicBool::new(false),
+                &pending,
+                &mut entries,
+                &mut sys,
+            );
+        }
+        assert!(sys.process(pid).is_some(), "the sweep never saw the app");
+        assert!(entries.is_empty(), "still counting down: {entries:?}");
+    }
+    std::thread::sleep(Duration::from_millis(300));
+    let still_running = child.try_wait().unwrap().is_none();
+    let _ = child.kill();
+    let _ = child.wait();
+    let _ = std::fs::remove_file(&copy);
+    assert!(still_running, "a blocked app was quit");
 }
