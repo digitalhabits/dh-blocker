@@ -3026,7 +3026,7 @@ body:not(.ios) .scheduler-section > .section-header{
 }
 
 /* Desktop scheduler header tabs: fixed height so icon-only breakpoints never grow the bar
-   when the schedule panel wraps (e.g. Start alert onto its own row). */
+   when the schedule panel wraps. */
 
 .scheduler-section > .section-header .settings-toolbar{
     flex-shrink: 0;
@@ -4797,10 +4797,6 @@ body.ios .segment-day-toggle{
 }
 
 /* Flatten the alert group so its label/controls join the parent grid. */
-.schedule-repeat-section .schedule-panel-overlay-group,
-.schedule-repeat-section .schedule-panel-overlay-controls{
-    display: contents;
-}
 
 #schedule-strictness-label{
     grid-row: 2;
@@ -4813,38 +4809,7 @@ body.ios .segment-day-toggle{
     min-width: 0;
 }
 
-#schedule-panel-overlay-label{
-    grid-row: 3;
-    grid-column: 1;
-}
-
-#schedule-panel-overlay-dropdown-wrapper{
-    grid-row: 3;
-    grid-column: 2;
-    min-width: 0;
-}
-
 /* A long alert name truncates inside the button instead of widening it. */
-#schedule-panel-overlay-dropdown-btn{
-    max-width: 100%;
-}
-
-#schedule-panel-overlay-dropdown-text{
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-#schedule-panel-overlay-dropdown-btn > svg{
-    flex-shrink: 0;
-}
-
-#schedule-panel-overlay-customise-btn{
-    grid-row: 3;
-    grid-column: 3;
-    justify-self: start;
-}
 
 .strictness-option{
     display: flex;
@@ -4888,54 +4853,6 @@ body.ios .segment-day-toggle{
     width: 100%;
     justify-content: space-between;
     box-sizing: border-box;
-}
-
-.schedule-panel-overlay-controls{
-    display: flex;
-    align-items: center;
-    gap: 2px;
-    min-width: 0;
-}
-
-.schedule-panel-overlay-controls .repeat-dropdown-menu{
-    min-width: 100%;
-}
-
-.schedule-panel-overlay-customise-btn{
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-    width: 32px;
-    height: 32px;
-    padding: 0;
-    border: none;
-    border-radius: 6px;
-    background: transparent;
-    color: var(--text-muted);
-    cursor: pointer;
-    transition: all 0.15s ease;
-}
-
-.schedule-panel-overlay-customise-btn svg{
-    width: 16px;
-    height: 16px;
-}
-
-.schedule-panel-overlay-customise-btn:hover:not(:disabled){
-    background: var(--element-hover-bg);
-    color: var(--text-secondary);
-}
-
-.schedule-panel-overlay-customise-btn:disabled{
-    opacity: 0.5;
-    cursor: default;
-    pointer-events: none;
-}
-
-body.dark-mode .schedule-panel-overlay-group .repeat-label.repeat-label-disabled{
-    color: var(--header-text);
-    opacity: 0.85;
 }
 
 .repeat-label{
@@ -5675,8 +5592,7 @@ body.ios .blocklists-container {
 
 .active-badge svg,
 .schedule-badge svg,
-.blocklist-status-icon svg,
-.blocklist-status-icon .app-blocking-snooze-icon{
+.blocklist-status-icon svg{
     flex-shrink: 0;
     opacity: 0.7;
 }
@@ -5696,10 +5612,6 @@ body.ios .blocklists-container {
     background: hsl(142, 60%, 45%);
     box-shadow: 0 0 0 2px hsla(142, 60%, 45%, 0.18);
     flex-shrink: 0;
-}
-
-.blocklist-name-status-segment:has(.schedule-badge-snoozed) .app-blocking-snooze-icon{
-    opacity: 0.85;
 }
 
 .time-remaining{
@@ -10089,8 +10001,7 @@ body.desktop-compact-layout #settings-modal .settings-modal-header{
 }
 
 body.desktop-compact-layout #blocklist-modal.mobile-fullscreen-modal .modal-buttons,
-body.desktop-compact-layout #settings-modal.mobile-fullscreen-modal .modal-buttons,
-body.desktop-compact-layout #schedule-overlay-customise-modal.mobile-fullscreen-modal .modal-buttons{
+body.desktop-compact-layout #settings-modal.mobile-fullscreen-modal .modal-buttons{
     flex-shrink: 0;
     display: flex;
     gap: 10px;
@@ -10103,73 +10014,6 @@ body.desktop-compact-layout #schedule-overlay-customise-modal.mobile-fullscreen-
    JS body class). Covers create/edit focus space, settings, and the override
    when the window is ≤718px. */
 @media (max-width: 718px) {
-    body:not(.handset-device):not(.ios) :is(
-        #enter-scheduler-modal,
-        #blocklist-modal,
-        #settings-modal,
-        #override-modal,
-        #start-block-confirm-modal,
-        #override-all-modal,
-        #schedule-overlay-customise-modal
-    ).mobile-fullscreen-modal{
-        top: var(--title-bar-height);
-        left: 0;
-        right: 0;
-        bottom: 0;
-        width: 100%;
-        max-width: 100%;
-        background: var(--app-bg);
-        padding: 0;
-        align-items: stretch;
-        justify-content: stretch;
-        overflow: hidden;
-    }
-
-    body:not(.handset-device):not(.ios) :is(
-        #enter-scheduler-modal,
-        #blocklist-modal,
-        #settings-modal,
-        #override-modal,
-        #start-block-confirm-modal,
-        #override-all-modal,
-        #schedule-overlay-customise-modal
-    ).mobile-fullscreen-modal .modal-content{
-        display: flex;
-        flex-direction: column;
-        width: 100%;
-        max-width: 100%;
-        max-height: none;
-        height: 100%;
-        min-width: 0;
-        border-radius: 0;
-        padding: 0;
-        box-shadow: none;
-        overflow: hidden;
-    }
-
-    body:not(.handset-device):not(.ios) :is(
-        #enter-scheduler-modal,
-        #blocklist-modal,
-        #settings-modal,
-        #override-modal,
-        #start-block-confirm-modal,
-        #override-all-modal,
-        #schedule-overlay-customise-modal
-    ).mobile-fullscreen-modal .mobile-modal-header{
-        position: relative;
-        top: auto;
-        flex-shrink: 0;
-        z-index: 2;
-        display: grid;
-        grid-template-columns: auto 1fr auto;
-        align-items: center;
-        gap: 8px;
-        margin: 0;
-        padding: 6px 16px;
-        background: color-mix(in srgb, var(--app-bg) 92%, transparent);
-        backdrop-filter: blur(14px);
-        border-bottom: 1px solid rgba(225, 220, 214, 0.88);
-    }
 
     /* Start/Stop move their title and space chip into the sheet header, so it
        needs the same treatment the phone sheet gives it (13444). */
@@ -10236,58 +10080,11 @@ body.desktop-compact-layout #schedule-overlay-customise-modal.mobile-fullscreen-
         display: none;
     }
 
-    body:not(.handset-device):not(.ios) :is(
-        #enter-scheduler-modal,
-        #blocklist-modal,
-        #settings-modal,
-        #override-modal,
-        #start-block-confirm-modal,
-        #override-all-modal,
-        #schedule-overlay-customise-modal
-    ).mobile-fullscreen-modal .mobile-modal-scroll-body{
-        flex: 1;
-        min-height: 0;
-        min-width: 0;
-        overflow-x: hidden;
-        overflow-y: auto;
-        overscroll-behavior: contain;
-        margin-right: 0 !important;
-        padding: 18px 20px 20px !important;
-    }
-
-    body:not(.handset-device):not(.ios) :is(
-        #blocklist-modal,
-        #settings-modal,
-        #schedule-overlay-customise-modal,
-        #enter-scheduler-modal
-    ).mobile-fullscreen-modal :is(.modal-buttons, .schedule-overlay-customise-footer){
-        flex-shrink: 0;
-        display: flex;
-        gap: 10px;
-        margin: 0;
-        padding: 12px 18px calc(12px + env(safe-area-inset-bottom, 0px));
-        border-top: 1px solid rgba(225, 220, 214, 0.88);
-        background: var(--app-bg);
-    }
-
     /* Cancel reads as a button against the cream footer, not a hole in it. */
-    body:not(.handset-device):not(.ios) .mobile-fullscreen-modal
-        :is(.modal-buttons, .schedule-overlay-customise-footer) .modal-btn.cancel-btn{
-        background: var(--popover-bg);
-    }
 
     /* The alert editor's footer stacks at narrow widths (12271), which put Delete
        on its own row and left the sticky footer top-heavy. In the sheet it stays
        one row: Delete left, Cancel and Save right, all vertically centred. */
-    body:not(.handset-device):not(.ios) #schedule-overlay-customise-modal.mobile-fullscreen-modal .schedule-overlay-customise-footer{
-        flex-direction: row;
-        align-items: center;
-        justify-content: space-between;
-    }
-
-    body:not(.handset-device):not(.ios) #schedule-overlay-customise-modal.mobile-fullscreen-modal .schedule-overlay-customise-footer-left{
-        width: auto;
-    }
 
     /* Edit focus space: sticky alone only pins once the content overflows, so the
        footer drifted up and down as sections expanded. Make the editor fill the
@@ -10329,15 +10126,6 @@ body:not(.handset-device):not(.ios) #enter-scheduler-modal .editor-panel-back-bt
 
     /* The alert editor's title is a sentence, not a name — let it wrap rather
        than truncate, and keep it centred against the back chevron. */
-    body:not(.handset-device):not(.ios) #schedule-overlay-customise-modal.mobile-fullscreen-modal .mobile-modal-header{
-        align-items: center;
-    }
-
-    body:not(.handset-device):not(.ios) #schedule-overlay-customise-modal.mobile-fullscreen-modal .mobile-modal-header-title{
-        white-space: normal;
-        overflow: visible;
-        text-overflow: clip;
-    }
 }
 
 /* Mobile phone home: focus spaces only — enter lives in a full-screen sheet. */
@@ -11074,27 +10862,6 @@ body:not(.handset-device) .start-confirm-modal{
     line-height: 1.35;
 }
 
-.start-confirm-overlay-controls .schedule-panel-overlay-customise-btn{
-    align-self: center;
-    flex-shrink: 0;
-}
-
-.start-confirm-overlay-controls:has(.schedule-panel-overlay-customise-btn){
-    gap: 2px;
-}
-
-.start-confirm-overlay-customise-btn{
-    flex: 0 0 auto;
-    flex-shrink: 0;
-    min-height: 42px;
-    padding: 0 16px;
-    font-size: 14px;
-    font-weight: 500;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    box-sizing: border-box;
-}
 
 .start-confirm-header-room{
     display: flex;
@@ -11177,453 +10944,6 @@ body.dark-mode .start-confirm-blocking-text{
     color: var(--text-primary);
 }
 
-.schedule-overlay-customise-modal{
-    position: relative;
-    display: flex;
-    flex-direction: column;
-    max-width: 980px;
-    width: min(980px, calc(100vw - 32px));
-    max-height: 95vh;
-    padding: 28px 0 0;
-    overflow: hidden;
-}
-
-.schedule-overlay-customise-close-btn{
-    position: absolute;
-    top: 18px;
-    right: 18px;
-    width: 32px;
-    height: 32px;
-    border: none;
-    border-radius: 8px;
-    background: transparent;
-    color: var(--text-muted);
-    font-size: 24px;
-    line-height: 1;
-    cursor: pointer;
-}
-
-.schedule-overlay-customise-close-btn:hover{
-    background: var(--element-hover-bg);
-    color: var(--text-primary);
-}
-
-.schedule-overlay-customise-header{
-    margin-bottom: 16px;
-    padding: 0 28px;
-    padding-right: 64px;
-    flex-shrink: 0;
-}
-
-.schedule-overlay-customise-title-row{
-    display: flex;
-    align-items: flex-start;
-}
-
-.schedule-overlay-customise-header-text{
-    min-width: 0;
-    flex: 1;
-}
-
-.schedule-overlay-customise-header h3{
-    margin: 0 0 6px;
-    font-family: var(--font-heading);
-    font-size: 1.45rem;
-    font-weight: 500;
-    line-height: 1.25;
-    color: var(--redd-navy);
-}
-
-.schedule-overlay-customise-subtitle{
-    margin: 0;
-    font-size: 14px;
-    line-height: 1.45;
-    color: var(--text-muted);
-}
-
-.schedule-overlay-customise-body{
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: 24px;
-    align-items: start;
-    flex: 1;
-    min-height: 0;
-    overflow-y: auto;
-    padding: 0 28px 16px;
-}
-
-.schedule-overlay-customise-settings{
-    display: flex;
-    flex-direction: column;
-    gap: 20px;
-    min-width: 0;
-    background: var(--app-bg);
-    border-radius: 12px;
-    padding: 16px 18px;
-}
-
-.schedule-overlay-section{
-    padding: 0;
-}
-
-.schedule-overlay-name-label{
-    display: block;
-    margin-bottom: 8px;
-    font-size: 15px;
-    font-weight: 600;
-    color: var(--text-primary);
-}
-
-.schedule-overlay-select-label-row{
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin-bottom: 8px;
-}
-
-.schedule-overlay-select-label-row .schedule-overlay-name-label{
-    margin-bottom: 0;
-}
-
-.schedule-overlay-default-notice{
-    margin: 10px 0 0;
-    font-size: 14px;
-    line-height: 1.45;
-    color: var(--text-muted);
-}
-
-.schedule-overlay-select-section{
-    display: flex;
-    flex-direction: column;
-}
-
-.schedule-overlay-editable-fields{
-    display: flex;
-    flex-direction: column;
-    gap: 20px;
-    min-width: 0;
-}
-
-.schedule-overlay-customise-settings--readonly .schedule-overlay-editable-fields{
-    opacity: 0.55;
-}
-
-.schedule-overlay-customise-settings--readonly .schedule-overlay-editable-fields :is(
-    input,
-    button,
-    select,
-    textarea,
-    .schedule-overlay-message-editor-wrap
-){
-    pointer-events: none;
-}
-
-.schedule-overlay-section-header{
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    margin-bottom: 8px;
-}
-
-.schedule-overlay-section-title{
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    min-width: 0;
-    font-size: 15px;
-    font-weight: 600;
-    line-height: 1.2;
-    color: var(--text-primary);
-}
-
-.schedule-overlay-section-title-main{
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    min-width: 0;
-}
-
-.schedule-overlay-section-icon{
-    flex-shrink: 0;
-    display: block;
-    color: var(--text-muted);
-}
-
-.schedule-overlay-badge{
-    flex-shrink: 0;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    padding: 0 8px;
-    height: 20px;
-    border-radius: 999px;
-    font-size: 11px;
-    font-weight: 600;
-    line-height: 1;
-}
-
-.schedule-overlay-badge--default{
-    background: var(--surface-secondary);
-    color: var(--text-muted);
-}
-
-.schedule-overlay-badge--custom{
-    background: hsl(145, 45%, 92%);
-    color: hsl(145, 45%, 28%);
-}
-
-body.dark-mode .schedule-overlay-badge--custom{
-    background: hsl(145, 25%, 20%);
-    color: hsl(145, 45%, 72%);
-}
-
-.schedule-overlay-badge--unsaved{
-    background: hsl(38, 90%, 92%);
-    color: hsl(32, 70%, 35%);
-}
-
-body.dark-mode .schedule-overlay-badge--unsaved{
-    background: hsl(38, 35%, 18%);
-    color: hsl(38, 75%, 68%);
-}
-
-.schedule-overlay-section-reset{
-    flex-shrink: 0;
-    border: none;
-    background: transparent;
-    padding: 0;
-    font-size: 13px;
-    font-weight: 500;
-    color: var(--text-muted);
-    cursor: pointer;
-    text-decoration: underline;
-    text-underline-offset: 2px;
-}
-
-.schedule-overlay-section-reset:hover{
-    color: var(--text-primary);
-}
-
-.schedule-overlay-section-desc{
-    margin: 0 0 8px;
-    font-size: 13px;
-    line-height: 1.45;
-    color: var(--text-muted);
-}
-
-.schedule-overlay-message-editor-wrap{
-    border: 1px solid var(--border-color);
-    border-radius: 8px;
-    overflow: hidden;
-    background: var(--surface-primary);
-}
-
-.schedule-overlay-message-editor-wrap .ql-toolbar.ql-snow{
-    border: none;
-    border-bottom: 1px solid var(--border-color);
-    background: var(--surface-secondary);
-    padding: 6px 8px;
-}
-
-.schedule-overlay-message-editor-wrap .ql-container.ql-snow{
-    border: none;
-    font-family: inherit;
-    font-size: 14px;
-    background: var(--redd-card);
-}
-
-.schedule-overlay-message-editor-wrap .ql-editor{
-    min-height: 112px;
-    max-height: 220px;
-    overflow-y: auto;
-    line-height: 1.55;
-    color: var(--text-primary);
-    background: var(--redd-card);
-}
-
-.schedule-overlay-message-editor-wrap .ql-editor.ql-blank::before{
-    font-style: normal;
-    color: var(--text-muted);
-}
-
-.schedule-overlay-message-editor-wrap .ql-editor a{
-    color: var(--redd-blue);
-    text-decoration: underline;
-}
-
-.schedule-overlay-message-editor-wrap .ql-tooltip{
-    z-index: 20;
-}
-
-.schedule-overlay-message-editor-wrap .ql-snow .ql-toolbar button.ql-insertApps,
-.schedule-overlay-message-editor-wrap .ql-snow .ql-toolbar button.ql-insertLetsGo{
-    width: auto;
-    padding: 0 8px;
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-size: 11px;
-    font-weight: 600;
-    color: hsl(145, 45%, 28%);
-}
-
-.schedule-overlay-message-editor-wrap .ql-snow .ql-toolbar button.ql-insertApps::before,
-.schedule-overlay-message-editor-wrap .ql-snow .ql-toolbar button.ql-insertLetsGo::before{
-    content: attr(data-label);
-}
-
-.schedule-overlay-no-apps-note{
-    margin: 8px 0 0;
-    font-size: 13px;
-    line-height: 1.45;
-    color: var(--text-muted);
-}
-
-.schedule-overlay-message-placeholders-note,
-.schedule-overlay-heading-placeholders-note{
-    margin: 0 0 8px;
-    font-size: 13px;
-    line-height: 1.45;
-    color: var(--text-muted);
-}
-
-.schedule-overlay-lets-go-field{
-    position: relative;
-}
-
-.schedule-overlay-lets-go-field .form-input{
-    padding-right: 64px;
-}
-
-.schedule-overlay-char-count{
-    position: absolute;
-    right: 12px;
-    top: 50%;
-    transform: translateY(-50%);
-    font-size: 12px;
-    color: var(--text-muted);
-    pointer-events: none;
-}
-
-.schedule-overlay-image-dropzone{
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    gap: 14px;
-    align-items: center;
-    padding: 14px;
-    border: 1px dashed var(--border-color);
-    border-radius: 12px;
-    background: var(--redd-card);
-}
-
-.schedule-overlay-image-dropzone.is-dragover{
-    border-color: var(--redd-blue);
-    background: hsl(210, 100%, 97%);
-}
-
-.schedule-overlay-image-dropzone-preview{
-    width: 56px;
-    height: 56px;
-    border-radius: 8px;
-    background: var(--surface-primary);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    overflow: hidden;
-    flex-shrink: 0;
-}
-
-.schedule-overlay-image-default-icon{
-    font-size: 28px;
-    line-height: 1;
-}
-
-.schedule-overlay-image-preview{
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-}
-
-.schedule-overlay-image-dropzone-copy{
-    min-width: 0;
-}
-
-.schedule-overlay-image-status{
-    margin: 0 0 4px;
-    font-size: 14px;
-    font-weight: 500;
-    color: var(--text-primary);
-}
-
-.schedule-overlay-image-drop-hint{
-    margin: 0;
-    font-size: 12px;
-    line-height: 1.45;
-    color: var(--text-muted);
-}
-
-.schedule-overlay-upload-btn{
-    flex-shrink: 0;
-}
-
-.schedule-overlay-voice-card{
-    padding: 14px;
-    border: 1px solid var(--border-color);
-    border-radius: 12px;
-    background: var(--redd-card);
-}
-
-.schedule-overlay-record-voice-btn,
-.schedule-overlay-stop-record-voice-btn,
-.schedule-overlay-choose-voice-btn{
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    flex: 0 1 auto;
-}
-
-.schedule-overlay-record-voice-btn,
-.schedule-overlay-choose-voice-btn{
-    border: none;
-    background: transparent;
-}
-
-.schedule-overlay-record-voice-btn:hover,
-.schedule-overlay-choose-voice-btn:hover:not(:disabled){
-    background: var(--element-hover-bg);
-}
-
-.schedule-overlay-choose-voice-btn:disabled{
-    opacity: 0.5;
-    cursor: not-allowed;
-}
-
-.schedule-overlay-voice-record-dot{
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: hsl(0, 72%, 55%);
-    flex-shrink: 0;
-    opacity: 0;
-}
-
-.schedule-overlay-voice-card.is-starting .schedule-overlay-voice-record-dot{
-    opacity: 0.45;
-}
-
-.schedule-overlay-voice-card.is-starting .schedule-overlay-record-level-bar{
-    animation: schedule-overlay-record-waiting 1.1s ease-in-out infinite;
-}
-
-.schedule-overlay-voice-card.is-starting .schedule-overlay-record-level-bar:nth-child(odd){
-    animation-delay: 0.15s;
-}
-
-.schedule-overlay-voice-card.is-recording .schedule-overlay-voice-record-dot{
-    opacity: 1;
-    animation: schedule-overlay-record-pulse 1.2s ease-in-out infinite;
-}
-
 @keyframes schedule-overlay-record-pulse {
     0%, 100% { opacity: 1; }
     50% { opacity: 0.45; }
@@ -11640,212 +10960,7 @@ body.dark-mode .schedule-overlay-badge--unsaved{
     }
 }
 
-.schedule-overlay-voice-controls{
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
-}
-
-.schedule-overlay-record-level{
-    flex: 1 1 100%;
-    display: flex;
-    align-items: center;
-    gap: 3px;
-    min-height: 18px;
-    padding: 2px 0 4px;
-}
-
-.schedule-overlay-record-level.hidden{
-    display: none;
-}
-
-.schedule-overlay-record-level-bar{
-    flex: 1;
-    max-width: 10px;
-    height: 14px;
-    border-radius: 999px;
-    background: hsl(0, 0%, 0%, 0.08);
-    transform-origin: center bottom;
-    transition: background-color 60ms linear;
-}
-
-.schedule-overlay-record-level-bar.is-active{
-    background: hsl(0, 0%, 42%);
-}
-
-body.dark-mode .schedule-overlay-record-level-bar{
-    background: hsl(0, 0%, 100%, 0.12);
-}
-
-body.dark-mode .schedule-overlay-record-level-bar.is-active{
-    background: hsl(0, 0%, 72%);
-}
-
-.schedule-overlay-voice-preview{
-    width: 100%;
-    margin-top: 10px;
-}
-
-.schedule-overlay-preview-wrap{
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-    position: sticky;
-    top: 0;
-    align-self: start;
-    z-index: 1;
-}
-
-.schedule-overlay-preview-label{
-    margin-bottom: 10px;
-    font-size: 11px;
-    font-weight: 600;
-    color: var(--text-muted);
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    flex-shrink: 0;
-}
-
-.schedule-overlay-preview-stage{
-    display: flex;
-    justify-content: center;
-    padding: 12px 16px;
-    border-radius: 12px;
-    background: var(--app-bg);
-}
-
-.schedule-overlay-preview-card{
-    pointer-events: none;
-    width: 100%;
-    max-width: 340px;
-    margin: 0 auto;
-    padding: 24px 20px 20px;
-    gap: 14px;
-    border-radius: 12px;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
-}
-
-.schedule-overlay-preview-card .app-blocking-warning-emoji{
-    font-size: 48px;
-}
-
-.schedule-overlay-preview-card .app-blocking-warning-heading{
-    font-size: 1.65rem;
-}
-
-.schedule-overlay-preview-card .app-blocking-warning-summary{
-    font-size: 0.92rem;
-    line-height: 1.5;
-}
-
-.schedule-overlay-preview-actions{
-    justify-content: center;
-}
-
-.schedule-overlay-preview-actions .modal-btn.primary-btn{
-    background: var(--button-bg);
-    color: var(--primary-btn-text);
-    opacity: 1;
-    cursor: default;
-}
-
-.schedule-overlay-customise-footer{
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    flex-shrink: 0;
-    padding: 14px 28px 28px;
-    border-top: 1px solid var(--border-color);
-    background: var(--popover-bg);
-}
-
-.schedule-overlay-customise-footer .modal-btn{
-    flex: 0 0 auto;
-}
-
-.schedule-overlay-customise-footer-left{
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex-wrap: wrap;
-}
-
-.schedule-overlay-customise-footer-actions{
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin-left: auto;
-}
-
 /* Keep the body scrolling inside the dialog, so it can't run over the footer. */
-@media (min-width: 719px) {
-    #schedule-overlay-customise-modal .mobile-modal-scroll-body{
-        display: flex;
-        flex-direction: column;
-    }
-}
-
-@media (max-width: 960px) {
-    .schedule-overlay-customise-modal{
-        padding-top: 22px;
-    }
-
-    .schedule-overlay-customise-header{
-        padding-left: 22px;
-        padding-right: 58px;
-    }
-
-    .schedule-overlay-customise-body{
-        gap: 16px;
-        padding-left: 22px;
-        padding-right: 22px;
-    }
-
-    .schedule-overlay-customise-footer{
-        padding-left: 22px;
-        padding-right: 22px;
-        padding-bottom: 22px;
-    }
-
-    .schedule-overlay-preview-card{
-        max-width: 300px;
-    }
-}
-
-@media (max-width: 580px) {
-    .schedule-overlay-customise-body{
-        grid-template-columns: 1fr;
-    }
-
-    .schedule-overlay-preview-wrap{
-        position: static;
-        min-height: auto;
-    }
-
-    .schedule-overlay-preview-stage{
-        min-height: auto;
-    }
-
-    .schedule-overlay-image-dropzone{
-        grid-template-columns: 1fr;
-    }
-
-    .schedule-overlay-customise-footer{
-        flex-direction: column;
-        align-items: stretch;
-    }
-
-    .schedule-overlay-customise-footer-left{
-        width: 100%;
-    }
-
-    .schedule-overlay-customise-footer-actions{
-        margin-left: 0;
-        justify-content: flex-end;
-    }
-}
 
 .override-info-box{
     background: hsl(45, 93%, 94%);
@@ -14081,15 +13196,10 @@ body.dark-mode #mac-automation-intro-modal .modal-btn.cancel-btn:hover{
     margin-bottom: 8px;
 }
 
-/* Start alert confirmation modals (discard + delete) */
-#schedule-overlay-discard-modal,
-#schedule-overlay-delete-modal,
 #editor-discard-modal{
     z-index: 220;
 }
 
-#schedule-overlay-discard-modal .modal-content,
-#schedule-overlay-delete-modal .modal-content,
 #editor-discard-modal .modal-content{
     max-width: 520px;
     padding: 28px 28px 24px;
@@ -14108,8 +13218,6 @@ body.dark-mode #mac-automation-intro-modal .modal-btn.cancel-btn:hover{
     color: var(--text-secondary);
 }
 
-#schedule-overlay-discard-modal h3,
-#schedule-overlay-delete-modal h3,
 #editor-discard-modal h3{
     font-family: var(--font-heading);
     font-size: 24px;
@@ -14119,61 +13227,37 @@ body.dark-mode #mac-automation-intro-modal .modal-btn.cancel-btn:hover{
     margin-bottom: 12px;
 }
 
-#schedule-overlay-discard-modal .schedule-overlay-discard-warning,
-#schedule-overlay-delete-modal .schedule-overlay-delete-warning{
-    margin-bottom: 20px;
-}
-
-#schedule-overlay-discard-modal .modal-buttons,
-#schedule-overlay-delete-modal .modal-buttons,
 #editor-discard-modal .modal-buttons{
     gap: 12px;
     margin-top: 0;
 }
 
-#schedule-overlay-discard-modal .modal-btn,
-#schedule-overlay-delete-modal .modal-btn,
 #editor-discard-modal .modal-btn{
     padding: 12px 16px;
     border-radius: 8px;
     font-size: 15px;
 }
 
-#schedule-overlay-discard-modal .modal-btn.cancel-btn,
-#schedule-overlay-delete-modal .modal-btn.cancel-btn,
 #editor-discard-modal .modal-btn.cancel-btn{
     background: #ffffff;
     border: 1px solid var(--border-color-medium);
     color: var(--text-secondary);
 }
 
-#schedule-overlay-discard-modal .modal-btn.cancel-btn:hover,
-#schedule-overlay-delete-modal .modal-btn.cancel-btn:hover,
 #editor-discard-modal .modal-btn.cancel-btn:hover{
     background: var(--redd-warm-grey);
 }
 
-#schedule-overlay-discard-modal .modal-btn.danger-btn:hover:not(:disabled),
-#schedule-overlay-delete-modal .modal-btn.danger-btn:hover:not(:disabled),
 #editor-discard-modal .modal-btn.danger-btn:hover:not(:disabled){
     filter: brightness(0.95);
 }
 
-body.dark-mode #schedule-overlay-discard-modal h3,
-body.dark-mode #schedule-overlay-delete-modal h3{
-    color: var(--text-primary);
-}
-
-body.dark-mode #schedule-overlay-discard-modal .modal-btn.cancel-btn,
-body.dark-mode #schedule-overlay-delete-modal .modal-btn.cancel-btn,
 body.dark-mode #editor-discard-modal .modal-btn.cancel-btn{
     background: var(--surface-secondary);
     border-color: var(--border-color);
     color: var(--text-secondary);
 }
 
-body.dark-mode #schedule-overlay-discard-modal .modal-btn.cancel-btn:hover,
-body.dark-mode #schedule-overlay-delete-modal .modal-btn.cancel-btn:hover,
 body.dark-mode #editor-discard-modal .modal-btn.cancel-btn:hover{
     background: rgba(255, 255, 255, 0.06);
 }
@@ -14422,8 +13506,7 @@ body.handset-device .main-content .segment-time-field{
     font-size: 17px;
 }
 
-body.handset-device .main-content .schedule-repeat-section,
-body.handset-device .main-content .schedule-panel-overlay-group{
+body.handset-device .main-content .schedule-repeat-section{
     gap: 10px;
 }
 
@@ -15763,39 +14846,11 @@ body.app-blocking-warning-window-mode #app-blocking-warning-overlay.hidden{
     gap: 12px;
 }
 
-.app-blocking-warning-image{
-    display: block;
-    max-width: min(100%, 320px);
-    max-height: 220px;
-    border-radius: 12px;
-    object-fit: contain;
-}
-
-.app-blocking-warning-image.hidden{
-    display: none;
-}
-
 .app-blocking-lets-go-btn{
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 8px;
-}
-
-.app-blocking-lets-go-voice-icon{
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-}
-
-.app-blocking-lets-go-voice-icon svg{
-    width: 20px;
-    height: 20px;
-}
-
-.app-blocking-lets-go-voice-icon.hidden{
-    display: none;
 }
 
 .app-blocking-warning-heading{
@@ -15843,51 +14898,6 @@ body.app-blocking-warning-window-mode #app-blocking-warning-overlay.hidden{
     margin-bottom: 0;
 }
 
-.app-blocking-allowlist-apps{
-    width: 100%;
-    max-width: 520px;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-}
-
-.app-blocking-allowlist-pills{
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 8px;
-    width: 100%;
-}
-
-.app-blocking-allowlist-pill{
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 5px 10px;
-    border-radius: 999px;
-    border: 1px solid var(--border-color-medium);
-    background: var(--panel-bg);
-    color: var(--text-primary);
-    font-size: 0.98rem;
-    font-weight: 600;
-    line-height: 1;
-}
-
-.app-blocking-allowlist-pill-icon{
-    width: 20px;
-    height: 20px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: 999px;
-    background: var(--redd-warm-grey);
-    color: var(--text-secondary);
-    font-size: 0.82rem;
-    font-weight: 700;
-    line-height: 1;
-    flex-shrink: 0;
-}
-
 .app-blocking-warning-actions{
     margin-top: 8px;
     align-self: stretch;
@@ -15908,48 +14918,6 @@ body.app-blocking-warning-window-mode #app-blocking-warning-overlay.hidden{
     max-width: 100%;
 }
 
-.app-blocking-warning-note{
-    margin: -6px 0 0;
-    max-width: 520px;
-    font-size: 0.95rem;
-    line-height: 1.5;
-    color: var(--text-muted);
-}
-
-.app-blocking-warning-note strong{
-    font-weight: 700;
-    color: var(--text-primary);
-}
-
-.app-blocking-snooze-btn{
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-}
-
-#app-blocking-snooze-btn-label{
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    min-width: 0;
-}
-
-.app-blocking-snooze-icon{
-    flex-shrink: 0;
-    object-fit: contain;
-    display: block;
-}
-
-body.dark-mode .app-blocking-snooze-icon {
-    filter: brightness(0) invert(1);
-    opacity: 0.72;
-}
-
-body.dark-mode .blocklist-name-status-segment:has(.schedule-badge-snoozed) .app-blocking-snooze-icon {
-    opacity: 0.88;
-}
-
 .app-blocking-warning-actions .modal-btn.cancel-btn {
     -webkit-app-region: no-drag;
     box-sizing: border-box;
@@ -15966,27 +14934,8 @@ body.dark-mode .blocklist-name-status-segment:has(.schedule-badge-snoozed) .app-
     font-weight: 600;
 }
 
-/* Snooze hidden: keep the primary CTA a comfortable fixed width. */
-.app-blocking-warning-actions:has(.app-blocking-snooze-btn.hidden) .app-blocking-lets-go-btn{
-    flex: 0 1 auto;
-    min-width: 200px;
-    max-width: 280px;
-}
 
 /* Allowlist start overlay: teal CTA and a wider single-button layout. */
-.app-blocking-warning-card:has(.app-blocking-allowlist-apps:not(.hidden)) .app-blocking-lets-go-btn{
-    flex: 0 1 auto;
-    min-width: 300px;
-    max-width: 420px;
-    background: var(--accent-color);
-    border-color: transparent;
-    color: #ffffff;
-}
-
-.app-blocking-warning-card:has(.app-blocking-allowlist-apps:not(.hidden)) .app-blocking-lets-go-btn:hover:not([disabled]){
-    background: var(--accent-hover);
-    color: #ffffff;
-}
 
 .app-blocking-warning-actions .modal-btn.primary-btn[disabled]{
     opacity: 0.6;
@@ -16477,7 +15426,7 @@ body.ios:not(.ios-phone) .editor-segmented--compact .editor-segmented-btn{
     padding-top: 4px;
 }
 
-/* Editing / Start alert: dropdowns at their own width, not the panel's. */
+/* Editing: dropdowns at their own width, not the panel's. */
 .editor-advanced-schedule .repeat-dropdown-wrapper{
     justify-self: start;
 }
@@ -16489,23 +15438,6 @@ body.ios:not(.ios-phone) .editor-segmented--compact .editor-segmented-btn{
     gap: 10px;
 }
 
-/* Pencil beside the Start alert dropdown: one flex group, not grid cells.
-   Bounded by its grid area so a long alert name truncates in the button
-   instead of pushing the pencil out of the panel. */
-.editor-advanced-schedule .schedule-panel-overlay-controls{
-    display: flex;
-    grid-row: 3;
-    grid-column: 2 / 4;
-    justify-self: start;
-    gap: 6px;
-    min-width: 0;
-    max-width: 100%;
-}
-
-.editor-advanced-schedule .schedule-panel-overlay-controls .repeat-dropdown-wrapper{
-    min-width: 0;
-    max-width: 100%;
-}
 
 .editor-advanced-schedule.hidden{
     display: none;

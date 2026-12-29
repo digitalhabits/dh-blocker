@@ -29,12 +29,6 @@ import {
     rebuildScheduleSegments,
     syncAllowEditsBetweenBlocksToggle,
 } from './schedule-editor.js';
-import {
-    getEffectiveScheduleStartOverlayId,
-    getLastScheduleStartOverlayId,
-    rememberLastScheduleStartOverlayId,
-    syncSchedulePanelOverlayControls,
-} from './schedule-overlay.js';
 import { deleteBlocklist, duplicateBlocklist, isBlocklistEditFrictionRequired } from './blocklists.js';
 import { normalizeOverrideCount, normalizeOverrideType } from './override-challenge.js';
 import { PAUSE_MINUTE_OPTIONS, normalizeUnlockMinutes } from './unlock-duration.js';
@@ -208,9 +202,6 @@ export function readEditorWhenToBlock() {
         repeatType: untilMode,
         repeatDate,
         allowEditsBetweenBlocks: isAllowEditsBetweenBlocksOn(editorSchedule()),
-        startOverlayId: isEditorInCreateModal()
-            ? getLastScheduleStartOverlayId()
-            : getEffectiveScheduleStartOverlayId(),
     };
 }
 
@@ -245,7 +236,6 @@ export function applyEditorScheduleForBlocklist(blocklistId) {
         existing.repeatType = when.repeatType;
         existing.repeatDate = when.repeatDate;
         existing.allowEditsBetweenBlocks = !!when.allowEditsBetweenBlocks;
-        existing.startOverlayId = when.startOverlayId || null;
         return true;
     }
 
@@ -258,10 +248,8 @@ export function applyEditorScheduleForBlocklist(blocklistId) {
         repeatType: when.repeatType,
         repeatDate: when.repeatDate,
         createdAt: Date.now(),
-        startOverlayId: when.startOverlayId || null,
         allowEditsBetweenBlocks: !!when.allowEditsBetweenBlocks,
     });
-    rememberLastScheduleStartOverlayId(when.startOverlayId || null);
     return true;
 }
 
@@ -343,7 +331,6 @@ export function populateFocusSpaceEditor(blocklist, { mode = null } = {}) {
     setUntilMode(state.scheduleRepeatType);
     setWhenToBlockLocked(locked);
     syncAllowEditsBetweenBlocksToggle();
-    syncSchedulePanelOverlayControls();
 
     updateEditorTitles(isCreate, resolvedMode);
     setOpenEditorSection(isCreate ? 'what' : null);

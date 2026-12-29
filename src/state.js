@@ -57,9 +57,6 @@ export const state = {
     activatedBlockIds: new Set(), // Track blocks that have already triggered activation
     scheduleSegments: null, // Array of time segments with per-segment days (set at startup)
     scheduleRepeatDate: null, // Date object when repeatType is 'date'
-    appBlockingActiveStartOverlay: null, // Custom start-overlay config for the active schedule warning session
-    pendingScheduleStartOverlayId: null,
-    scheduleOverlayCustomiseSelection: null,
     editingBlocklistId: null,
     blocklistModalPreviewSnapshot: null,
     blocklistModalUndoStack: [],

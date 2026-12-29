@@ -58,8 +58,7 @@
     "@tauri-apps/plugin-fs": "~2.5.2",
     "@tauri-apps/plugin-opener": "~2.5.5",
     "@tauri-apps/plugin-shell": "~2.3.6",
-    "emoji-picker-element": "^1.30.2",
-    "quill": "^2.0.3"
+    "emoji-picker-element": "^1.30.2"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

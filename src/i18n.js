@@ -520,50 +520,23 @@ export const SETTINGS_TRANSLATIONS = {
         importBlocklistDefaultName: 'Imported blocklist',
         gracePeriodLockedHint: 'Locked while a block is active—only shorter times allowed.',
         appBlockingLetsGo: 'Let’s go!',
-        appBlockingSnoozeBtn: 'Snooze for 2 mins',
         appBlockingFallbackBlocklistName: 'this block',
         appBlockingUnknownApp: 'Unknown app',
         appBlockingBannerAppFallback: 'an app',
         appBlockingWarningHeadingHtml: '<strong>{name}</strong> is starting',
         appBlockingWarningSummarySingleHtml:
-            '<strong>{blocklist}</strong> is starting — time to wrap up.<br>When you click <strong>{letsGo}</strong>, we’ll give you 30 seconds to save your work in {apps}, then we’ll hide it.',
+            '<strong>{blocklist}</strong> is starting — time to wrap up.<br>When you click <strong>{letsGo}</strong>, we’ll give you 30 seconds to save your work in {apps}, then we’ll minimise it. If that doesn’t work, we’ll close it.',
         appBlockingWarningSummaryMultiHtml:
-            '<strong>{blocklist}</strong> is starting — time to wrap up.<br>When you click <strong>{letsGo}</strong>, we’ll give you 30 seconds to save your work in {apps}, then we’ll hide them.',
+            '<strong>{blocklist}</strong> is starting — time to wrap up.<br>When you click <strong>{letsGo}</strong>, we’ll give you 30 seconds to save your work in {apps}, then we’ll minimise them. If that doesn’t work, we’ll close them.',
         appBlockingWarningHeadingPluralHtml: '<strong>{name}</strong> are starting',
         appBlockingWarningSummarySinglePluralHtml:
-            '<strong>{blocklist}</strong> are starting — time to wrap up.<br>When you click <strong>{letsGo}</strong>, we’ll give you 30 seconds to save your work in {apps}, then we’ll hide it.',
-        appBlockingWarningSummaryMultiPluralHtml:
-            '<strong>{blocklist}</strong> are starting — time to wrap up.<br>When you click <strong>{letsGo}</strong>, we’ll give you 30 seconds to save your work in {apps}, then we’ll hide them.',
-        appBlockingAllowlistIntro:
-            'Your device will become a toolkit with just the apps you\'ve allowed yourself to use.',
-        appBlockingAllowlistActionNoWarnedHtml:
-            'When you click <strong>{letsGo}</strong>, all other apps will be hidden when you try to open them.',
-        appBlockingAllowlistActionSingleWarnedHtml:
-            'When you click <strong>{letsGo}</strong>, we’ll give you 30 seconds to save your work in {warnedApps}, then we’ll hide it.',
-        appBlockingAllowlistActionMultiWarnedHtml:
-            'When you click <strong>{letsGo}</strong>, we’ll give you 30 seconds to save your work in {warnedApps}, then we’ll hide them.',
-        appBlockingClosedownCountdownHtml:
-            'Hiding {apps} in <strong>{seconds}s</strong> — save your work now.',
-        appBlockingClosedownFinalSingleHtml: 'Hiding {apps} now…',
-        appBlockingClosedownFinalMultiHtml:
-            'Hiding {apps} now…',
-        // Windows minimises blocked apps, and closes them only if that fails.
-        appBlockingWarningSummarySingleWindowsHtml:
-            '<strong>{blocklist}</strong> is starting — time to wrap up.<br>When you click <strong>{letsGo}</strong>, we’ll give you 30 seconds to save your work in {apps}, then we’ll minimise it. If that doesn’t work, we’ll close it.',
-        appBlockingWarningSummaryMultiWindowsHtml:
-            '<strong>{blocklist}</strong> is starting — time to wrap up.<br>When you click <strong>{letsGo}</strong>, we’ll give you 30 seconds to save your work in {apps}, then we’ll minimise them. If that doesn’t work, we’ll close them.',
-        appBlockingWarningSummarySinglePluralWindowsHtml:
             '<strong>{blocklist}</strong> are starting — time to wrap up.<br>When you click <strong>{letsGo}</strong>, we’ll give you 30 seconds to save your work in {apps}, then we’ll minimise it. If that doesn’t work, we’ll close it.',
-        appBlockingWarningSummaryMultiPluralWindowsHtml:
+        appBlockingWarningSummaryMultiPluralHtml:
             '<strong>{blocklist}</strong> are starting — time to wrap up.<br>When you click <strong>{letsGo}</strong>, we’ll give you 30 seconds to save your work in {apps}, then we’ll minimise them. If that doesn’t work, we’ll close them.',
-        appBlockingAllowlistActionSingleWarnedWindowsHtml:
-            'When you click <strong>{letsGo}</strong>, we’ll give you 30 seconds to save your work in {warnedApps}, then we’ll minimise it.',
-        appBlockingAllowlistActionMultiWarnedWindowsHtml:
-            'When you click <strong>{letsGo}</strong>, we’ll give you 30 seconds to save your work in {warnedApps}, then we’ll minimise them.',
-        appBlockingClosedownCountdownWindowsHtml:
+        appBlockingClosedownCountdownHtml:
             'Minimising {apps} in <strong>{seconds}s</strong> — save your work now.',
-        appBlockingClosedownFinalSingleWindowsHtml: 'Minimising {apps} now…',
-        appBlockingClosedownFinalMultiWindowsHtml: 'Minimising {apps} now…',
+        appBlockingClosedownFinalSingleHtml: 'Minimising {apps} now…',
+        appBlockingClosedownFinalMultiHtml: 'Minimising {apps} now…',
         appBlockingListMoreFmt: '{n} more',
         settingsFeedbackFooterHtml:
             'Feedback or suggestions? <a href="https://github.com/digitalhabits/dh-blocker/issues" target="_blank" rel="noopener noreferrer">Open an issue on GitHub</a> or email <a href="mailto:team@digitalhabits.org">team@digitalhabits.org</a>.',
@@ -838,7 +811,6 @@ export const SETTINGS_TRANSLATIONS = {
         startScheduleSubtitle: 'Your blocked websites and apps go quiet at the times shown below.',
         startScheduleSubtitleAllow: 'Only your allowed websites and apps stay available at the times shown below.',
         scheduleConfirmOverlayLabel: 'Start alert',
-        scheduleActiveOverlayLabel: 'Start alert:',
         scheduleConfirmOverlayDefaultTitle: 'Default',
         scheduleConfirmOverlayCustomTitle: 'Custom alert',
         scheduleConfirmOverlayDefaultDesc:
@@ -847,64 +819,6 @@ export const SETTINGS_TRANSLATIONS = {
             'Your customised title, message, image, voice, and button label.',
         scheduleConfirmOverlayDefault: 'Default (which apps & Let\'s go button)',
         scheduleConfirmOverlayCustom: 'Custom',
-        scheduleOverlayCustomiseTitleFmt: 'Customise the "{name}" alert',
-        scheduleOverlayCustomiseTitleDefault: 'Customise the alert',
-        scheduleOverlayCustomiseDefaultTitle: 'Default alert',
-        scheduleOverlaySelectLabel: 'Select alert',
-        scheduleOverlayUnsavedBadge: 'Unsaved',
-        scheduleOverlaySelectNew: 'New alert',
-        scheduleOverlayDiscardConfirmTitle: 'Discard unsaved changes?',
-        scheduleOverlayDiscardConfirmStrong: 'You have unsaved changes to this alert.',
-        scheduleOverlayDiscardConfirmBody: 'If you leave now, your edits will be lost.',
-        scheduleOverlayDiscardConfirmBtn: 'Discard changes',
-        scheduleOverlayKeepEditingBtn: 'Keep editing',
-        scheduleOverlayDefaultNotice:
-            'The default start alert can\'t be edited. Add a new alert to customise with your own title, message, image, and/or voice.',
-        scheduleOverlayAddNewBtn: 'Add new alert',
-        scheduleOverlayDeleteBtn: 'Delete alert',
-        scheduleOverlayDeleteConfirmTitle: 'Delete alert?',
-        scheduleOverlayDeleteConfirmStrongFmt: 'Are you sure you want to delete "{name}"?',
-        scheduleOverlayDeleteConfirmBody:
-            'Any schedules using this start alert will use the default alert instead.',
-        scheduleOverlayNameLabel: 'Name',
-        scheduleOverlayNamePlaceholder: 'e.g. Morning nudge',
-        scheduleOverlayNameRequired: 'Give this alert a name before saving.',
-        scheduleOverlayLegacyPresetName: 'Custom alert',
-        scheduleOverlayCustomiseSubtitle:
-            'Shown full-screen if blocked apps are open when a scheduled block is about to begin.',
-        scheduleOverlayHeadingLabel: 'Title',
-        scheduleOverlayHeadingPlaceholdersHint: 'Placeholder: {name} — blocklist name.',
-        scheduleOverlayHeadingPlaceholder: '{name} is starting',
-        scheduleOverlayMessageLabel: 'Message',
-        scheduleOverlayMessagePlaceholdersHint:
-            'Placeholders: {apps} — blocked apps; {letsGo} — button label.',
-        scheduleOverlayNoBlockedAppsHint:
-            'This blocklist has no blocked apps. The alert only appears when a listed app is already running at schedule start.',
-        scheduleOverlayMessagePlaceholderFmt:
-            '{apps} — time to wrap up. When you tap {letsGo}, you\'ll have 30 seconds to save your work before we put them away.',
-        scheduleOverlayMessagePlaceholderNoApps:
-            'Leave blank for the default message about blocked apps.',
-        scheduleOverlayLetsGoFieldLabel: '"Let\'s go" button',
-        scheduleOverlayImageLabel: 'Image',
-        scheduleOverlayImageDefaultStatus: 'Using your blocklist emoji',
-        scheduleOverlayImageCustomStatus: 'Using your uploaded image',
-        scheduleOverlayImageDropHint: 'Choose an image on your computer (PNG, JPG, GIF, or WebP).',
-        scheduleOverlayUnsupportedImage: 'Unsupported image type. Use PNG, JPG, GIF, or WebP.',
-        scheduleOverlayVoiceLabel: 'Voice message',
-        scheduleOverlayVoiceHelp:
-            'Plays once the \'Let\'s go\'-button is pressed.',
-        scheduleOverlayChooseImage: 'Upload',
-        scheduleOverlayRecordVoice: 'Record',
-        scheduleOverlayStartingRecording: 'Starting microphone…',
-        scheduleOverlayStopRecording: 'Stop recording',
-        scheduleOverlayChooseAudio: 'Choose file…',
-        scheduleOverlayPreviewLabel: 'Preview',
-        scheduleOverlaySaveBtn: 'Save alert',
-        scheduleOverlayCharCountFmt: '{count} / {max}',
-        scheduleOverlaySectionReset: 'Reset',
-        scheduleOverlayMicUnavailable: 'Microphone access is unavailable. Try choosing an audio file instead.',
-        scheduleOverlayEmptyRecording: 'No audio was captured. Try recording for a little longer.',
-        scheduleOverlayCustomiseBtn: 'Customise',
         errorTitle: 'Error',
         repeatLabel: 'Repeat:',
         confirmScheduleOverrideNeed: 'To stop this blocking schedule, you\'ll need to:',
@@ -1515,50 +1429,23 @@ export const SETTINGS_TRANSLATIONS = {
         importBlocklistDefaultName: 'Importeret blokliste',
         gracePeriodLockedHint: 'Låst mens en blokering er aktiv—kun kortere tider tilladt.',
         appBlockingLetsGo: 'Fortsæt',
-        appBlockingSnoozeBtn: 'Udsæt i 2 min',
         appBlockingFallbackBlocklistName: 'denne blokering',
         appBlockingUnknownApp: 'Ukendt app',
         appBlockingBannerAppFallback: 'en app',
         appBlockingWarningHeadingHtml: '<strong>{name}</strong> starter',
         appBlockingWarningSummarySingleHtml:
-            '<strong>{blocklist}</strong> starter — tid til at runde af.<br>Når du klikker på <strong>{letsGo}</strong>, får du 30 sekunder til at gemme dit arbejde i {apps}, derefter skjules den.',
+            '<strong>{blocklist}</strong> starter — tid til at runde af.<br>Når du klikker på <strong>{letsGo}</strong>, får du 30 sekunder til at gemme dit arbejde i {apps}, derefter minimeres den. Hvis det ikke lykkes, lukkes den ned.',
         appBlockingWarningSummaryMultiHtml:
-            '<strong>{blocklist}</strong> starter — tid til at runde af.<br>Når du klikker på <strong>{letsGo}</strong>, får du 30 sekunder til at gemme dit arbejde i {apps}, derefter skjules de.',
+            '<strong>{blocklist}</strong> starter — tid til at runde af.<br>Når du klikker på <strong>{letsGo}</strong>, får du 30 sekunder til at gemme dit arbejde i {apps}, derefter minimeres de. Hvis det ikke lykkes, lukkes de ned.',
         appBlockingWarningHeadingPluralHtml: '<strong>{name}</strong> starter',
         appBlockingWarningSummarySinglePluralHtml:
-            '<strong>{blocklist}</strong> starter — tid til at runde af.<br>Når du klikker på <strong>{letsGo}</strong>, får du 30 sekunder til at gemme dit arbejde i {apps}, derefter skjules den.',
+            '<strong>{blocklist}</strong> starter — tid til at runde af.<br>Når du klikker på <strong>{letsGo}</strong>, får du 30 sekunder til at gemme dit arbejde i {apps}, derefter minimeres den. Hvis det ikke lykkes, lukkes den ned.',
         appBlockingWarningSummaryMultiPluralHtml:
-            '<strong>{blocklist}</strong> starter — tid til at runde af.<br>Når du klikker på <strong>{letsGo}</strong>, får du 30 sekunder til at gemme dit arbejde i {apps}, derefter skjules de.',
-        appBlockingAllowlistIntro:
-            'Din enhed bliver et værktøjssæt med kun de apps, du har givet dig selv lov til at bruge.',
-        appBlockingAllowlistActionNoWarnedHtml:
-            'Når du klikker på <strong>{letsGo}</strong>, skjules alle andre apps, når du forsøger at åbne dem.',
-        appBlockingAllowlistActionSingleWarnedHtml:
-            'Når du klikker på <strong>{letsGo}</strong>, får du 30 sekunder til at gemme dit arbejde i {warnedApps}, derefter skjules den.',
-        appBlockingAllowlistActionMultiWarnedHtml:
-            'Når du klikker på <strong>{letsGo}</strong>, får du 30 sekunder til at gemme dit arbejde i {warnedApps}, derefter skjules de.',
+            '<strong>{blocklist}</strong> starter — tid til at runde af.<br>Når du klikker på <strong>{letsGo}</strong>, får du 30 sekunder til at gemme dit arbejde i {apps}, derefter minimeres de. Hvis det ikke lykkes, lukkes de ned.',
         appBlockingClosedownCountdownHtml:
-            'Skjuler {apps} om <strong>{seconds} sek.</strong> — gem dit arbejde nu.',
-        appBlockingClosedownFinalSingleHtml: 'Skjuler {apps} nu…',
-        appBlockingClosedownFinalMultiHtml:
-            'Skjuler {apps} nu…',
-        // Windows minimises blocked apps, and closes them only if that fails.
-        appBlockingWarningSummarySingleWindowsHtml:
-            '<strong>{blocklist}</strong> starter — tid til at runde af.<br>Når du klikker på <strong>{letsGo}</strong>, får du 30 sekunder til at gemme dit arbejde i {apps}, derefter minimeres den. Hvis det ikke lykkes, lukkes den ned.',
-        appBlockingWarningSummaryMultiWindowsHtml:
-            '<strong>{blocklist}</strong> starter — tid til at runde af.<br>Når du klikker på <strong>{letsGo}</strong>, får du 30 sekunder til at gemme dit arbejde i {apps}, derefter minimeres de. Hvis det ikke lykkes, lukkes de ned.',
-        appBlockingWarningSummarySinglePluralWindowsHtml:
-            '<strong>{blocklist}</strong> starter — tid til at runde af.<br>Når du klikker på <strong>{letsGo}</strong>, får du 30 sekunder til at gemme dit arbejde i {apps}, derefter minimeres den. Hvis det ikke lykkes, lukkes den ned.',
-        appBlockingWarningSummaryMultiPluralWindowsHtml:
-            '<strong>{blocklist}</strong> starter — tid til at runde af.<br>Når du klikker på <strong>{letsGo}</strong>, får du 30 sekunder til at gemme dit arbejde i {apps}, derefter minimeres de. Hvis det ikke lykkes, lukkes de ned.',
-        appBlockingAllowlistActionSingleWarnedWindowsHtml:
-            'Når du klikker på <strong>{letsGo}</strong>, får du 30 sekunder til at gemme dit arbejde i {warnedApps}, derefter minimeres den.',
-        appBlockingAllowlistActionMultiWarnedWindowsHtml:
-            'Når du klikker på <strong>{letsGo}</strong>, får du 30 sekunder til at gemme dit arbejde i {warnedApps}, derefter minimeres de.',
-        appBlockingClosedownCountdownWindowsHtml:
             'Minimerer {apps} om <strong>{seconds} sek.</strong> — gem dit arbejde nu.',
-        appBlockingClosedownFinalSingleWindowsHtml: 'Minimerer {apps} nu…',
-        appBlockingClosedownFinalMultiWindowsHtml: 'Minimerer {apps} nu…',
+        appBlockingClosedownFinalSingleHtml: 'Minimerer {apps} nu…',
+        appBlockingClosedownFinalMultiHtml: 'Minimerer {apps} nu…',
         appBlockingListMoreFmt: '{n} flere',
         settingsFeedbackFooterHtml:
             'Feedback eller forslag? <a href="https://github.com/digitalhabits/dh-blocker/issues" target="_blank" rel="noopener noreferrer">Opret et issue på GitHub</a> eller skriv til <a href="mailto:team@digitalhabits.org">team@digitalhabits.org</a>.',
@@ -1831,7 +1718,6 @@ export const SETTINGS_TRANSLATIONS = {
         startScheduleSubtitle: 'Dine blokerede hjemmesider og apps er stille på tidspunkterne vist nedenfor.',
         startScheduleSubtitleAllow: 'Kun dine tilladte hjemmesider og apps er tilgængelige på tidspunkterne vist nedenfor.',
         scheduleConfirmOverlayLabel: 'Startbesked',
-        scheduleActiveOverlayLabel: 'Startbesked:',
         scheduleConfirmOverlayDefaultTitle: 'Standard',
         scheduleConfirmOverlayCustomTitle: 'Tilpasset besked',
         scheduleConfirmOverlayDefaultDesc:
@@ -1840,64 +1726,6 @@ export const SETTINGS_TRANSLATIONS = {
             'Din tilpassede titel, besked, billede, stemme og knaptekst.',
         scheduleConfirmOverlayDefault: 'Standard (hvilke apps og Lad os komme i gang-knap)',
         scheduleConfirmOverlayCustom: 'Tilpasset',
-        scheduleOverlayCustomiseTitleFmt: 'Tilpas "{name}"-beskeden',
-        scheduleOverlayCustomiseTitleDefault: 'Tilpas beskeden',
-        scheduleOverlayCustomiseDefaultTitle: 'Standardbesked',
-        scheduleOverlaySelectLabel: 'Vælg besked',
-        scheduleOverlayUnsavedBadge: 'Ikke gemt',
-        scheduleOverlayDiscardConfirmTitle: 'Kassér ikke-gemte ændringer?',
-        scheduleOverlayDiscardConfirmStrong: 'Du har ikke-gemte ændringer til denne besked.',
-        scheduleOverlayDiscardConfirmBody: 'Hvis du forlader nu, går dine ændringer tabt.',
-        scheduleOverlayDiscardConfirmBtn: 'Kassér ændringer',
-        scheduleOverlayKeepEditingBtn: 'Fortsæt redigering',
-        scheduleOverlaySelectNew: 'Ny besked',
-        scheduleOverlayDefaultNotice:
-            'Standard startbeskeden kan ikke redigeres. Tilføj en ny besked for at tilpasse med din egen titel, besked, billede og/eller stemme.',
-        scheduleOverlayAddNewBtn: 'Tilføj ny besked',
-        scheduleOverlayDeleteBtn: 'Slet besked',
-        scheduleOverlayDeleteConfirmTitle: 'Slet besked?',
-        scheduleOverlayDeleteConfirmStrongFmt: 'Er du sikker på, at du vil slette "{name}"?',
-        scheduleOverlayDeleteConfirmBody:
-            'Alle ugeskemaer, der bruger denne startbesked, får standardbeskeden i stedet.',
-        scheduleOverlayNameLabel: 'Navn',
-        scheduleOverlayNamePlaceholder: 'f.eks. Morgen-påmindelse',
-        scheduleOverlayNameRequired: 'Giv beskeden et navn, før du gemmer.',
-        scheduleOverlayLegacyPresetName: 'Tilpasset besked',
-        scheduleOverlayCustomiseSubtitle:
-            'Vises i fuld skærm, hvis blokerede apps er åbne, når et planlagt blokering er ved at begynde.',
-        scheduleOverlayHeadingLabel: 'Titel',
-        scheduleOverlayHeadingPlaceholdersHint: 'Pladsholder: {name} — blocklistens navn.',
-        scheduleOverlayHeadingPlaceholder: '{name} starter',
-        scheduleOverlayMessageLabel: 'Besked',
-        scheduleOverlayMessagePlaceholdersHint:
-            'Pladsholdere: {apps} — blokerede apps; {letsGo} — knaptekst.',
-        scheduleOverlayNoBlockedAppsHint:
-            'Denne blockliste har ingen blokerede apps. Beskeden vises kun, når en listede app allerede kører, når ugeskemaet starter.',
-        scheduleOverlayMessagePlaceholderFmt:
-            '{apps} — tid til at afslutte. Når du trykker {letsGo}, har du 30 sekunder til at gemme dit arbejde, før vi lægger dem væk.',
-        scheduleOverlayMessagePlaceholderNoApps:
-            'Lad feltet stå tomt for standardbeskeden om blokerede apps.',
-        scheduleOverlayLetsGoFieldLabel: '"Lad os komme i gang"-knap',
-        scheduleOverlayImageLabel: 'Billede',
-        scheduleOverlayImageDefaultStatus: 'Bruger blocklistens emoji',
-        scheduleOverlayImageCustomStatus: 'Bruger dit uploadede billede',
-        scheduleOverlayImageDropHint: 'Vælg et billede på din computer (PNG, JPG, GIF eller WebP).',
-        scheduleOverlayUnsupportedImage: 'Ikke-understøttet billedtype. Brug PNG, JPG, GIF eller WebP.',
-        scheduleOverlayVoiceLabel: 'Stemmebesked',
-        scheduleOverlayVoiceHelp:
-            'Afspilles én gang, når \'Let\'s go\'-knappen trykkes.',
-        scheduleOverlayChooseImage: 'Upload',
-        scheduleOverlayRecordVoice: 'Optag',
-        scheduleOverlayStartingRecording: 'Starter mikrofon…',
-        scheduleOverlayStopRecording: 'Stop optagelse',
-        scheduleOverlayChooseAudio: 'Vælg fil…',
-        scheduleOverlayPreviewLabel: 'Forhåndsvisning',
-        scheduleOverlaySaveBtn: 'Gem besked',
-        scheduleOverlayCharCountFmt: '{count} / {max}',
-        scheduleOverlaySectionReset: 'Nulstil',
-        scheduleOverlayMicUnavailable: 'Mikrofon er ikke tilgængelig. Prøv at vælge en lydfil i stedet.',
-        scheduleOverlayEmptyRecording: 'Ingen lyd blev optaget. Prøv at optage lidt længere.',
-        scheduleOverlayCustomiseBtn: 'Tilpas',
         errorTitle: 'Fejl',
         repeatLabel: 'Gentag ugeskema:',
         confirmScheduleOverrideNeed: 'For at stoppe dette ugeskema skal du:',
@@ -2501,48 +2329,23 @@ export const SETTINGS_TRANSLATIONS = {
         importBlocklistDefaultName: '导入的专注空间',
         gracePeriodLockedHint: '有阻止正在运行时无法更改宽限时间。',
         appBlockingLetsGo: '开始吧',
-        appBlockingSnoozeBtn: '稍后提醒',
         appBlockingFallbackBlocklistName: '专注空间',
         appBlockingUnknownApp: '未知应用',
         appBlockingBannerAppFallback: '应用',
         appBlockingWarningHeadingPluralHtml: '<strong>{name}</strong> 即将开始',
         appBlockingWarningSummarySinglePluralHtml:
-            '<strong>{blocklist}</strong> 即将开始 — 是时候收尾了。<br>点击 <strong>{letsGo}</strong> 后，你有 30 秒保存 {apps} 中的工作，然后我们会将它隐藏。',
+            '<strong>{blocklist}</strong> 即将开始 — 是时候收尾了。<br>点击 <strong>{letsGo}</strong> 后，你有 30 秒保存 {apps} 中的工作，然后我们会将它最小化。如果无法最小化，我们会关闭它。',
         appBlockingWarningSummaryMultiPluralHtml:
-            '<strong>{blocklist}</strong> 即将开始 — 是时候收尾了。<br>点击 <strong>{letsGo}</strong> 后，你有 30 秒保存 {apps} 中的工作，然后我们会将它们隐藏。',
-        appBlockingAllowlistIntro:
-            '你的设备将变成一个工具箱，只保留你允许自己使用的应用。',
-        appBlockingAllowlistActionNoWarnedHtml:
-            '点击 <strong>{letsGo}</strong> 后，当你尝试打开其他应用时，它们会被隐藏。',
-        appBlockingAllowlistActionSingleWarnedHtml:
-            '点击 <strong>{letsGo}</strong> 后，你有 30 秒保存 {warnedApps} 中的工作，然后我们会将它隐藏。',
-        appBlockingAllowlistActionMultiWarnedHtml:
-            '点击 <strong>{letsGo}</strong> 后，你有 30 秒保存 {warnedApps} 中的工作，然后我们会将它们隐藏。',
+            '<strong>{blocklist}</strong> 即将开始 — 是时候收尾了。<br>点击 <strong>{letsGo}</strong> 后，你有 30 秒保存 {apps} 中的工作，然后我们会将它们最小化。如果无法最小化，我们会关闭它们。',
         appBlockingWarningHeadingHtml: '<strong>{name}</strong> 即将开始',
         appBlockingWarningSummarySingleHtml:
-            '<strong>{blocklist}</strong> 即将开始 — 是时候收尾了。<br>点击 <strong>{letsGo}</strong> 后，你有 30 秒保存 {apps} 中的工作，然后我们会将它隐藏。',
+            '<strong>{blocklist}</strong> 即将开始 — 是时候收尾了。<br>点击 <strong>{letsGo}</strong> 后，你有 30 秒保存 {apps} 中的工作，然后我们会将它最小化。如果无法最小化，我们会关闭它。',
         appBlockingWarningSummaryMultiHtml:
-            '<strong>{blocklist}</strong> 即将开始 — 是时候收尾了。<br>点击 <strong>{letsGo}</strong> 后，你有 30 秒保存 {apps} 中的工作，然后我们会将它们隐藏。',
-        appBlockingClosedownCountdownHtml: '{apps} 将在 <strong>{seconds}</strong> 秒后隐藏。',
-        appBlockingClosedownFinalSingleHtml: '正在隐藏 {apps}...',
-        appBlockingClosedownFinalMultiHtml: '正在隐藏 {apps}...',
-        // Windows minimises blocked apps, and closes them only if that fails.
-        appBlockingWarningSummarySingleWindowsHtml:
-            '<strong>{blocklist}</strong> 即将开始 — 是时候收尾了。<br>点击 <strong>{letsGo}</strong> 后，你有 30 秒保存 {apps} 中的工作，然后我们会将它最小化。如果无法最小化，我们会关闭它。',
-        appBlockingWarningSummaryMultiWindowsHtml:
             '<strong>{blocklist}</strong> 即将开始 — 是时候收尾了。<br>点击 <strong>{letsGo}</strong> 后，你有 30 秒保存 {apps} 中的工作，然后我们会将它们最小化。如果无法最小化，我们会关闭它们。',
-        appBlockingWarningSummarySinglePluralWindowsHtml:
-            '<strong>{blocklist}</strong> 即将开始 — 是时候收尾了。<br>点击 <strong>{letsGo}</strong> 后，你有 30 秒保存 {apps} 中的工作，然后我们会将它最小化。如果无法最小化，我们会关闭它。',
-        appBlockingWarningSummaryMultiPluralWindowsHtml:
-            '<strong>{blocklist}</strong> 即将开始 — 是时候收尾了。<br>点击 <strong>{letsGo}</strong> 后，你有 30 秒保存 {apps} 中的工作，然后我们会将它们最小化。如果无法最小化，我们会关闭它们。',
-        appBlockingAllowlistActionSingleWarnedWindowsHtml:
-            '点击 <strong>{letsGo}</strong> 后，你有 30 秒保存 {warnedApps} 中的工作，然后我们会将它最小化。',
-        appBlockingAllowlistActionMultiWarnedWindowsHtml:
-            '点击 <strong>{letsGo}</strong> 后，你有 30 秒保存 {warnedApps} 中的工作，然后我们会将它们最小化。',
-        appBlockingClosedownCountdownWindowsHtml:
+        appBlockingClosedownCountdownHtml:
             '{apps} 将在 <strong>{seconds}</strong> 秒后最小化。',
-        appBlockingClosedownFinalSingleWindowsHtml: '正在最小化 {apps}...',
-        appBlockingClosedownFinalMultiWindowsHtml: '正在最小化 {apps}...',
+        appBlockingClosedownFinalSingleHtml: '正在最小化 {apps}...',
+        appBlockingClosedownFinalMultiHtml: '正在最小化 {apps}...',
         appBlockingListMoreFmt: '另有 {n} 个',
         settingsFeedbackFooterHtml: '有反馈或需要帮助？请联系 <a href="mailto:team@digitalhabits.org">team@digitalhabits.org</a>。',
         supportLink: '支持 Centre for Digital Habits',
@@ -2811,63 +2614,12 @@ export const SETTINGS_TRANSLATIONS = {
         startScheduleSubtitle: '被阻止的网站和应用会在下方时间段保持安静。',
         startScheduleSubtitleAllow: '只有你允许的网站和应用会在下方时间段保持可用。',
         scheduleConfirmOverlayLabel: '开始提醒',
-        scheduleActiveOverlayLabel: '开始提醒：',
         scheduleConfirmOverlayDefaultTitle: '默认',
         scheduleConfirmOverlayCustomTitle: '自定义提醒',
         scheduleConfirmOverlayDefaultDesc: '如果阻止开始时被阻止的应用已打开，则显示此提醒，并列出应用和“开始吧”按钮。',
         scheduleConfirmOverlayCustomDesc: '你的自定义标题、消息、图片、语音和按钮文案。',
         scheduleConfirmOverlayDefault: '默认（显示应用和“开始吧”按钮）',
         scheduleConfirmOverlayCustom: '自定义',
-        scheduleOverlayCustomiseTitleFmt: '自定义“{name}”提醒',
-        scheduleOverlayCustomiseTitleDefault: '自定义提醒',
-        scheduleOverlayCustomiseDefaultTitle: '默认提醒',
-        scheduleOverlaySelectLabel: '选择提醒',
-        scheduleOverlayUnsavedBadge: '未保存',
-        scheduleOverlaySelectNew: '新提醒',
-        scheduleOverlayDiscardConfirmTitle: '放弃未保存更改？',
-        scheduleOverlayDiscardConfirmStrong: '此提醒有未保存的更改。',
-        scheduleOverlayDiscardConfirmBody: '如果现在离开，你的编辑会丢失。',
-        scheduleOverlayDiscardConfirmBtn: '放弃更改',
-        scheduleOverlayKeepEditingBtn: '继续编辑',
-        scheduleOverlayDefaultNotice: '默认开始提醒不可编辑。添加新提醒后可自定义标题、消息、图片或语音。',
-        scheduleOverlayAddNewBtn: '添加新提醒',
-        scheduleOverlayDeleteBtn: '删除提醒',
-        scheduleOverlayDeleteConfirmTitle: '删除提醒？',
-        scheduleOverlayDeleteConfirmStrongFmt: '确定要删除“{name}”吗？',
-        scheduleOverlayDeleteConfirmBody: '使用此开始提醒的日程将改用默认提醒。',
-        scheduleOverlayNameLabel: '名称',
-        scheduleOverlayNamePlaceholder: '例如：早晨提醒',
-        scheduleOverlayNameRequired: '保存前请为此提醒命名。',
-        scheduleOverlayLegacyPresetName: '自定义提醒',
-        scheduleOverlayCustomiseSubtitle: '如果计划阻止即将开始时被阻止的应用已打开，会全屏显示此提醒。',
-        scheduleOverlayHeadingLabel: '标题',
-        scheduleOverlayHeadingPlaceholdersHint: '占位符：{name} 表示专注空间名称。',
-        scheduleOverlayHeadingPlaceholder: '{name} 即将开始',
-        scheduleOverlayMessageLabel: '消息',
-        scheduleOverlayMessagePlaceholdersHint: '占位符：{apps} 表示被阻止应用；{letsGo} 表示按钮文案。',
-        scheduleOverlayNoBlockedAppsHint: '此专注空间没有被阻止的应用。只有列出的应用已在日程开始时运行，提醒才会出现。',
-        scheduleOverlayMessagePlaceholderFmt: '{apps}，该收尾了。点击 {letsGo} 后，你有 30 秒保存工作，然后我们会把它们收起来。',
-        scheduleOverlayMessagePlaceholderNoApps: '留空可使用关于被阻止应用的默认消息。',
-        scheduleOverlayLetsGoFieldLabel: '“开始吧”按钮',
-        scheduleOverlayImageLabel: '图片',
-        scheduleOverlayImageDefaultStatus: '正在使用专注空间 Emoji',
-        scheduleOverlayImageCustomStatus: '正在使用你上传的图片',
-        scheduleOverlayImageDropHint: '选择电脑上的图片（PNG、JPG、GIF 或 WebP）。',
-        scheduleOverlayUnsupportedImage: '不支持的图片类型。请使用 PNG、JPG、GIF 或 WebP。',
-        scheduleOverlayVoiceLabel: '语音消息',
-        scheduleOverlayVoiceHelp: '点击“开始吧”按钮后播放一次。',
-        scheduleOverlayChooseImage: '上传',
-        scheduleOverlayRecordVoice: '录音',
-        scheduleOverlayStartingRecording: '正在启动麦克风...',
-        scheduleOverlayStopRecording: '停止录音',
-        scheduleOverlayChooseAudio: '选择文件...',
-        scheduleOverlayPreviewLabel: '预览',
-        scheduleOverlaySaveBtn: '保存提醒',
-        scheduleOverlayCharCountFmt: '{count} / {max}',
-        scheduleOverlaySectionReset: '重置',
-        scheduleOverlayMicUnavailable: '麦克风不可用。请尝试选择音频文件。',
-        scheduleOverlayEmptyRecording: '没有录到音频。请尝试录久一点。',
-        scheduleOverlayCustomiseBtn: '自定义',
         errorTitle: '错误',
         repeatLabel: '重复每周日程：',
         confirmScheduleOverrideNeed: '要停止此阻止日程，你需要：',

@@ -25,7 +25,6 @@ import {
     formatMinutesAsHHMM, generateId,
     snapMinutesToInterval,
 } from './app.js';
-import { stopAppBlockingLetsGoVoice } from './schedule-overlay.js';
 import { getLastBreakMinutes, PAUSE_MINUTE_OPTIONS, applyStopToTarget, normalizeUnlockMinutes, timedStopLostOwnPause } from './unlock-duration.js';
 import { deriveWhenToBlockKind } from './when-to-block.js';
 import { getBlocklistDisplayApps, websiteWord } from './list-presentation.js';
@@ -1546,7 +1545,6 @@ export async function stopFocusSpaceTarget({ block = null, schedule = null, minu
         block.pauseEndTime = block.endTime;
         outcome.until = block.endTime;
     }
-    stopAppBlockingLetsGoVoice();
     console.log('[stop] Applying stop', { blocklistId, kind: outcome.kind, until: outcome.until || null });
     let restoreTimedIOSBlocking = null;
     let rollbackTimedIOSPause = null;

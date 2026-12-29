@@ -45,15 +45,6 @@ import {
     rebuildScheduleSegments,
     setupAllowEditsBetweenBlocksToggle,
 } from './schedule-editor.js';
-import {
-    SCHEDULE_OVERLAY_DEFAULT_PRESET_VALUE,
-    handleSchedulePanelOverlayOptionClick, isScheduleOverlayCustomiseModalOpen,
-    populateScheduleOverlayCustomiseSelector,
-    setupScheduleOverlayCustomiseModal,
-    syncScheduleOverlayCustomiseDirtyState,
-    syncScheduleOverlayCustomiseEditorState, syncScheduleOverlayCustomiseTitle,
-    toggleSchedulePanelOverlayDropdown,
-} from './schedule-overlay.js';
 import { closeBlocklistModal, closeOverrideModal, closeStartConfirmModal, deselectBlocklist, handleBlocklistSelect, openBlocklistModal, refreshSelectedBlocklistUi, updatePauseDialogDuration, initializeOverrideModalChallenge, setStartConfirmPrimaryLabel, stopFocusSpaceTarget, syncOverrideCountUi, updateOverridePreview } from './confirm-modals.js';
 import { enhanceNativeSelects } from './custom-select.js';
 import { renderBlocklists, closeAllBlocklistMenus, setupBlocklistsImportExportButtons, isBlocklistEditFrictionRequired, pendingDelete, setUndoToastMessage } from './blocklists.js';
@@ -538,15 +529,12 @@ function setupEventListeners() {
         handleUndoToastClick();
     });
 
-    setupScheduleOverlayCustomiseModal();
 
     // Focus-space editor: create modal + edit panel share one form.
     setupFocusSpaceEditor({ onSave: saveFocusSpaceEditor });
     document.getElementById('add-segment-btn')?.addEventListener('click', addScheduleSegment);
     setupAllowEditsBetweenBlocksToggle();
 
-    document.getElementById('schedule-panel-overlay-dropdown-btn')?.addEventListener('click', toggleSchedulePanelOverlayDropdown);
-    document.getElementById('schedule-panel-overlay-dropdown-menu')?.addEventListener('click', handleSchedulePanelOverlayOptionClick);
     document.getElementById('repeat-date-input')?.addEventListener('change', handleRepeatDateChange);
 
     // Listen for blocks updated from main process
@@ -1188,7 +1176,6 @@ export function applySettingsLanguage() {
     setText('schedule-footer-hint', tSettings('scheduleFooterHint'));
     setText('schedule-strictness-label', `${tSettings('scheduleStrictnessLabel')}${tSettings('stopScheduleMetaColon')}`);
     // The option titles and descriptions are mode-aware: updateBlocklistModalModeLabels below.
-    setText('schedule-panel-overlay-label', tSettings('scheduleActiveOverlayLabel'));
     setText('support-link-label', tSettings('supportLink'));
     const setPlaceholder = (id, text) => {
         const el = document.getElementById(id);
@@ -1251,58 +1238,6 @@ export function applySettingsLanguage() {
     setText('start-confirm-unlock-label', tSettings('startConfirmUnlockLabel'));
     setText('cancel-start-confirm-btn', tSettings('cancel'));
     setStartConfirmPrimaryLabel('proceed-start-confirm-btn', tSettings('startBlock'));
-    const panelOverlayCustomiseBtn = document.getElementById('schedule-panel-overlay-customise-btn');
-    if (panelOverlayCustomiseBtn) {
-        panelOverlayCustomiseBtn.title = tSettings('scheduleOverlayCustomiseBtn');
-        panelOverlayCustomiseBtn.setAttribute('aria-label', tSettings('scheduleOverlayCustomiseBtn'));
-    }
-    syncScheduleOverlayCustomiseTitle();
-    setText('schedule-overlay-select-label', tSettings('scheduleOverlaySelectLabel'));
-    setText('schedule-overlay-select-unsaved-badge', tSettings('scheduleOverlayUnsavedBadge'));
-    setText('schedule-overlay-add-new-btn', tSettings('scheduleOverlayAddNewBtn'));
-    setText('schedule-overlay-delete-btn', tSettings('scheduleOverlayDeleteBtn'));
-    setText('schedule-overlay-delete-title', tSettings('scheduleOverlayDeleteConfirmTitle'));
-    setText('cancel-schedule-overlay-delete-btn', tSettings('cancel'));
-    setText('confirm-schedule-overlay-delete-btn', tSettings('scheduleOverlayDeleteBtn'));
-    setText('schedule-overlay-discard-title', tSettings('scheduleOverlayDiscardConfirmTitle'));
-    setText('cancel-schedule-overlay-discard-btn', tSettings('scheduleOverlayKeepEditingBtn'));
-    setText('confirm-schedule-overlay-discard-btn', tSettings('scheduleOverlayDiscardConfirmBtn'));
-    if (isScheduleOverlayCustomiseModalOpen() && state.scheduleOverlayCustomiseSelection) {
-        populateScheduleOverlayCustomiseSelector(state.scheduleOverlayCustomiseSelection);
-        syncScheduleOverlayCustomiseEditorState(state.scheduleOverlayCustomiseSelection);
-        syncScheduleOverlayCustomiseTitle(state.scheduleOverlayCustomiseSelection);
-        syncScheduleOverlayCustomiseDirtyState();
-        const noticeEl = document.getElementById('schedule-overlay-default-notice');
-        if (noticeEl && state.scheduleOverlayCustomiseSelection === SCHEDULE_OVERLAY_DEFAULT_PRESET_VALUE) {
-            noticeEl.textContent = tSettings('scheduleOverlayDefaultNotice');
-        }
-    }
-    setText('schedule-overlay-name-label', tSettings('scheduleOverlayNameLabel'));
-    const overlayNameInput = document.getElementById('schedule-overlay-name-input');
-    if (overlayNameInput) overlayNameInput.placeholder = tSettings('scheduleOverlayNamePlaceholder');
-    setText('schedule-overlay-heading-label', tSettings('scheduleOverlayHeadingLabel'));
-    setText('schedule-overlay-heading-placeholders-note', tSettings('scheduleOverlayHeadingPlaceholdersHint'));
-    const overlayHeadingInput = document.getElementById('schedule-overlay-heading-input');
-    if (overlayHeadingInput) overlayHeadingInput.placeholder = tSettings('scheduleOverlayHeadingPlaceholder');
-    setText('schedule-overlay-message-label', tSettings('scheduleOverlayMessageLabel'));
-    setText('schedule-overlay-message-placeholders-note', tSettings('scheduleOverlayMessagePlaceholdersHint'));
-    setText('schedule-overlay-lets-go-label', tSettings('scheduleOverlayLetsGoFieldLabel'));
-    setText('schedule-overlay-image-label', tSettings('scheduleOverlayImageLabel'));
-    setText('schedule-overlay-image-drop-hint', tSettings('scheduleOverlayImageDropHint'));
-    setText('schedule-overlay-voice-label', tSettings('scheduleOverlayVoiceLabel'));
-    setText('schedule-overlay-voice-help', tSettings('scheduleOverlayVoiceHelp'));
-    setText('schedule-overlay-choose-image-btn', tSettings('scheduleOverlayChooseImage'));
-    setText('schedule-overlay-record-voice-btn-label', tSettings('scheduleOverlayRecordVoice'));
-    setText('schedule-overlay-stop-record-voice-btn-label', tSettings('scheduleOverlayStopRecording'));
-    setText('schedule-overlay-choose-voice-btn', tSettings('scheduleOverlayChooseAudio'));
-    setText('schedule-overlay-preview-label', tSettings('scheduleOverlayPreviewLabel'));
-    setText('schedule-overlay-customise-cancel-btn', tSettings('cancel'));
-    setText('schedule-overlay-customise-save-btn', tSettings('scheduleOverlaySaveBtn'));
-    setText('schedule-overlay-reset-heading-btn', tSettings('scheduleOverlaySectionReset'));
-    setText('schedule-overlay-reset-message-btn', tSettings('scheduleOverlaySectionReset'));
-    setText('schedule-overlay-reset-button-btn', tSettings('scheduleOverlaySectionReset'));
-    setText('schedule-overlay-reset-image-btn', tSettings('scheduleOverlaySectionReset'));
-    setText('schedule-overlay-reset-voice-btn', tSettings('scheduleOverlaySectionReset'));
     setText('undo-toast-btn-label', tSettings('undo'));
     if (pendingDelete?.blocklist) {
         setUndoToastMessage(
@@ -1407,7 +1342,6 @@ export function applySettingsLanguage() {
     setText('settings-max-words-hint', tSettings('maxOverrideWordsHint'));
     syncMaxOverrideWordsSetting();
     setText('app-blocking-lets-go-btn-label', tSettings('appBlockingLetsGo'));
-    setText('app-blocking-snooze-btn-label', tSettings('appBlockingSnoozeBtn'));
     setHtml('settings-feedback-footer-text', tSettings('settingsFeedbackFooterHtml'));
     updateGraceSettingLock();
     refreshSettingsVersionLabels();

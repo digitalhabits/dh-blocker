@@ -30,6 +30,9 @@ plus platform-relevant tags; strips markdown).
 - [windows] Blocked apps are now minimised, and closed only if that doesn't
   work. The “Let’s go!” screen and countdown now say so.
 - [desktop] Allow Focus Spaces now start without a “Let’s go!” screen.
+- [desktop] Your own start screens (picture, message and voice recording) and
+  “Snooze for 2 mins” are gone, along with the warning they belonged to.
+  Blocker no longer asks to use the microphone.
 - [desktop] The small window shown during an Allow Focus Space now says what
   you can use, such as “All websites and Claude”. It is only as wide as its
   text, you can drag it by any part of the bar, and near the bottom of the

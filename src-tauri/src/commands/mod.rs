@@ -21,7 +21,6 @@ pub mod grace;
 #[cfg(not(target_os = "ios"))]
 pub mod migration;
 #[cfg(not(target_os = "ios"))]
-mod overlay_assets;
 #[cfg(not(target_os = "ios"))]
 pub mod safari_bridge;
 #[cfg(target_os = "macos")]
@@ -62,7 +61,6 @@ pub use grace::*;
 #[cfg(not(target_os = "ios"))]
 pub use migration::*;
 #[cfg(not(target_os = "ios"))]
-pub use overlay_assets::*;
 #[cfg(not(target_os = "ios"))]
 pub use safari_bridge::*;
 #[cfg(target_os = "macos")]
