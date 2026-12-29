@@ -606,6 +606,47 @@ fn process_is_allowed(
         .any(|label| process_matches_app_label(label, proc_name, proc_exe))
 }
 
+/// What the hide sweep acts on. Allow mode hides everything outside its list;
+/// `hidden` names apps to hide on their own.
+#[derive(Clone, Copy)]
+#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
+struct HideRule<'a> {
+    allow_on: bool,
+    allowed: &'a [String],
+    hidden: &'a [String],
+}
+
+#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
+impl<'a> HideRule<'a> {
+    fn new(allowlist_on: bool, allowed: &'a [String], hidden: &'a [String]) -> Self {
+        Self {
+            allow_on: allowlist_on && !allowed.is_empty(),
+            allowed,
+            hidden,
+        }
+    }
+
+    fn active(&self) -> bool {
+        self.allow_on || !self.hidden.is_empty()
+    }
+
+    /// True when the app is hidden because it is named, not because allow
+    /// mode leaves it out.
+    fn names(&self, proc_name: &str, proc_exe: Option<&std::path::Path>) -> bool {
+        self.hidden
+            .iter()
+            .any(|label| process_matches_blocked(label, proc_name, proc_exe))
+    }
+
+    /// A named app is hidden even where allow mode would let it through.
+    fn hides(&self, proc_name: &str, proc_exe: Option<&std::path::Path>) -> bool {
+        self.names(proc_name, proc_exe)
+            || (self.allow_on
+                && !process_is_allowed(self.allowed, proc_name, proc_exe)
+                && !is_allow_mode_exempt(proc_name, proc_exe))
+    }
+}
+
 // ---- Public handle --------------------------------------------------------
 
 /// Names that should get the AwaitingUserAck warning on their NEXT
@@ -1441,7 +1482,9 @@ fn sweep(
     let now = Instant::now();
     let mut still_alive: HashSet<sysinfo::Pid> = HashSet::new();
     #[cfg(any(target_os = "macos", target_os = "windows"))]
-    let allowlist_window_pids = if allowlist_on && !allowed.is_empty() {
+    let rule = HideRule::new(allowlist_on, &allowed, &[]);
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    let allowlist_window_pids = if rule.active() {
         Some(current_user_facing_window_pids())
     } else {
         None
@@ -1603,10 +1646,10 @@ fn sweep(
     }
 
     #[cfg(any(target_os = "macos", target_os = "windows"))]
-    if allowlist_on && !allowed.is_empty() {
+    if rule.active() {
         sweep_allowlist(
             app,
-            &allowed,
+            rule,
             &blocklist_matched,
             allowlist_warn_pending,
             entries,
@@ -1679,7 +1722,7 @@ fn refresh_pid(sys: &mut sysinfo::System, pid: sysinfo::Pid) {
                                      // signature would only move the argument list somewhere else
 fn sweep_allowlist(
     app: Option<&AppHandle>,
-    allowed: &[String],
+    rule: HideRule,
     blocklist_matched: &HashSet<sysinfo::Pid>,
     allowlist_warn_pending: &AtomicBool,
     entries: &mut HashMap<sysinfo::Pid, PidEntry>,
@@ -1697,7 +1740,7 @@ fn sweep_allowlist(
     #[cfg(target_os = "macos")]
     let fullscreen_displays = crate::window_inventory::fullscreen_window_displays();
 
-    let frontmost = frontmost_non_allowed_app(allowed);
+    let frontmost = frontmost_app_unless_protected();
     let frontmost_pid = frontmost.first().map(|(pid, _, _, _)| *pid);
 
     let mut targets: Vec<(
@@ -1713,7 +1756,7 @@ fn sweep_allowlist(
             targets.push((pid, proc_name, display_name, app_exe, true));
         }
     }
-    for (pid, proc_name, display_name, app_exe) in visible_non_allowed_regular_apps(allowed) {
+    for (pid, proc_name, display_name, app_exe) in visible_regular_apps_to_hide(rule) {
         if seen_pids.insert(pid) {
             let is_front = frontmost_pid == Some(pid);
             targets.push((pid, proc_name, display_name, app_exe, is_front));
@@ -1751,21 +1794,12 @@ fn sweep_allowlist(
         let proc_exe = sys
             .process(pid)
             .and_then(|p| p.exe().map(|p| p.to_path_buf()));
-        if process_is_allowed(allowed, &proc_name, proc_exe.as_deref())
+        // Either path clearing the app spares it.
+        if !rule.hides(&proc_name, proc_exe.as_deref())
             || app_exe
                 .as_deref()
-                .is_some_and(|exe| process_is_allowed(allowed, &proc_name, Some(exe)))
+                .is_some_and(|exe| !rule.hides(&proc_name, Some(exe)))
         {
-            continue;
-        }
-        if is_allow_mode_exempt(&proc_name, proc_exe.as_deref())
-            || app_exe
-                .as_deref()
-                .is_some_and(|exe| is_allow_mode_exempt(&proc_name, Some(exe)))
-        {
-            log::debug!(
-                "app_watcher: allowlist skip pid={pid} name='{proc_name}' — exempt in allow mode"
-            );
             continue;
         }
 
@@ -1803,7 +1837,7 @@ fn sweep_allowlist(
 
     #[cfg(target_os = "macos")]
     if hid_frontmost {
-        handoff_focus_after_hide_macos(allowed, blocklist_matched, sys);
+        handoff_focus_after_hide_macos(rule.allowed, blocklist_matched, sys);
     }
     #[cfg(not(target_os = "macos"))]
     let _ = hid_frontmost;
@@ -2030,8 +2064,7 @@ fn raise_allowlist_intention_warning(
 }
 
 #[cfg(any(target_os = "macos", target_os = "windows"))]
-fn frontmost_non_allowed_app(
-    _allowed: &[String],
+fn frontmost_app_unless_protected(
 ) -> Vec<(sysinfo::Pid, String, String, Option<std::path::PathBuf>)> {
     let Some((pid, proc_name, display_name, app_exe)) = frontmost_app_pid_and_name() else {
         return Vec::new();
@@ -2043,19 +2076,15 @@ fn frontmost_non_allowed_app(
 }
 
 #[cfg(any(target_os = "macos", target_os = "windows"))]
-fn visible_non_allowed_regular_apps(
-    allowed: &[String],
+fn visible_regular_apps_to_hide(
+    rule: HideRule,
 ) -> Vec<(sysinfo::Pid, String, String, Option<std::path::PathBuf>)> {
     let mut out = Vec::new();
     for (pid, proc_name, display_name, app_exe) in visible_regular_running_apps() {
         if is_protected_process(&proc_name, pid) {
             continue;
         }
-        let exe_ref = app_exe.as_deref();
-        if allowed
-            .iter()
-            .any(|label| process_matches_app_label(label, &proc_name, exe_ref))
-        {
+        if !rule.hides(&proc_name, app_exe.as_deref()) {
             continue;
         }
         out.push((pid, proc_name, display_name, app_exe));

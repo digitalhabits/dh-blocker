@@ -1041,3 +1041,27 @@ fn a_block_does_not_spread_to_other_apps_the_blocked_one_started() {
     let helper = r"C:\Program Files (x86)\Steam\steamwebhelper.exe";
     assert_eq!(responsible(20, &rows(steam, helper, 99)), 20);
 }
+
+#[test]
+fn the_hide_rule_covers_named_apps_and_everything_outside_an_allow_list() {
+    let list = |names: &[&str]| names.iter().map(|n| n.to_string()).collect::<Vec<_>>();
+    let (allowed, hidden) = (list(&["Notes", "Slack"]), list(&["Slack"]));
+
+    let named = HideRule::new(false, &[], &hidden);
+    assert!(named.active());
+    assert!(named.hides("Slack", None));
+    assert!(!named.hides("Notes", None));
+
+    // A named app is hidden even where the allow list lets it through.
+    let both = HideRule::new(true, &allowed, &hidden);
+    assert!(both.hides("Slack", None) && both.names("Slack", None));
+    assert!(both.hides("Mail", None) && !both.names("Mail", None));
+    assert!(!both.hides("Notes", None));
+    // An installer is spared from "everything else", but not when named.
+    assert!(!both.hides("Installer", None));
+    let installer = list(&["Installer"]);
+    assert!(HideRule::new(false, &[], &installer).hides("Installer", None));
+
+    // An allow list with no apps in it is no app rule at all.
+    assert!(!HideRule::new(true, &[], &[]).active());
+}
