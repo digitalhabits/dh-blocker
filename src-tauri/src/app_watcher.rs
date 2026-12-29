@@ -599,6 +599,17 @@ fn process_is_allowed(
         .any(|label| process_matches_app_label(label, proc_name, proc_exe))
 }
 
+/// Whether an executable, or an `.app` itself, lies inside a second `.app`.
+#[cfg(target_os = "macos")]
+fn is_inside_another_app(exe: &std::path::Path) -> bool {
+    let bundles = exe.iter().filter(|part| {
+        std::path::Path::new(part)
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("app"))
+    });
+    bundles.count() > 1
+}
+
 /// What the hide sweep acts on. Allow mode hides everything outside its list;
 /// `hidden` names apps to hide on their own.
 #[derive(Clone, Copy)]
@@ -629,6 +640,19 @@ impl<'a> HideRule<'a> {
         self.hidden
             .iter()
             .any(|label| process_matches_blocked(label, proc_name, proc_exe))
+    }
+
+    /// Like `names`, for an app without a Dock icon, which is asked to quit
+    /// rather than hidden. A helper inside a blocked app's bundle matches that
+    /// app by its path, but it is part of the app and goes out of sight with
+    /// it. Quitting it would break an app that is only meant to be hidden, so
+    /// it counts only when the block names the helper itself.
+    #[cfg(target_os = "macos")]
+    fn names_menu_bar_app(&self, proc_name: &str, proc_exe: Option<&std::path::Path>) -> bool {
+        self.names(
+            proc_name,
+            proc_exe.filter(|exe| !is_inside_another_app(exe)),
+        )
     }
 
     /// A named app is hidden even where allow mode would let it through.
@@ -1584,7 +1608,7 @@ fn sweep_allowlist(
         } else {
             // An app that lives in the menu bar: only when it is named, and
             // then it is asked to quit (below).
-            rule.names(&proc_name, app_exe.as_deref())
+            rule.names_menu_bar_app(&proc_name, app_exe.as_deref())
         };
         #[cfg(target_os = "windows")]
         let eligible = allowlist_entry_still_user_facing(pid, allowlist_window_pids);
