@@ -617,19 +617,24 @@ non-destructively (`sweep_allowlist`) rather than quit:
 - **Failure direction and the full-screen cover (`allow_shield.rs`, macOS only):**
   `PROTECTED` apps, `ALLOW_MODE_NEVER_CLOSE` installers / disk / assistive
   utilities, and Windows `ApplicationFrameHost.exe` stay unhidden rather than
-  risking system breakage. One case cannot be hidden at all: a frontmost app
-  in a native macOS full-screen Space (`window_inventory::fullscreen_window_displays`).
-  It gets a pre-warmed cover (`AllowShieldPanel`, `MoveToActiveSpace |
-  FullScreenAuxiliary`) over the display that app is on, and no other
-  display. It shows the website block page (`blocked/blocked.html`), with the
-  app in place of the site and no button. Nothing optional may stop it
-  appearing: the page says less when no space can be named, and each sweep checks the window is really on screen
-  and shows it again if not. It comes down when the frontmost app is no
-  longer a non-allowed full-screen one, or the allow session pauses or ends.
+  risking system breakage. One case cannot be hidden at all: an app in a
+  native macOS full-screen Space (`window_inventory::windows_in_view`). Each
+  such app gets a cover (`AllowShieldPanel`), on every display and whichever
+  app has focus. It shows the website block page (`blocked/blocked.html`), with
+  the app in place of the site and no button.
+  The cover lives in the app's own Space, so it slides away and back with it:
+  `Managed | FullScreenAuxiliary`. Without `Managed`, macOS takes a floating
+  panel of an app with a Dock icon out of the Space on the first slide. When
+  the covered app comes to the front, Blocker activates itself once, so
+  typing cannot reach the app and Spotlight still works. Nothing optional
+  may stop the cover appearing: the page says less when no space can be
+  named, and each sweep checks the window is really on
+  screen and shows it again if not. It goes when its app quits, leaves full
+  screen or is no longer blocked.
   Nothing is escalated to `SIGKILL`. Deliberately left usable: an app that
   ignores a hide request without being full screen (asked again each sweep),
-  a full-screen app on a display that does not have focus, and on Windows an
-  elevated app, which cannot be minimised and has no cover.
+  a full-screen app in the first moment after it enters full screen, and on
+  Windows an elevated app, which cannot be minimised and has no cover.
 
 Allow mode works the same on macOS and Windows; only process enumeration and
 hide primitives differ. Linux has no app watcher (no-op).

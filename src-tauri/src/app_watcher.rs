@@ -1211,20 +1211,16 @@ fn run(
         #[cfg(target_os = "macos")]
         crate::workspace_events::set_space_wakes(hiding);
         let evented = evented_safety_net();
-        // While the full-screen cover is up, stay on the fast cadence so it is
-        // re-checked and comes down promptly.
+        // A cover follows app and Space changes through events; checking every
+        // second besides covers the rest, such as an app leaving full screen.
         #[cfg(target_os = "macos")]
-        let burst = if crate::allow_shield::is_shield_active() {
-            allowlist_burst_remaining.max(1)
-        } else {
-            allowlist_burst_remaining
-        };
+        let covering = crate::allow_shield::is_shield_active();
         #[cfg(not(target_os = "macos"))]
-        let burst = allowlist_burst_remaining;
+        let covering = false;
         let interval = next_poll_interval(
-            has_active_entries(&entries, evented.is_some()),
+            covering || has_active_entries(&entries, evented.is_some()),
             hiding,
-            burst,
+            allowlist_burst_remaining,
             evented,
         );
         if hiding && allowlist_burst_remaining > 0 {
@@ -1562,7 +1558,7 @@ fn sweep_allowlist(
     #[cfg(not(target_os = "macos"))]
     let _ = app;
     #[cfg(target_os = "macos")]
-    let fullscreen_displays = crate::window_inventory::fullscreen_window_displays();
+    let in_view = crate::window_inventory::windows_in_view();
 
     let frontmost = frontmost_app_unless_protected();
     let frontmost_pid = frontmost.first().map(|(pid, _, _, _)| *pid);
@@ -1588,13 +1584,11 @@ fn sweep_allowlist(
     }
 
     let mut hid_frontmost = false;
-    #[cfg(target_os = "macos")]
-    let mut fullscreen_frontmost: Option<(u32, String, bool)> = None;
     // Listed once per sweep, and only if something needs minimising.
     #[cfg(target_os = "windows")]
     let mut sweep_windows: Option<Vec<UserFacingWindow>> = None;
 
-    for (pid, proc_name, display_name, app_exe, is_frontmost) in targets {
+    for (pid, proc_name, _, app_exe, is_frontmost) in targets {
         if left_alone.contains(&pid) || is_protected_process(&proc_name, pid) {
             continue;
         }
@@ -1637,26 +1631,14 @@ fn sweep_allowlist(
             continue;
         }
 
-        // A frontmost app in a native full-screen Space cannot be hidden by
-        // AppKit: cover it instead. It is still asked to hide, so its ordinary
-        // windows on other displays go; that hide does not hand focus away
-        // from the cover. Anything else is asked to hide.
+        // An app in a full-screen Space cannot be hidden, and is covered below.
+        // It is asked to hide only for windows it also has on a desktop.
         #[cfg(target_os = "macos")]
-        if is_frontmost {
-            let full_screen = fullscreen_displays.contains_key(&pid.as_u32());
-            if keep_or_start_cover(full_screen, crate::allow_shield::is_covering(pid.as_u32())) {
-                let named = rule.names(&proc_name, proc_exe.as_deref())
-                    || rule.names(&proc_name, app_exe.as_deref());
-                fullscreen_frontmost = Some((pid.as_u32(), display_name.clone(), named));
-            }
-            if full_screen {
-                hide_allowlist_app(pid, &proc_name);
-                continue;
-            }
+        if in_view.fullscreen.iter().any(|w| w.pid == pid.as_u32())
+            && !in_view.on_desktops.contains(&pid.as_u32())
+        {
+            continue;
         }
-        // Only the cover uses the display name so far.
-        #[cfg(not(target_os = "macos"))]
-        let _ = display_name;
 
         #[cfg(target_os = "macos")]
         let hid = hide_allowlist_app(pid, &proc_name);
@@ -1681,26 +1663,7 @@ fn sweep_allowlist(
     let _ = hid_frontmost;
 
     #[cfg(target_os = "macos")]
-    let display = |pid: &u32| fullscreen_displays.get(pid).copied().flatten();
-    #[cfg(target_os = "macos")]
-    match fullscreen_frontmost {
-        Some((pid, name, named)) => {
-            crate::allow_shield::note_fullscreen_non_allowed(app, pid, &name, named, display(&pid))
-        }
-        None => crate::allow_shield::clear(app),
-    }
-}
-
-/// Whether the frontmost non-allowed app gets the cover on this sweep.
-///
-/// An app that looks full screen does. So does one the cover is already up
-/// for, whatever it looks like now: revealing its menu bar changes the window
-/// geometry the full-screen check reads, and dropping the cover then left the
-/// app usable until the next slow sweep. Such an app is still asked to hide,
-/// so if it has really left full screen it goes away and the cover with it.
-#[cfg(any(target_os = "macos", test))]
-fn keep_or_start_cover(looks_full_screen: bool, already_covered: bool) -> bool {
-    looks_full_screen || already_covered
+    cover_fullscreen_apps(app, rule, &in_view);
 }
 
 #[cfg(target_os = "macos")]
@@ -1736,6 +1699,28 @@ fn hide_allowlist_app(pid: sysinfo::Pid, name: &str) -> bool {
             false
         }
     }
+}
+
+/// Cover the blocked apps that are in view in a full-screen Space.
+#[cfg(target_os = "macos")]
+fn cover_fullscreen_apps(
+    app: Option<&AppHandle>,
+    rule: HideRule,
+    in_view: &crate::window_inventory::InView,
+) {
+    let blocked = |pid: u32| {
+        let (name, path) = running_app_name_and_path(pid)?;
+        let pid = sysinfo::Pid::from_u32(pid);
+        // Ordinary apps only: the Dock fills the display for Mission Control.
+        let blocked = pid_has_regular_activation_policy(pid)
+            && !is_protected_process(&name, pid)
+            && rule.hides(&name, Some(&path));
+        blocked.then(|| {
+            let named = rule.names(&name, Some(&path));
+            (name, named)
+        })
+    };
+    crate::allow_shield::update(app, in_view, blocked);
 }
 
 /// A normal quit, which lets the app ask about unsaved work. Once per block:

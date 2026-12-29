@@ -20,7 +20,8 @@ plus platform-relevant tags; strips markdown).
   asked to quit.
 - [macos] A blocked full-screen app is now covered by the same page you see
   for blocked websites, with the reason and when it ends. The “Return to
-  desktop” button is gone: swipe or switch app to leave.
+  desktop” button is gone: swipe or switch app to leave. With several screens,
+  every blocked full-screen app is covered, and Spotlight works on top.
 - [desktop] The page you see for blocked websites is now fully in Danish and
   Chinese too, and says when a block was started by hand.
 - [desktop] This update removes existing Allow Focus Space schedules. Your

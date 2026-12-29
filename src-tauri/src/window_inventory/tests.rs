@@ -1,8 +1,12 @@
-use super::{filter_fullscreen_window_displays, filter_user_facing_window_pids, WindowRecord};
-use std::collections::{HashMap, HashSet};
+use super::{
+    filter_user_facing_window_pids, sort_windows_in_view, WindowRecord, FULLSCREEN_BACKDROP_LAYER,
+    FULLSCREEN_MENUBAR_LAYER,
+};
+use std::collections::HashSet;
 
 fn record(owner_pid: u32, layer: i64, width: f64, height: f64) -> WindowRecord {
     WindowRecord {
+        number: 0,
         owner_pid,
         layer,
         x: 0.0,
@@ -15,6 +19,7 @@ fn record(owner_pid: u32, layer: i64, width: f64, height: f64) -> WindowRecord {
 
 fn transparent_record(owner_pid: u32, width: f64, height: f64) -> WindowRecord {
     WindowRecord {
+        number: 0,
         owner_pid,
         layer: 0,
         x: 0.0,
@@ -90,102 +95,98 @@ fn filter_user_facing_window_pids_keeps_pid_with_one_real_window_among_noise() {
     assert_eq!(actual, expected);
 }
 
-#[test]
-fn full_screen_apps_are_found_with_the_display_they_are_on() {
-    let laptop = (0.0, 0.0, 1728.0, 1117.0);
-    let projector = (1728.0, 0.0, 1920.0, 1080.0);
-    let displays = [laptop, projector];
-    let records = vec![
-        // Maximized desktop window below the 34px menu bar -> NOT full-screen.
-        WindowRecord {
-            owner_pid: 101,
-            layer: 0,
-            x: 0.0,
-            y: 34.0,
-            width: 1728.0,
-            height: 1083.0,
-            alpha: 1.0,
-        },
-        // Native macOS full-screen app owns a layer-26 menu-bar host window.
-        WindowRecord {
-            owner_pid: 202,
-            layer: 26,
-            x: 0.0,
-            y: 0.0,
-            width: 1728.0,
-            height: 33.0,
-            alpha: 0.0,
-        },
-        // Borderless display-filling full-screen window (e.g. game / non-notched display).
-        WindowRecord {
-            owner_pid: 303,
-            layer: 0,
-            x: 0.0,
-            y: 0.0,
-            width: 1728.0,
-            height: 1117.0,
-            alpha: 1.0,
-        },
-    ];
-    let actual = filter_fullscreen_window_displays(&records, &displays);
-    assert_eq!(
-        actual,
-        HashMap::from([(202, Some(laptop)), (303, Some(laptop))])
-    );
+// The numbers below are what macOS reported on a laptop with a notch and an
+// external display above it.
+const LAPTOP: (u32, (f64, f64, f64, f64)) = (1, (0.0, 0.0, 1728.0, 1117.0));
+const EXTERNAL: (u32, (f64, f64, f64, f64)) = (3, (-284.0, -1080.0, 1920.0, 1080.0));
+const DOCK: u32 = 647;
 
-    // A full-screen app on the second display is placed there, so the cover
-    // goes on that display and leaves the first alone.
-    let on_projector = vec![WindowRecord {
-        owner_pid: 404,
-        layer: 26,
-        x: 1728.0,
-        y: 0.0,
-        width: 1920.0,
-        height: 33.0,
-        alpha: 0.0,
-    }];
-    assert_eq!(
-        filter_fullscreen_window_displays(&on_projector, &displays),
-        HashMap::from([(404, Some(projector))])
-    );
-    // A window a fraction of a point off the shared edge still belongs to
-    // the display it lies on, not the one its corner touches.
-    let mut nudged = on_projector.clone();
-    nudged[0].x = 1727.5;
-    assert_eq!(
-        filter_fullscreen_window_displays(&nudged, &displays),
-        HashMap::from([(404, Some(projector))])
-    );
-    // A window filling one display outranks a menu-bar strip that seems to
-    // be on another (a display stacked above, say), whichever comes first.
-    let disagreeing = vec![
-        WindowRecord {
-            owner_pid: 505,
-            layer: 26,
-            x: 0.0,
-            y: 1090.0,
-            width: 1728.0,
-            height: 20.0,
-            alpha: 0.0,
-        },
-        WindowRecord {
-            owner_pid: 505,
-            layer: 0,
-            x: 1728.0,
-            y: 0.0,
-            width: 1920.0,
-            height: 1080.0,
-            alpha: 1.0,
-        },
+fn window(number: i64, owner_pid: u32, layer: i64, at: (f64, f64, f64, f64)) -> WindowRecord {
+    WindowRecord {
+        number,
+        owner_pid,
+        layer,
+        x: at.0,
+        y: at.1,
+        width: at.2,
+        height: at.3,
+        alpha: 1.0,
+    }
+}
+
+/// The full-screen Space of app 101 on the laptop, `shift` points to the side.
+fn laptop_space(shift: f64) -> Vec<WindowRecord> {
+    vec![
+        // Below the notch, so it does not fill the display.
+        window(11, 101, 0, (shift, 33.0, 1728.0, 1084.0)),
+        window(
+            12,
+            DOCK,
+            FULLSCREEN_BACKDROP_LAYER,
+            (shift, 0.0, 1728.0, 1117.0),
+        ),
+    ]
+}
+
+#[test]
+fn full_screen_apps_are_found_on_every_display() {
+    let mut records = laptop_space(0.0);
+    records.push(window(21, 202, 0, EXTERNAL.1));
+    records.push(window(22, DOCK, FULLSCREEN_BACKDROP_LAYER, EXTERNAL.1));
+    let view = sort_windows_in_view(&records, &[LAPTOP, EXTERNAL]);
+    let found: Vec<_> = view
+        .fullscreen
+        .iter()
+        .map(|w| (w.number, w.pid, w.display))
+        .collect();
+    assert_eq!(found, vec![(11, 101, LAPTOP), (21, 202, EXTERNAL)]);
+    assert!(view.on_desktops.is_empty() && view.sliding.is_empty());
+}
+
+#[test]
+fn a_maximised_window_on_a_desktop_is_not_full_screen() {
+    let mut records = vec![window(31, 303, 0, (0.0, 34.0, 1728.0, 1083.0))];
+    // A full-screen Space on the other display says nothing about this one.
+    records.push(window(22, DOCK, FULLSCREEN_BACKDROP_LAYER, EXTERNAL.1));
+    let view = sort_windows_in_view(&records, &[LAPTOP, EXTERNAL]);
+    assert!(view.fullscreen.is_empty());
+    assert_eq!(view.on_desktops, HashSet::from([303]));
+}
+
+#[test]
+fn full_screen_is_recognised_without_a_backdrop() {
+    // By its menu-bar window, or by filling the display (a game).
+    let records = vec![
+        window(11, 101, 0, (0.0, 33.0, 1728.0, 1084.0)),
+        window(13, 101, FULLSCREEN_MENUBAR_LAYER, (0.0, 0.0, 1728.0, 33.0)),
+        window(21, 202, 0, EXTERNAL.1),
     ];
-    assert_eq!(
-        filter_fullscreen_window_displays(&disagreeing, &displays),
-        HashMap::from([(505, Some(projector))])
-    );
-    // With no display list the app still counts as full screen; the cover
-    // then stays where it last was.
-    assert_eq!(
-        filter_fullscreen_window_displays(&on_projector, &[]),
-        HashMap::from([(404, None)])
-    );
+    let view = sort_windows_in_view(&records, &[LAPTOP, EXTERNAL]);
+    let pids: Vec<_> = view.fullscreen.iter().map(|w| w.pid).collect();
+    assert_eq!(pids, vec![101, 202]);
+}
+
+#[test]
+fn windows_of_a_sliding_display_count_as_neither() {
+    // 1747 is further than the display is wide: there is a gap between Spaces.
+    for shift in [101.0, -700.0, 1747.0] {
+        let mut records = laptop_space(shift);
+        records.push(window(31, 303, 0, (shift - 1700.0, 34.0, 1728.0, 1083.0)));
+        records.push(window(21, 202, 0, EXTERNAL.1));
+        records.push(window(22, DOCK, FULLSCREEN_BACKDROP_LAYER, EXTERNAL.1));
+        let view = sort_windows_in_view(&records, &[LAPTOP, EXTERNAL]);
+        assert_eq!(view.sliding, HashSet::from([LAPTOP.0]), "shift {shift}");
+        assert!(!view.on_desktops.contains(&101));
+        let pids: Vec<_> = view.fullscreen.iter().map(|w| w.pid).collect();
+        assert_eq!(pids, vec![202], "the other display is unaffected");
+    }
+}
+
+#[test]
+fn blockers_own_windows_are_listed_with_their_place() {
+    let me = std::process::id();
+    let records = vec![window(41, me, 3, EXTERNAL.1)];
+    let view = sort_windows_in_view(&records, &[LAPTOP, EXTERNAL]);
+    assert_eq!(view.own.get(&41), Some(&EXTERNAL.1));
+    assert!(view.fullscreen.is_empty() && view.on_desktops.is_empty());
 }

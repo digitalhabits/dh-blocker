@@ -10,18 +10,22 @@ use core_graphics::geometry::CGRect;
 use core_graphics::window::{
     copy_window_info, kCGNullWindowID, kCGWindowAlpha, kCGWindowBounds, kCGWindowLayer,
     kCGWindowListExcludeDesktopElements, kCGWindowListOptionAll, kCGWindowListOptionOnScreenOnly,
-    kCGWindowOwnerPID,
+    kCGWindowNumber, kCGWindowOwnerPID,
 };
 
 /// Ignore tiny overlays/tooltips that shouldn't make a process count as a
 /// user-facing window owner for allowlist app enforcement.
 const MIN_USER_WINDOW_EDGE: f64 = 50.0;
-/// AppKit's full-screen menu-bar reveal window layer (`NSToolbarFullScreenWindow`
-/// / menu-bar host), present only while an app owns a native macOS full-screen Space.
+/// AppKit's full-screen menu-bar reveal window, present only while an app owns
+/// a native full-screen Space on that display.
 const FULLSCREEN_MENUBAR_LAYER: i64 = 26;
+/// The backdrop macOS puts behind a full-screen Space: one above the desktop
+/// picture (`kCGDesktopWindowLevel`), and never there on an ordinary desktop.
+const FULLSCREEN_BACKDROP_LAYER: i64 = -2_147_483_622;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct WindowRecord {
+    number: i64,
     owner_pid: u32,
     layer: i64,
     x: f64,
@@ -60,38 +64,57 @@ pub(crate) fn user_facing_window_pids() -> HashSet<u32> {
 /// display: `(x, y, width, height)`.
 pub(crate) type DisplayRect = (f64, f64, f64, f64);
 
-/// The apps that currently own an on-screen native macOS full-screen Space
-/// (or a borderless display-filling window), each with the display that
-/// window is on, so the cover can go on that display and no other. `None`
-/// when the display could not be worked out.
-///
-/// Uses `kCGWindowListOptionOnScreenOnly` so an app with both a full-screen
-/// Space and a normal Desktop window only counts as full-screen while the user
-/// is actually viewing its full-screen Space.
-pub(crate) fn fullscreen_window_displays() -> HashMap<u32, Option<DisplayRect>> {
-    let Some(window_info) = copy_window_info(
-        kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements,
-        kCGNullWindowID,
-    ) else {
+/// A window in view in a full-screen Space, or one that fills a display.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct FullscreenWindow {
+    /// The window server's number for it, the same for as long as it exists.
+    pub number: i64,
+    pub pid: u32,
+    /// The display's id and bounds.
+    pub display: (u32, DisplayRect),
+    pub frame: DisplayRect,
+}
+
+/// What the displays show right now.
+#[derive(Debug, Default, PartialEq)]
+pub(crate) struct InView {
+    /// Front to back.
+    pub fullscreen: Vec<FullscreenWindow>,
+    /// Apps with an ordinary window on some desktop.
+    pub on_desktops: HashSet<u32>,
+    /// Displays that are sliding to or from a full-screen Space right now.
+    /// Their windows are on the move and are in neither list above.
+    pub sliding: HashSet<u32>,
+    /// Blocker's own windows and where they are.
+    pub own: HashMap<i64, DisplayRect>,
+}
+
+/// Every display shows one Space at a time, so this is per display and does
+/// not depend on which app has focus.
+pub(crate) fn windows_in_view() -> InView {
+    let Some(window_info) = copy_window_info(kCGWindowListOptionOnScreenOnly, kCGNullWindowID)
+    else {
         // Failure direction: with no window list, no app looks full screen,
-        // so a full-screen non-allowed app gets no cover this sweep and stays
+        // so a blocked full-screen app gets no cover this sweep and stays
         // usable. The next sweep asks again.
         log::warn!(
             "window_inventory: window list unavailable; full-screen apps go uncovered this sweep"
         );
-        return HashMap::new();
+        return InView::default();
     };
-    let displays = active_display_rects();
-    filter_fullscreen_window_displays(&window_records_from_cf_array(&window_info), &displays)
+    sort_windows_in_view(
+        &window_records_from_cf_array(&window_info),
+        &active_displays(),
+    )
 }
 
-fn active_display_rects() -> Vec<DisplayRect> {
+/// The displays in use, by id. Empty if macOS will not say.
+fn active_displays() -> Vec<(u32, DisplayRect)> {
     let mut ids = [0u32; 16];
     let mut count = 0u32;
     let err = unsafe { CGGetActiveDisplayList(ids.len() as u32, ids.as_mut_ptr(), &mut count) };
     if err != 0 {
-        // Failure direction: borderless full-screen windows are then not
-        // recognised (native full-screen Spaces still are, by their layer).
+        // Failure direction: no display, no cover; asked again next sweep.
         log::warn!("window_inventory: display list unavailable (error {err})");
         return Vec::new();
     }
@@ -99,9 +122,13 @@ fn active_display_rects() -> Vec<DisplayRect> {
         .iter()
         .map(|&id| {
             let b = unsafe { CGDisplayBounds(id) };
-            (b.origin.x, b.origin.y, b.size.width, b.size.height)
+            (id, (b.origin.x, b.origin.y, b.size.width, b.size.height))
         })
         .collect()
+}
+
+pub(crate) fn active_display_count() -> usize {
+    active_displays().len()
 }
 
 /// Height of the main display in points, for turning these top-left
@@ -121,52 +148,72 @@ fn overlap(r: &WindowRecord, &(dx, dy, dw, dh): &DisplayRect) -> f64 {
     }
 }
 
-fn filter_fullscreen_window_displays(
-    records: &[WindowRecord],
-    displays: &[DisplayRect],
-) -> HashMap<u32, Option<DisplayRect>> {
-    // (display, whether a window filling that display said so)
-    let mut found: HashMap<u32, (Option<DisplayRect>, bool)> = HashMap::new();
-    for r in records.iter().filter(|r| r.owner_pid > 0) {
-        let candidate = if r.layer == 0 && r.alpha > 0.0 {
-            // A window that fills a display exactly is the best evidence.
-            displays
-                .iter()
-                .find(|&&(dx, dy, dw, dh)| {
-                    (r.x - dx).abs() <= 1.0
-                        && (r.y - dy).abs() <= 1.0
-                        && (r.width - dw).abs() <= 1.0
-                        && (r.height - dh).abs() <= 1.0
-                })
-                .map(|d| (Some(*d), true))
-        } else if r.layer == FULLSCREEN_MENUBAR_LAYER {
-            // The menu-bar host of a full-screen Space lies along the top of
-            // its display: take the display it overlaps most. Going by one
-            // corner picked the neighbouring display at a shared edge.
-            let best = displays
-                .iter()
-                .map(|d| (overlap(r, d), d))
-                .filter(|(area, _)| *area > 0.0)
-                .max_by(|a, b| a.0.total_cmp(&b.0))
-                .map(|(_, d)| *d);
-            Some((best, false))
-        } else {
-            None
-        };
-        let Some((display, exact)) = candidate else {
+fn fills(r: &WindowRecord, &(dx, dy, dw, dh): &DisplayRect) -> bool {
+    (r.x - dx).abs() <= 1.0
+        && (r.y - dy).abs() <= 1.0
+        && (r.width - dw).abs() <= 1.0
+        && (r.height - dh).abs() <= 1.0
+}
+
+fn sort_windows_in_view(records: &[WindowRecord], displays: &[(u32, DisplayRect)]) -> InView {
+    let display_of = |r: &WindowRecord| {
+        displays
+            .iter()
+            .map(|d| (overlap(r, &d.1), d))
+            .filter(|(area, _)| *area > 0.0)
+            .max_by(|a, b| a.0.total_cmp(&b.0))
+            .map(|(_, d)| *d)
+    };
+    let own_pid = std::process::id();
+    let mut out = InView::default();
+    // The backdrop moves sideways with its Space, by more than the display is
+    // wide: there is a gap between Spaces.
+    let moving = records.iter().filter(|r| {
+        r.layer == FULLSCREEN_BACKDROP_LAYER && !displays.iter().any(|(_, d)| fills(r, d))
+    });
+    for r in moving {
+        let slid_from = displays
+            .iter()
+            .filter(|(_, (_, y, w, h))| fills(r, &(r.x, *y, *w, *h)));
+        out.sliding.extend(slid_from.map(|(id, _)| *id));
+    }
+    for r in records.iter().filter(|r| r.owner_pid > 0 && r.alpha > 0.0) {
+        if r.owner_pid == own_pid {
+            out.own.insert(r.number, (r.x, r.y, r.width, r.height));
+        }
+        if r.layer != 0 || r.width < MIN_USER_WINDOW_EDGE || r.height < MIN_USER_WINDOW_EDGE {
+            continue;
+        }
+        let Some(display) = display_of(r) else {
             continue;
         };
-        // Windows come front to back, so the first answer stands unless a
-        // later one is better: any display over none, exact over a guess.
-        let slot = found.entry(r.owner_pid).or_insert((display, exact));
-        if (slot.0.is_none() && display.is_some()) || (!slot.1 && exact) {
-            *slot = (display, exact);
+        if out.sliding.contains(&display.0) {
+            continue;
+        }
+        let in_fullscreen_space = records.iter().any(|other| match other.layer {
+            FULLSCREEN_BACKDROP_LAYER => fills(other, &display.1),
+            // In case a macOS version has no backdrop.
+            FULLSCREEN_MENUBAR_LAYER => {
+                other.owner_pid == r.owner_pid && display_of(other) == Some(display)
+            }
+            _ => false,
+        });
+        if in_fullscreen_space || fills(r, &display.1) {
+            out.fullscreen.push(FullscreenWindow {
+                number: r.number,
+                pid: r.owner_pid,
+                display,
+                frame: (r.x, r.y, r.width, r.height),
+            });
+        } else {
+            out.on_desktops.insert(r.owner_pid);
         }
     }
-    found.into_iter().map(|(pid, (d, _))| (pid, d)).collect()
+    out
 }
 
 fn window_records_from_cf_array(window_info: &CFArray) -> Vec<WindowRecord> {
+    let number_key = unsafe { CFString::wrap_under_get_rule(kCGWindowNumber) };
     let pid_key = unsafe { CFString::wrap_under_get_rule(kCGWindowOwnerPID) };
     let layer_key = unsafe { CFString::wrap_under_get_rule(kCGWindowLayer) };
     let bounds_key = unsafe { CFString::wrap_under_get_rule(kCGWindowBounds) };
@@ -212,7 +259,15 @@ fn window_records_from_cf_array(window_info: &CFArray) -> Vec<WindowRecord> {
             .and_then(|n| n.to_f64())
             .unwrap_or(1.0);
 
+        // Always there per Apple's docs. Zero never matches a real window.
+        let number = dict
+            .find(number_key.clone())
+            .and_then(|value| value.downcast::<CFNumber>())
+            .and_then(|n| n.to_i64())
+            .unwrap_or(0);
+
         out.push(WindowRecord {
+            number,
             owner_pid,
             layer,
             x: rect.origin.x,
