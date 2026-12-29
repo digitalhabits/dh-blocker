@@ -23,6 +23,8 @@
   }
 
   const originalUrl = params.get("u") || "";
+  // Set on the cover over a blocked full-screen app (src/allow_shield.rs).
+  const app = params.get("app");
   const blocklistId = params.get("id");
   const blocklistName = params.get("name");
   const blockMode = params.get("mode");
@@ -48,29 +50,92 @@
     if (el) el.hidden = false;
   }
 
-  const da = (navigator.language || "").toLowerCase().startsWith("da");
-  const subtitleEl = document.getElementById("subtitle");
-  if (subtitleEl) {
-    if (blockMode === "allowlist") {
-      subtitleEl.textContent = da
-        ? "Denne hjemmeside er ikke en af dem, du har givet dig selv lov til at bruge."
-        : "This site isn't one of the ones you've allowed yourself to use.";
-    } else {
-      subtitleEl.textContent = da
-        ? "Denne hjemmeside er på din nuværende blokeringsliste."
-        : "This site is on your current blocklist.";
-    }
+  const TEXTS = {
+    en: {
+      heading: "Blocked by Digital Habits: Blocker",
+      siteBlocked: "This site is on your current blocklist.",
+      siteNotAllowed: "This site isn't one of the ones you've allowed yourself to use.",
+      appBlocked: (name) => `${name} is on your current blocklist.`,
+      appNotAllowed: (name) => `${name} isn't one of the apps you've allowed yourself to use.`,
+      site: "Site",
+      app: "App",
+      reason: "Reason",
+      scheduled: "On schedule",
+      manual: "Manual block",
+      ends: "Ends",
+      endsIn: "Ends in",
+      now: "now",
+      whenTurnedOff: "when turned off",
+      at: (time) => ` · at ${time}`,
+      started: "Started",
+      madeWith: "Made with",
+      by: "by",
+    },
+    da: {
+      heading: "Blokeret af Digital Habits: Blocker",
+      siteBlocked: "Denne hjemmeside er på din nuværende blokeringsliste.",
+      siteNotAllowed: "Denne hjemmeside er ikke en af dem, du har givet dig selv lov til at bruge.",
+      appBlocked: (name) => `${name} er på din nuværende blokeringsliste.`,
+      appNotAllowed: (name) => `${name} er ikke en af de apps, du har givet dig selv lov til at bruge.`,
+      site: "Hjemmeside",
+      app: "App",
+      reason: "Årsag",
+      scheduled: "Efter skema",
+      manual: "Startet manuelt",
+      ends: "Slutter",
+      endsIn: "Slutter om",
+      now: "nu",
+      whenTurnedOff: "når den slås fra",
+      at: (time) => ` · kl. ${time}`,
+      started: "Startet",
+      madeWith: "Lavet med",
+      by: "af",
+    },
+    zh: {
+      heading: "已被 Digital Habits: Blocker 屏蔽",
+      siteBlocked: "此网站在你当前的屏蔽列表中。",
+      siteNotAllowed: "此网站不在你允许自己使用的网站之中。",
+      appBlocked: (name) => `${name} 在你当前的屏蔽列表中。`,
+      appNotAllowed: (name) => `${name} 不在你允许自己使用的应用之中。`,
+      site: "网站",
+      app: "应用",
+      reason: "原因",
+      scheduled: "按日程",
+      manual: "手动屏蔽",
+      ends: "结束",
+      endsIn: "剩余时间",
+      now: "现在",
+      whenTurnedOff: "关闭屏蔽时",
+      at: (time) => ` · ${time} 结束`,
+      started: "开始时间",
+      madeWith: "用",
+      by: "制作，",
+    },
+  };
+  const language = (params.get("lang") || navigator.language || "en").slice(0, 2).toLowerCase();
+  const text = TEXTS[language] || TEXTS.en;
+  document.documentElement.lang = TEXTS[language] ? language : "en";
+  document.title = text.heading;
+  setText("heading", text.heading);
+  const allowOnly = blockMode === "allowlist";
+  if (app) {
+    setText("subtitle", allowOnly ? text.appNotAllowed(app) : text.appBlocked(app));
+  } else {
+    setText("subtitle", allowOnly ? text.siteNotAllowed : text.siteBlocked);
   }
-
-  if (da) {
-    setText("footer-made-with", "Lavet med");
-    setText("footer-by", "af");
-    const orgLink = document.getElementById("footer-org-link");
-    if (orgLink) {
-      orgLink.textContent = "digitalevaner.dk";
-      orgLink.href = "https://digitalevaner.dk";
-    }
+  setText("url-label", app ? text.app : text.site);
+  setText("source-label", text.reason);
+  setText("ends-label", text.endsIn);
+  setText("started-label", text.started);
+  setText("footer-made-with", text.madeWith);
+  setText("footer-by", text.by);
+  const orgLink = document.getElementById("footer-org-link");
+  if (language === "da") {
+    orgLink.textContent = "digitalevaner.dk";
+    orgLink.href = "https://digitalevaner.dk";
   }
+  // A link on the cover would lead away from the block.
+  if (app) orgLink.replaceWith(orgLink.textContent);
 
   // ---- Blocklist pill -------------------------------------------------
   if (blocklistName) {
@@ -120,7 +185,11 @@
   }
 
   // ---- URL detail -----------------------------------------------------
-  if (originalUrl) {
+  if (app) {
+    const value = document.getElementById("url-value");
+    value.textContent = app;
+    value.classList.remove("mono");
+  } else if (originalUrl) {
     // Show the hostname + path, not the raw query-encoded string.
     try {
       const u = new URL(originalUrl);
@@ -135,10 +204,10 @@
 
   // ---- Source (manual vs schedule) ------------------------------------
   if (source === "schedule") {
-    setText("source-value", "On schedule");
+    setText("source-value", text.scheduled);
     show("row-source");
-  } else if (source === "manual") {
-    setText("source-value", "Manual block");
+  } else if (source === "manual" || source === "activeBlock") {
+    setText("source-value", text.manual);
     show("row-source");
   }
 
@@ -172,25 +241,16 @@
     }
   }
 
+  const renderCountdown = () => {
+    const remainingMs = endsAt - Date.now();
+    const always = endsAt >= ALWAYS_ON_CUTOFF_MS;
+    const counting = !always && remainingMs > 0;
+    setText("ends-label", counting ? text.endsIn : text.ends);
+    countdownEl.textContent = always ? text.whenTurnedOff : counting ? formatHms(remainingMs) : text.now;
+    endsAtSuffix.textContent = counting ? text.at(formatClock(endsAt)) : "";
+  };
   if (endsAt) {
     show("row-ends");
-    if (endsAt >= ALWAYS_ON_CUTOFF_MS) {
-      document.getElementById("ends-label").textContent = "Ends";
-      countdownEl.textContent = "when turned off";
-      endsAtSuffix.textContent = "";
-      return;
-    }
-    const renderCountdown = () => {
-      const remainingMs = endsAt - Date.now();
-      if (remainingMs <= 0) {
-        countdownEl.textContent = "now";
-        endsAtSuffix.textContent = "";
-        document.getElementById("ends-label").textContent = "Ends";
-        return;
-      }
-      countdownEl.textContent = formatHms(remainingMs);
-      endsAtSuffix.textContent = " · at " + formatClock(endsAt);
-    };
     renderCountdown();
     setInterval(renderCountdown, 1000);
   }

@@ -1283,7 +1283,7 @@ fn run(
     // (warning_raised=false) never emitted a show, so they don't
     // emit a hide either — keeps the panel-mode refcount balanced.
     #[cfg(target_os = "macos")]
-    crate::allow_shield::clear_immediately(app.as_ref());
+    crate::allow_shield::clear(app.as_ref());
     #[cfg(target_os = "macos")]
     crate::workspace_events::set_space_wakes(false);
     restore::restore_all();
@@ -1349,7 +1349,7 @@ fn sweep(
     };
     if blocked.is_empty() && !allowlist_on {
         #[cfg(target_os = "macos")]
-        crate::allow_shield::clear_immediately(app);
+        crate::allow_shield::clear(app);
         restore::restore_all();
         if !entries.is_empty() {
             for (pid, entry) in entries.drain() {
@@ -1568,7 +1568,7 @@ fn sweep(
         restore::restore_released(rule);
     } else {
         #[cfg(target_os = "macos")]
-        crate::allow_shield::clear_immediately(app);
+        crate::allow_shield::clear(app);
         // Nothing is hiding apps any more (ended, paused or stopped): bring
         // back what was put out of sight.
         restore::restore_all();

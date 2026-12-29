@@ -4,7 +4,8 @@
 //! case cannot be hidden: an app in a native macOS full-screen Space, which
 //! `-[NSRunningApplication hide]` leaves on screen. When such an app is frontmost this module raises a cover over
 //! the display that app is on, saying the app is blocked, styled like the
-//! website block page, with a single "Return to desktop" button. Other
+//! website block page. It has no button: the user leaves the Space as they
+//! would any other, by swiping, Ctrl+arrow or switching app. Other
 //! displays are left alone: with a projector or a second monitor they may be
 //! showing an allowed app.
 //!
@@ -49,32 +50,19 @@
 //! Product invariant: the cover exposes no pause, stop, unblock or
 //! app-launching controls.
 
-use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::{Mutex, OnceLock};
-use std::time::{Duration, Instant};
 
-use serde::Serialize;
+use tauri::utils::config::Color;
 use tauri::{
-    AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, WebviewUrl, WebviewWindowBuilder,
+    AppHandle, LogicalSize, Manager, PhysicalPosition, Url, WebviewUrl, WebviewWindowBuilder,
 };
 
 use crate::window_inventory::DisplayRect;
 
-use crate::native_host;
+use crate::{block_page, native_host};
 
 pub const SHIELD_LABEL: &str = "allow-shield";
-
-#[derive(Serialize, Clone, Debug, PartialEq, Eq)]
-pub struct ShieldPayload {
-    pub app_name: String,
-    /// Blocked by name, rather than left out of an allow list.
-    pub named: bool,
-    pub space_names: Vec<String>,
-    pub emoji: Option<String>,
-    pub language: Option<String>,
-    pub theme: Option<String>,
-}
 
 /// Which app the cover is up for, if any. Pure, so the decisions can be
 /// tested without a window.
@@ -121,25 +109,12 @@ impl ShieldTracker {
     }
 }
 
-/// Whether the cover should be on screen: only while the app it covers is
+/// Whether the cover should be on screen, with the keyboard: only while the app it covers is
 /// the frontmost one. Asked on the main thread at the moment it is shown. A
 /// show asked for a moment ago must not land once the user has moved to an
 /// allowed app or to the desktop, where it would cover the wrong thing.
 fn should_show(covered: Option<u32>, frontmost: Option<u32>) -> bool {
     covered.is_some() && covered == frontmost
-}
-
-/// Whether the cover should have key focus: only while it is up for the app
-/// that is frontmost right now, and not while "Return to desktop" is handing
-/// focus to Finder. Asked on the main thread at the moment focus is taken,
-/// because the sweep that wanted it ran a little earlier and the user may
-/// have switched to an allowed app since.
-fn should_hold_key(
-    covered: Option<u32>,
-    returning_to_desktop: bool,
-    frontmost: Option<u32>,
-) -> bool {
-    covered.is_some() && !returning_to_desktop && covered == frontmost
 }
 
 #[derive(Default)]
@@ -150,12 +125,8 @@ struct ShieldRuntime {
     /// with it on the main thread each time the cover is shown, because
     /// macOS moves windows by itself when displays come and go.
     display: Option<(u32, DisplayRect)>,
-    last_payload: Option<ShieldPayload>,
-    /// Short hold set by "Return to desktop" so the cover stays over the
-    /// sliding full-screen Space until macOS finishes its ~400 ms Space
-    /// transition (otherwise `didActivateApplication(Finder)` hides the cover
-    /// mid-slide and briefly flashes the app underneath).
-    hold_until: Option<Instant>,
+    /// The address of the page the cover shows.
+    page: Option<String>,
     /// Consecutive sweeps that found the cover wanted but not on screen;
     /// only there to keep the warning from repeating three times a second.
     missing_sweeps: u32,
@@ -232,13 +203,6 @@ pub fn note_fullscreen_non_allowed(
     };
     let decision = match runtime().lock() {
         Ok(mut g) => {
-            // "Return to desktop" was just clicked. The app is still
-            // frontmost until Finder takes over, so this sweep must not undo
-            // the hold or pull the cover and the keyboard back.
-            if g.hold_until.is_some_and(|until| Instant::now() < until) {
-                return;
-            }
-            g.hold_until = None;
             g.display = cover_display(g.display, pid, display);
             g.tracker.on_fullscreen_frontmost(pid)
         }
@@ -254,7 +218,8 @@ pub fn note_fullscreen_non_allowed(
     let missing = decision == ShieldDecision::Keep && !shield_window_visible(app);
     if decision == ShieldDecision::Show || missing {
         let path = crate::commands::canonical_data_path_static();
-        let shown = show_or_update_shield(app, build_shield_payload(&path, app_name, named));
+        let page = cover_page(block_page_url(app), &path, app_name, named);
+        let shown = show_or_update_shield(app, page);
         if let Ok(mut g) = runtime().lock() {
             if !shown {
                 g.tracker.on_show_failed();
@@ -297,27 +262,11 @@ fn shield_window_visible(app: &AppHandle) -> bool {
         .is_some_and(|win| win.is_visible().unwrap_or(false))
 }
 
-/// Take the cover down: the frontmost app is no longer a non-allowed
-/// full-screen one. Respects a "Return to desktop" hold.
+/// Take the cover down: the frontmost app is no longer a blocked full-screen
+/// one, or nothing is blocked any more.
 pub fn clear(app: Option<&AppHandle>) {
-    clear_inner(app, false);
-}
-
-/// Take the cover down now, ignoring any hold (the allow session itself
-/// paused, ended or stopped).
-pub fn clear_immediately(app: Option<&AppHandle>) {
-    clear_inner(app, true);
-}
-
-fn clear_inner(app: Option<&AppHandle>, ignore_hold: bool) {
-    let now = Instant::now();
     let hide = match runtime().lock() {
         Ok(mut g) => {
-            if !ignore_hold && g.hold_until.is_some_and(|until| now < until) {
-                return;
-            }
-            g.hold_until = None;
-            g.last_payload = None;
             g.display = None;
             g.missing_sweeps = 0;
             // Idle sweeps come through here every few seconds; only touch
@@ -338,55 +287,39 @@ fn clear_inner(app: Option<&AppHandle>, ignore_hold: bool) {
     }
 }
 
-/// What the cover says: the app's name, plus the allow spaces behind the
-/// block and the user's language and theme when the saved data gives them.
-/// Never fails — unreadable data leaves those empty and the page falls back
-/// to a plain sentence, because a cover without detail still covers.
-pub(crate) fn build_shield_payload(path: &Path, app_name: &str, named: bool) -> ShieldPayload {
-    let mut payload = ShieldPayload {
-        app_name: app_name.to_string(),
-        named,
-        space_names: Vec::new(),
-        emoji: None,
-        language: None,
-        theme: None,
-    };
-    let Some(data) = crate::data_cache::read(path) else {
-        return payload;
-    };
-    let settings = &data["settings"];
-    payload.language = settings["language"].as_str().map(String::from);
-    payload.theme = settings["themeMode"].as_str().map(String::from);
+fn block_page_url(app: &AppHandle) -> &'static str {
+    static URL: OnceLock<String> = OnceLock::new();
+    // Failure direction: an empty cover still covers.
+    URL.get_or_init(|| {
+        block_page::resolve_block_page_url(app).unwrap_or_else(|| "about:blank".into())
+    })
+}
 
+/// What the cover shows: the website block page, for this app. When the saved data
+/// does not explain the block, the page says less.
+fn cover_page(block_page_url: &str, path: &Path, app_name: &str, named: bool) -> String {
     let (_blocked_sites, blocks) = native_host::derive_payload(path);
-    let mut names = BTreeSet::new();
-    for block in &blocks {
+    // The space behind a named app is one that blocks it; otherwise it is an
+    // allow space that lists apps. Of several, the one that ends last: until
+    // then the app stays blocked.
+    let responsible = |block: &&native_host::BlockInfo| {
         let allows = native_host::blocklist_mode_is_allowlist(&block.mode);
-        // The spaces behind a named app are the ones that list it.
-        let responsible = if named {
-            !allows
-                && block
-                    .apps
-                    .iter()
-                    .any(|label| label.eq_ignore_ascii_case(app_name))
+        if named {
+            let lists = |label: &String| label.eq_ignore_ascii_case(app_name);
+            !allows && block.apps.iter().any(lists)
         } else {
             allows && !block.apps.is_empty()
-        };
-        if !responsible {
-            continue;
         }
-        names.extend(block.name.iter().cloned());
-        if payload.emoji.is_none() {
-            payload.emoji = block
-                .emoji
-                .as_deref()
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .map(String::from);
-        }
-    }
-    payload.space_names = names.into_iter().collect();
-    payload
+    };
+    let space = blocks
+        .iter()
+        .filter(responsible)
+        .max_by_key(|block| block.ends_at);
+    let data = crate::data_cache::read(path);
+    let language = data
+        .as_ref()
+        .and_then(|data| data["settings"]["language"].as_str());
+    block_page::blocked_app_url(block_page_url, app_name, named, space, language)
 }
 
 /// A cover the user can close is a cover the user can bypass.
@@ -406,22 +339,21 @@ fn monitor_logical_size(monitor: &tauri::Monitor) -> LogicalSize<f64> {
 
 /// Returns false when there is no cover window to show, so the caller can
 /// tell the tracker the show did not happen.
-fn show_or_update_shield(app: &AppHandle, payload: ShieldPayload) -> bool {
-    let exists = app.get_webview_window(SHIELD_LABEL).is_some();
-    // Stored before the window can exist: a page that loads the moment it is
-    // created asks for this, and must not find it empty.
-    if let Ok(mut g) = runtime().lock() {
-        g.last_payload = Some(payload.clone());
-        g.maybe_shown = true;
-    }
-    if !exists {
+fn show_or_update_shield(app: &AppHandle, page: String) -> bool {
+    if app.get_webview_window(SHIELD_LABEL).is_none() {
         if let Err(e) = create_shield_window(app) {
             log::warn!("allow_shield: failed to create shield window: {e}");
             return false;
         }
     }
-    if let Some(win) = app.get_webview_window(SHIELD_LABEL) {
-        let _ = win.emit_to(SHIELD_LABEL, "allow-shield", payload);
+    if let Ok(mut g) = runtime().lock() {
+        g.maybe_shown = true;
+        if g.page.as_ref() != Some(&page) {
+            if let (Some(win), Ok(url)) = (app.get_webview_window(SHIELD_LABEL), page.parse()) {
+                let _ = win.navigate(url);
+            }
+            g.page = Some(page);
+        }
     }
     // One path shows the cover, new window or old: it places the window and
     // decides about key focus on the main thread.
@@ -431,19 +363,18 @@ fn show_or_update_shield(app: &AppHandle, payload: ShieldPayload) -> bool {
 
 fn create_shield_window(app: &AppHandle) -> tauri::Result<()> {
     let primary = app.primary_monitor()?;
-    let mut builder = WebviewWindowBuilder::new(
-        app,
-        SHIELD_LABEL,
-        WebviewUrl::App("allow-shield.html".into()),
-    )
-    .title("Digital Habits: Blocker")
-    .decorations(false)
-    .resizable(false)
-    .visible(false)
-    .focused(false)
-    .accept_first_mouse(true)
-    .always_on_top(true)
-    .skip_taskbar(true);
+    let blank = Url::parse("about:blank").map_err(tauri::Error::InvalidUrl)?;
+    let mut builder = WebviewWindowBuilder::new(app, SHIELD_LABEL, WebviewUrl::External(blank))
+        .title("Digital Habits: Blocker")
+        // That of the page, so the app is out of sight before it has loaded.
+        .background_color(Color(0xf5, 0xf1, 0xea, 0xff))
+        .decorations(false)
+        .resizable(false)
+        .visible(false)
+        .focused(false)
+        .accept_first_mouse(true)
+        .always_on_top(true)
+        .skip_taskbar(true);
 
     let primary_pos = primary.as_ref().map(|m| *m.position());
     if let Some(m) = &primary {
@@ -549,16 +480,11 @@ fn show_shield_windows(app: &AppHandle) {
 
     let handle = app.clone();
     let _ = app.run_on_main_thread(move || {
-        let (covered, returning, display) = match runtime().lock() {
-            Ok(g) => (
-                g.tracker.active_pid,
-                g.hold_until.is_some(),
-                g.display.map(|(_, d)| d),
-            ),
+        let (covered, display) = match runtime().lock() {
+            Ok(g) => (g.tracker.active_pid, g.display.map(|(_, d)| d)),
             Err(_) => return,
         };
-        let frontmost = crate::app_watcher::frontmost_pid();
-        if !should_show(covered, frontmost) {
+        if !should_show(covered, crate::app_watcher::frontmost_pid()) {
             return;
         }
         let Some(window) = handle.get_webview_window(SHIELD_LABEL) else {
@@ -567,16 +493,11 @@ fn show_shield_windows(app: &AppHandle) {
         if let Some(display) = display {
             fit_to_display(&window, display);
         }
-        let take_key = should_hold_key(covered, returning, frontmost);
         if let Ok(panel) = handle.get_webview_panel(SHIELD_LABEL) {
             panel.order_front_regardless();
-            if take_key {
-                panel.make_key_window();
-            }
-        } else if take_key {
-            // Not a panel (the conversion failed): an ordinary window can
-            // only be shown together with the keyboard, so it is shown only
-            // when taking the keyboard is right.
+            panel.make_key_window();
+        } else {
+            // Not a panel (the conversion failed).
             let _ = window.show();
         }
     });
@@ -600,34 +521,6 @@ fn hide_shield_windows(app: &AppHandle) {
             let _ = win.hide();
         }
     });
-}
-
-/// Return the latest payload to a freshly mounted `allow-shield` webview so
-/// the first paint doesn't wait for the next watcher tick.
-#[tauri::command]
-pub fn get_allow_shield_state() -> Option<ShieldPayload> {
-    runtime().lock().ok().and_then(|g| g.last_payload.clone())
-}
-
-/// Leave the cover by focusing Finder, which moves the user off the
-/// full-screen Space. The cover comes down once macOS has switched focus,
-/// held briefly so it covers the Space-slide animation.
-#[tauri::command]
-pub fn return_to_desktop_from_shield() -> Result<(), String> {
-    if let Ok(mut g) = runtime().lock() {
-        g.hold_until = Some(Instant::now() + Duration::from_millis(450));
-    }
-    // LaunchServices `open -b com.apple.finder` reliably switches macOS off a
-    // full-screen Space onto the desktop Space even from a non-activating
-    // panel. Spawned, not waited on: this runs on the main thread, which must
-    // stay free to hide the cover.
-    if let Err(e) = std::process::Command::new("open")
-        .args(["-b", "com.apple.finder"])
-        .spawn()
-    {
-        log::warn!("allow_shield: could not bring Finder forward: {e}");
-    }
-    Ok(())
 }
 
 #[cfg(test)]
@@ -680,21 +573,6 @@ mod tests {
     }
 
     #[test]
-    fn the_cover_keeps_the_keyboard_only_while_it_is_up() {
-        // Up, and the covered app is still in front: take the keyboard.
-        assert!(should_hold_key(Some(7), false, Some(7)));
-        // The user has switched to another app since the sweep asked: an
-        // allowed app's typing must not be taken.
-        assert!(!should_hold_key(Some(7), false, Some(8)));
-        assert!(!should_hold_key(Some(7), false, None));
-        // "Return to desktop" is handing focus to Finder: let it go.
-        assert!(!should_hold_key(Some(7), true, Some(7)));
-        // Not covering anything: never take focus.
-        assert!(!should_hold_key(None, false, Some(7)));
-        assert!(!should_hold_key(None, false, None));
-    }
-
-    #[test]
     fn the_cover_is_shown_only_over_the_app_it_covers() {
         assert!(should_show(Some(7), Some(7)));
         // The user moved on between the sweep and the show: nothing appears
@@ -704,16 +582,7 @@ mod tests {
         assert!(!should_show(None, Some(7)));
     }
 
-    fn payload_for(tag: &str, data: Option<serde_json::Value>) -> ShieldPayload {
-        payload_for_app(tag, data, "Chess", false)
-    }
-
-    fn payload_for_app(
-        tag: &str,
-        data: Option<serde_json::Value>,
-        app: &str,
-        named: bool,
-    ) -> ShieldPayload {
+    fn page_for(tag: &str, data: Option<serde_json::Value>, app: &str, named: bool) -> String {
         let path =
             std::env::temp_dir().join(format!("allow-shield-{tag}-{}.json", std::process::id()));
         match &data {
@@ -723,46 +592,49 @@ mod tests {
             }
         }
         crate::data_cache::invalidate(&path);
-        let payload = build_shield_payload(&path, app, named);
+        let page = cover_page("file:///blocked.html", &path, app, named);
         let _ = std::fs::remove_file(&path);
-        payload
+        page
     }
 
     #[test]
-    fn the_cover_names_the_allow_spaces_behind_it() {
+    fn the_cover_names_the_allow_space_behind_it() {
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap()
             .as_millis() as u64;
-        let payload = payload_for(
+        let active =
+            |id: &str| json!({"blocklistId": id, "startTime": now, "endTime": now + 60_000});
+        let page = page_for(
             "spaces",
             Some(json!({
-                "settings": {"eulaAcceptedRevision": 1, "language": "da", "themeMode": "dark"},
+                "settings": {"eulaAcceptedRevision": 1, "language": "da"},
                 "blocklists": [
-                    {"id": "a", "name": "Planner", "emoji": " 📚 ", "mode": "allowlist", "apps": ["Notes"]},
+                    {"id": "a", "name": "Planner", "mode": "allowlist", "apps": ["Notes"]},
                     {"id": "b", "name": "No Chat", "mode": "blocklist", "apps": ["slack"]},
                     {"id": "c", "name": "Sites only", "mode": "allowlist", "apps": []}
                 ],
-                "activeBlocks": [
-                    {"blocklistId": "a", "startTime": now, "endTime": now + 60_000},
-                    {"blocklistId": "b", "startTime": now, "endTime": now + 60_000},
-                    {"blocklistId": "c", "startTime": now, "endTime": now + 60_000}
-                ]
+                "activeBlocks": [active("a"), active("b"), active("c")]
             })),
+            "Chess",
+            false,
         );
-        assert_eq!(payload.app_name, "Chess");
         // Only allow spaces that list apps hide apps, so only they are named.
-        assert_eq!(payload.space_names, vec!["Planner"]);
-        assert_eq!(payload.emoji.as_deref(), Some("📚"));
-        assert_eq!(payload.language.as_deref(), Some("da"));
-        assert_eq!(payload.theme.as_deref(), Some("dark"));
+        assert_eq!(
+            page,
+            format!(
+                "file:///blocked.html?app=Chess&id=a&mode=allowlist&name=Planner\
+                 &source=activeBlock&endsAt={}&startedAt={now}&lang=da",
+                now + 60_000
+            )
+        );
     }
 
     #[test]
-    fn for_a_blocked_app_the_cover_names_the_block_spaces_that_list_it() {
+    fn for_a_blocked_app_the_cover_names_the_block_space_that_lists_it() {
         let block = |id: &str, name: &str, mode: &str, app: &str| json!({"id": id, "name": name, "mode": mode, "apps": [app]});
         let active = |id: &str| json!({"blocklistId": id, "startTime": 1, "endTime": 253402300799999_u64, "isAlwaysOn": true});
-        let payload = payload_for_app(
+        let page = page_for(
             "named",
             Some(json!({
                 "settings": {"eulaAcceptedRevision": 1},
@@ -776,23 +648,22 @@ mod tests {
             "Slack",
             true,
         );
-        assert!(payload.named);
-        assert_eq!(payload.space_names, vec!["No Chat"]);
+        assert!(page.contains("app=Slack&id=b&mode=blocklist&name=No%20Chat"));
     }
 
     #[test]
     fn the_cover_still_has_something_to_show_when_no_space_can_be_named() {
-        // Nothing saved that explains the block: the cover used to give up.
-        let unexplained = payload_for(
-            "unexplained",
-            Some(json!({"settings": {"language": "en"}, "blocklists": [], "activeBlocks": []})),
-        );
-        assert_eq!(unexplained.app_name, "Chess");
-        assert!(unexplained.space_names.is_empty());
-
-        // The saved data cannot be read at all.
-        let unreadable = payload_for("unreadable", None);
-        assert_eq!(unreadable.app_name, "Chess");
-        assert!(unreadable.space_names.is_empty() && unreadable.language.is_none());
+        // Nothing saved that explains the block, and no readable data at all.
+        let empty = json!({"settings": {}, "blocklists": [], "activeBlocks": []});
+        for (tag, data) in [("unexplained", Some(empty)), ("unreadable", None)] {
+            assert_eq!(
+                page_for(tag, data.clone(), "Chess", true),
+                "file:///blocked.html?app=Chess"
+            );
+            assert_eq!(
+                page_for(tag, data, "Chess", false),
+                "file:///blocked.html?app=Chess&mode=allowlist"
+            );
+        }
     }
 }

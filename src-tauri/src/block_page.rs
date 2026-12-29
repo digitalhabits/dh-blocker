@@ -132,28 +132,59 @@ pub(crate) fn build_blocked_url(
     original_url: &str,
     blocks: &[BlockInfo],
 ) -> String {
-    let mut query = format!("u={}", pct_encode(original_url));
-    if let Some(info) = block_info_for_url(original_url, blocks) {
-        query.push_str(&format!("&id={}", pct_encode(&info.blocklist_id)));
-        query.push_str(&format!("&mode={}", pct_encode(&info.mode)));
-        if let Some(name) = &info.name {
-            query.push_str(&format!("&name={}", pct_encode(name)));
-        }
-        if let Some(emoji) = &info.emoji {
-            query.push_str(&format!("&emoji={}", pct_encode(emoji)));
-        }
-        if let Some(color) = &info.color {
-            query.push_str(&format!("&color={}", pct_encode(color)));
-        }
-        query.push_str(&format!("&source={}", pct_encode(info.source)));
-        if let Some(ends_at) = info.ends_at {
-            query.push_str(&format!("&endsAt={ends_at}"));
-        }
-        if let Some(started_at) = info.started_at {
-            query.push_str(&format!("&startedAt={started_at}"));
-        }
+    let info = block_info_for_url(original_url, blocks);
+    format!(
+        "{block_page_url}?u={}{}",
+        pct_encode(original_url),
+        info.map_or(String::new(), block_query)
+    )
+}
+
+/// The same page for a blocked app, on the cover over a full-screen one. `named`: it
+/// is blocked by name, rather than left out of an allow list.
+#[cfg(target_os = "macos")]
+pub(crate) fn blocked_app_url(
+    block_page_url: &str,
+    app: &str,
+    named: bool,
+    space: Option<&BlockInfo>,
+    language: Option<&str>,
+) -> String {
+    let mut query = format!("app={}", pct_encode(app));
+    match space {
+        Some(space) => query.push_str(&block_query(space)),
+        None if !named => query.push_str("&mode=allowlist"),
+        None => {}
+    }
+    if let Some(language) = language {
+        query.push_str(&format!("&lang={}", pct_encode(language)));
     }
     format!("{block_page_url}?{query}")
+}
+
+fn block_query(info: &BlockInfo) -> String {
+    let mut query = format!(
+        "&id={}&mode={}",
+        pct_encode(&info.blocklist_id),
+        pct_encode(&info.mode)
+    );
+    if let Some(name) = &info.name {
+        query.push_str(&format!("&name={}", pct_encode(name)));
+    }
+    if let Some(emoji) = &info.emoji {
+        query.push_str(&format!("&emoji={}", pct_encode(emoji)));
+    }
+    if let Some(color) = &info.color {
+        query.push_str(&format!("&color={}", pct_encode(color)));
+    }
+    query.push_str(&format!("&source={}", pct_encode(info.source)));
+    if let Some(ends_at) = info.ends_at {
+        query.push_str(&format!("&endsAt={ends_at}"));
+    }
+    if let Some(started_at) = info.started_at {
+        query.push_str(&format!("&startedAt={started_at}"));
+    }
+    query
 }
 
 /// Metadata block to attribute a blocked URL to.
