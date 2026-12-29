@@ -159,17 +159,3 @@ export function isFixtureHidden() {
     );
     return stdout.trim() === 'false';
 }
-
-export function closeFixtureWindow() {
-    return runFixtureAppleScript(
-        `tell application id "${FIXTURE_BUNDLE_ID}" to activate\n`
-        + `tell application "System Events" to keystroke "w" using {command down}`,
-    );
-}
-
-export function quitFixture() {
-    return runFixtureAppleScript(
-        `tell application id "${FIXTURE_BUNDLE_ID}" to activate\n`
-        + `tell application "System Events" to keystroke "q" using {command down}`,
-    );
-}

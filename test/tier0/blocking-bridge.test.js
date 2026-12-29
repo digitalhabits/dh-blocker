@@ -10,14 +10,12 @@ test('the app watcher receives the complete policy through the desktop command',
     await expect(tauriAPI.setBlockedApps(['Slack'], ['Slack'], {
         allowedApps: ['Notes'],
         allowlistActive: true,
-        allowlistNewlyStarted: true,
     })).resolves.toBeNull();
     expect(invoke).toHaveBeenCalledExactlyOnceWith('set_blocked_apps', {
         apps: ['Slack'],
         newlyAdded: ['Slack'],
         allowedApps: ['Notes'],
         allowlistActive: true,
-        allowlistNewlyStarted: true,
     });
 });
 

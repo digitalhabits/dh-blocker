@@ -7,33 +7,29 @@
 // deliver activate-notifications because AppleScript's `delay` doesn't
 // pump the Cocoa run loop.
 //
-// Behaviour (per blocked-app PID):
+// A blocked app is put away but keeps running, so unsaved work survives and a
+// wrong match costs little.
+//
+// macOS hides it at once, in the same sweep as allow mode (`sweep_allowlist`),
+// and shows it again when no space blocks it any more (`restore.rs`). A
+// full-screen app cannot be hidden and is covered instead (`allow_shield.rs`).
+// Failure direction: an app that ignores the hide without being full screen
+// stays usable, and is asked again on every sweep. An app that lives in the
+// menu bar cannot be hidden either: that one is asked to quit, once, and never
+// forced.
+//
+// Windows can still end up closing an app that will not minimize, so there an
+// app that is running when a block starts gets a warning first (per PID):
 //
 //   1. **AwaitingUserAck.** First sighting raises the always-on-top
-//      "Let's go!" warning overlay (`app-blocking://warning-show`) and
-//      sits idle. *No* polite quit is sent yet — the warning is the
-//      user's chance to save unsaved work, and the user clicks
-//      "Let's go!" to acknowledge once they're ready.
-//
-//   2. **PreQuit.** When the user clicks Let's go (frontend invokes
-//      `lets_go_acknowledge`), every PID in AwaitingUserAck moves to
-//      PreQuit with a 30-second timer. The user uses these 30 seconds to
-//      save; the watcher stays out of the way.
-//
-//   3. **Out of sight.** After that, and at once for an app opened while the
-//      block already runs, the app is put away but keeps running, so unsaved
-//      work survives and a wrong match costs little:
-//      - macOS hides it, in the same sweep as allow mode (`sweep_allowlist`).
-//        A full-screen app cannot be hidden and is
-//        covered instead (`allow_shield.rs`). Failure direction: an app that
-//        ignores the hide without being full screen stays usable, and is asked
-//        again on every sweep. An app that lives in the menu bar cannot be
-//        hidden either: that one is asked to quit, once, and never forced.
-//      - Windows minimizes it and checks IsIconic. Only a window still
-//        accessible after that is closed: politely first (`taskkill /PID`),
-//        then by force (`windows_block.rs`).
-//
-//   When no space blocks it any more, macOS shows it again (`restore.rs`).
+//      "Let's go!" warning (`app-blocking://warning-show`) and waits: it is
+//      the user's chance to save unsaved work.
+//   2. **PreQuit.** When the user clicks Let's go (`lets_go_acknowledge`),
+//      they get 30 seconds to save.
+//   3. **Enforcement** (`windows_block.rs`), at once for an app opened while
+//      the block already runs: minimize and check IsIconic. Only a window
+//      still accessible after that is closed: politely first
+//      (`taskkill /PID`), then by force.
 //
 // PIDs that disappear at any phase just dissolve out of the state machine;
 // the warning hides cleanly.
@@ -41,6 +37,7 @@
 // `is_protected` keeps us from ever hiding or closing ReDD Blocker, the OS
 // loginwindow, Finder, etc.
 
+#[cfg(target_os = "windows")]
 use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
 
@@ -186,15 +183,12 @@ fn has_active_entries(entries: &HashMap<sysinfo::Pid, PidEntry>, events_active: 
 /// Pure function so cadence transitions can be asserted without sleeping.
 fn next_poll_interval(
     has_active_entries: bool,
-    allowlist_warn_pending: bool,
     allowlist_active: bool,
     allowlist_burst_remaining: u8,
     evented_safety_net: Option<Duration>,
 ) -> Duration {
     if has_active_entries {
         POLL_INTERVAL_ACTIVE
-    } else if allowlist_warn_pending {
-        Duration::from_millis(500)
     } else if allowlist_active && allowlist_burst_remaining > 0 {
         POLL_INTERVAL_ALLOWLIST_FAST
     } else if let Some(safety_net) = evented_safety_net {
@@ -207,7 +201,8 @@ fn next_poll_interval(
 }
 
 /// After the user clicks "Let's go!", how long they get to save before the
-/// watcher hides (macOS) or minimises (Windows) the app.
+/// watcher minimises the app.
+#[cfg(any(target_os = "windows", test))]
 const PREQUIT_DURATION: Duration = Duration::from_secs(30);
 /// After asking a Windows app that will not minimise to close, how long to
 /// wait before forcing it. Long enough to clear a "save?" prompt, short
@@ -265,6 +260,7 @@ pub fn pending_warning_acks() -> Vec<PendingBlockingWarning> {
     }
 }
 
+#[cfg(target_os = "windows")]
 fn remember_pending_warning_ack(pid: u32, name: &str, process: &str, origin: WarningOrigin) {
     if let Ok(mut map) = pending_warning_acks_map().lock() {
         map.insert(
@@ -662,10 +658,6 @@ pub struct Handle {
     apps: BlockedApps,
     allowed_apps: AllowedApps,
     allowlist_active: Arc<AtomicBool>,
-    /// False until the first `set_policy`, so that call is a baseline
-    /// rather than a block-start transition (see `allowlist_block_started`).
-    policy_seen: AtomicBool,
-    allowlist_warn_pending: Arc<AtomicBool>,
     pending_warning_apps: PendingWarningApps,
     stop: Arc<AtomicBool>,
     wake: Arc<WakePair>,
@@ -680,7 +672,6 @@ impl Handle {
         newly_added_blocked: Vec<String>,
         allowed: Vec<String>,
         allowlist_active: bool,
-        allowlist_newly_started: bool,
     ) {
         // Track whether anything actually changed. The disk-sync loop
         // calls this every 2 s with an unchanged policy in steady state;
@@ -706,23 +697,15 @@ impl Handle {
                 *w = new_allowed;
             }
         }
-        let first_policy = !self.policy_seen.swap(true, Ordering::SeqCst);
         let was_active = self
             .allowlist_active
             .swap(allowlist_active, Ordering::SeqCst);
         if was_active != allowlist_active {
             changed = true;
         }
-        if allowlist_block_started(
-            first_policy,
-            was_active,
-            allowlist_active,
-            allowlist_newly_started,
-        ) {
-            self.allowlist_warn_pending.store(true, Ordering::SeqCst);
-            changed = true;
-        }
-        if !newly_added_blocked.is_empty() {
+        // Only Windows can end up closing an app, so only there does a block
+        // that starts warn first.
+        if cfg!(target_os = "windows") && !newly_added_blocked.is_empty() {
             if let Ok(mut p) = self.pending_warning_apps.lock() {
                 for n in newly_added_blocked {
                     if !is_protected(&n) {
@@ -743,7 +726,7 @@ impl Handle {
 
     /// Backward-compatible wrapper for blocklist-only updates.
     pub fn set_apps(&self, names: Vec<String>, newly_added: Vec<String>) {
-        self.set_policy(names, newly_added, vec![], false, false);
+        self.set_policy(names, newly_added, vec![], false);
     }
 
     pub fn stop(&self) {
@@ -805,7 +788,6 @@ pub fn start(app: Option<AppHandle>) -> Handle {
     let apps: BlockedApps = Arc::new(RwLock::new(HashSet::new()));
     let allowed_apps: AllowedApps = Arc::new(RwLock::new(HashSet::new()));
     let allowlist_active = Arc::new(AtomicBool::new(false));
-    let allowlist_warn_pending = Arc::new(AtomicBool::new(false));
     let pending_warning_apps: PendingWarningApps = Arc::new(Mutex::new(HashSet::new()));
     let stop = Arc::new(AtomicBool::new(false));
     let wake: Arc<WakePair> = Arc::new((Mutex::new(false), Condvar::new()));
@@ -820,7 +802,6 @@ pub fn start(app: Option<AppHandle>) -> Handle {
     let apps_for_thread = apps.clone();
     let allowed_for_thread = allowed_apps.clone();
     let allowlist_active_for_thread = allowlist_active.clone();
-    let allowlist_warn_for_thread = allowlist_warn_pending.clone();
     let pending_for_thread = pending_warning_apps.clone();
     let stop_for_thread = stop.clone();
     let wake_for_thread = wake.clone();
@@ -830,7 +811,6 @@ pub fn start(app: Option<AppHandle>) -> Handle {
             apps_for_thread,
             allowed_for_thread,
             allowlist_active_for_thread,
-            allowlist_warn_for_thread,
             pending_for_thread,
             stop_for_thread,
             wake_for_thread,
@@ -840,8 +820,6 @@ pub fn start(app: Option<AppHandle>) -> Handle {
         apps,
         allowed_apps,
         allowlist_active,
-        policy_seen: AtomicBool::new(false),
-        allowlist_warn_pending,
         pending_warning_apps,
         stop,
         wake,
@@ -877,6 +855,7 @@ pub struct PendingBlockingWarning {
 }
 
 /// Emitted once when a PID transitions into the warning phase.
+#[cfg(target_os = "windows")]
 #[derive(Clone, Debug, Serialize)]
 struct WarningShow {
     pid: u32,
@@ -976,6 +955,7 @@ pub fn blocking_warning_shell_active() -> bool {
     BLOCKING_WARNING_LAYERS.load(Ordering::SeqCst) > 0
 }
 
+#[cfg(target_os = "windows")]
 fn emit_warning_show(
     app: Option<&AppHandle>,
     pid: u32,
@@ -1019,6 +999,7 @@ fn emit_warning_hide(app: Option<&AppHandle>, pid: u32, name: &str, reason: Hide
 
 // ---- Per-PID state machine ------------------------------------------------
 
+#[cfg_attr(target_os = "macos", allow(dead_code))]
 #[derive(Debug)]
 enum PidPhase {
     /// First sighting. Warning overlay is up; we're waiting for the
@@ -1045,6 +1026,7 @@ impl PidPhase {
     }
 }
 
+#[cfg(any(target_os = "windows", test))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum EntryOrigin {
     Blocklist,
@@ -1055,6 +1037,7 @@ enum EntryOrigin {
 /// focus space that originally enrolled them. Explicit blocks win over
 /// allowed apps; otherwise ending allow mode or allowing the app cancels
 /// its pending quit. This also preserves enforcement from overlapping spaces.
+#[cfg(any(target_os = "windows", test))]
 fn current_entry_origin(
     blocked: &[String],
     allowed: &[String],
@@ -1078,6 +1061,7 @@ fn current_entry_origin(
     }
 }
 
+#[cfg(any(target_os = "windows", test))]
 impl From<EntryOrigin> for WarningOrigin {
     fn from(origin: EntryOrigin) -> Self {
         match origin {
@@ -1091,6 +1075,7 @@ impl From<EntryOrigin> for WarningOrigin {
 /// current policy. Only explicit blocks have one: if a blocklist ends while
 /// allow mode stays active, the countdown is cancelled and allow mode hides
 /// the app at once.
+#[cfg(any(target_os = "windows", test))]
 fn should_keep_countdown(
     blocked: &[String],
     allowed: &[String],
@@ -1102,42 +1087,22 @@ fn should_keep_countdown(
         == Some(EntryOrigin::Blocklist)
 }
 
-/// Whether a policy push starts an allow-mode block, arming the one-shot
-/// block-start intention overlay in `sweep_allowlist`. The watcher derives it
-/// from its own previous state — inactive→active — because nothing on the wire
-/// ever sets `explicit`: the frontend and the disk sync both pass `false`.
-/// `explicit` is still honoured so the command contract does not change.
-///
-/// Two deliberate choices. The first policy after `start()` is a baseline,
-/// not a transition: if the app launches into an already-running allow block,
-/// what is open was open before we got here (the frontend's first-sync rule,
-/// see `appBlockingPreviousAppsSet` in `src/blocking-platform.js`). And
-/// active→active never counts, whatever the allowed set did: the disk sync
-/// pushes the same policy every 2 s, and re-arming on it would raise the
-/// overlay on every sync for as long as the block runs.
-fn allowlist_block_started(
-    first_policy: bool,
-    was_active: bool,
-    now_active: bool,
-    explicit: bool,
-) -> bool {
-    explicit || (!first_policy && !was_active && now_active)
-}
-
 /// One tick of the per-PID countdown, decided purely from the
 /// current phase and the clock.
 ///
-/// The side effects (hiding, minimizing, warning teardown) stay with `sweep`,
+/// The side effects (minimizing, warning teardown) stay with `sweep`,
 /// keeping the timings assertable without a live
 /// process.
+#[cfg(any(target_os = "windows", test))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum PidStep {
     /// Stay in the current phase; nothing to do this tick.
     Hold,
-    /// PreQuit elapsed — hide on macOS, minimize on Windows.
+    /// PreQuit elapsed — minimize.
     Enforce,
 }
 
+#[cfg(any(target_os = "windows", test))]
 fn next_pid_step(phase: &PidPhase, now: Instant) -> PidStep {
     match phase {
         // Sit tight until the user clicks Let's go. (Or until the PID
@@ -1156,18 +1121,6 @@ fn next_pid_step(phase: &PidPhase, now: Instant) -> PidStep {
     }
 }
 
-/// Sentinel PID for the allowlist block-start overlay when no non-allowed
-/// apps need closing — the frontend renders intention-only copy.
-#[cfg(any(target_os = "macos", target_os = "windows"))]
-const ALLOWLIST_INTENTION_PID_RAW: u32 = 0;
-#[cfg(any(target_os = "macos", target_os = "windows"))]
-const ALLOWLIST_INTENTION_NAME: &str = "__allowlist_intention__";
-
-#[cfg(any(target_os = "macos", target_os = "windows"))]
-fn allowlist_intention_pid() -> sysinfo::Pid {
-    sysinfo::Pid::from_u32(ALLOWLIST_INTENTION_PID_RAW)
-}
-
 #[derive(Debug)]
 struct PidEntry {
     /// The user-list name we matched against this process — emitted
@@ -1183,9 +1136,6 @@ struct PidEntry {
     /// would underflow / falsely tear down panel mode while a
     /// concurrent block-start warning is still up.
     warning_raised: bool,
-    /// Allowlist block-start reminder (no apps to close). Dismissed
-    /// immediately when the user clicks "Let's go!" — no PreQuit countdown.
-    intention_only: bool,
 }
 
 // ---- Run loop -------------------------------------------------------------
@@ -1198,7 +1148,6 @@ fn run(
     apps: BlockedApps,
     allowed_apps: AllowedApps,
     allowlist_active: Arc<AtomicBool>,
-    allowlist_warn_pending: Arc<AtomicBool>,
     pending_warning_apps: PendingWarningApps,
     stop: Arc<AtomicBool>,
     wake: Arc<WakePair>,
@@ -1212,7 +1161,6 @@ fn run(
             &apps,
             &allowed_apps,
             &allowlist_active,
-            &allowlist_warn_pending,
             &pending_warning_apps,
             &mut entries,
             &mut sys,
@@ -1231,13 +1179,13 @@ fn run(
             allowlist_active.load(Ordering::SeqCst)
                 || (cfg!(target_os = "macos") && apps.read().is_ok_and(|names| !names.is_empty()))
         };
-        let allow_on = hide_on();
+        let hiding = hide_on();
         // Also wake on restores of explicitly blocked windows.
         #[cfg(target_os = "windows")]
-        crate::window_events::set_listening(allow_on || !entries.is_empty());
+        crate::window_events::set_listening(hiding || !entries.is_empty());
         // Likewise a Space change only matters to the full-screen cover.
         #[cfg(target_os = "macos")]
-        crate::workspace_events::set_space_wakes(allow_on);
+        crate::workspace_events::set_space_wakes(hiding);
         let evented = evented_safety_net();
         // While the full-screen cover is up, stay on the fast cadence so it is
         // re-checked and comes down promptly.
@@ -1251,12 +1199,11 @@ fn run(
         let burst = allowlist_burst_remaining;
         let interval = next_poll_interval(
             has_active_entries(&entries, evented.is_some()),
-            allowlist_warn_pending.load(Ordering::SeqCst),
-            allow_on,
+            hiding,
             burst,
             evented,
         );
-        if allow_on && allowlist_burst_remaining > 0 {
+        if hiding && allowlist_burst_remaining > 0 {
             allowlist_burst_remaining -= 1;
         }
         #[cfg(target_os = "windows")]
@@ -1305,7 +1252,6 @@ fn run(
     _apps: BlockedApps,
     _allowed_apps: AllowedApps,
     _allowlist_active: Arc<AtomicBool>,
-    _allowlist_warn_pending: Arc<AtomicBool>,
     _pending_warning_apps: PendingWarningApps,
     _stop: Arc<AtomicBool>,
     _wake: Arc<WakePair>,
@@ -1314,15 +1260,44 @@ fn run(
     // distro-specific approach (e.g. cgroup freezer) — out of scope.
 }
 
-#[cfg(any(target_os = "macos", target_os = "windows"))]
-#[allow(clippy::too_many_arguments)] // one sweep call site; splitting the
-                                     // signature would only move the argument list somewhere else
+/// macOS puts every blocked app out of sight, block mode's and allow mode's
+/// alike. Nothing is quit, so nothing needs a warning or a countdown first.
+#[cfg(target_os = "macos")]
 fn sweep(
     app: Option<&AppHandle>,
     apps: &BlockedApps,
     allowed_apps: &AllowedApps,
     allowlist_active: &AtomicBool,
-    allowlist_warn_pending: &AtomicBool,
+    _pending_warning_apps: &PendingWarningApps,
+    _entries: &mut HashMap<sysinfo::Pid, PidEntry>,
+    sys: &mut sysinfo::System,
+) {
+    let names = |list: &RwLock<HashSet<String>>| -> Option<Vec<String>> {
+        Some(list.read().ok()?.iter().cloned().collect())
+    };
+    let (Some(blocked), Some(allowed)) = (names(apps), names(allowed_apps)) else {
+        return;
+    };
+    let rule = HideRule::new(allowlist_active.load(Ordering::SeqCst), &allowed, &blocked);
+    if rule.active() {
+        let window_pids = current_user_facing_window_pids();
+        sweep_allowlist(app, rule, &HashSet::new(), sys, Some(&window_pids));
+        // Bring back what one space hid and no remaining space does.
+        restore::restore_released(rule);
+    } else {
+        // Nothing is hiding apps any more (ended, paused or stopped): bring
+        // back what was put out of sight.
+        crate::allow_shield::clear(app);
+        restore::restore_all();
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn sweep(
+    app: Option<&AppHandle>,
+    apps: &BlockedApps,
+    allowed_apps: &AllowedApps,
+    allowlist_active: &AtomicBool,
     pending_warning_apps: &PendingWarningApps,
     entries: &mut HashMap<sysinfo::Pid, PidEntry>,
     sys: &mut sysinfo::System,
@@ -1348,8 +1323,6 @@ fn sweep(
         Err(_) => HashSet::new(),
     };
     if blocked.is_empty() && !allowlist_on {
-        #[cfg(target_os = "macos")]
-        crate::allow_shield::clear(app);
         restore::restore_all();
         if !entries.is_empty() {
             for (pid, entry) in entries.drain() {
@@ -1379,19 +1352,15 @@ fn sweep(
     // allow mode handles the app non-destructively via hiding instead.
     // A missing process is resolved too; there is nothing left to close.
     entries.retain(|pid, entry| {
-        let keep = if entry.intention_only {
-            allowlist_on && !allowed.is_empty()
-        } else {
-            sys.process(*pid).is_some_and(|proc_| {
-                should_keep_countdown(
-                    &blocked,
-                    &allowed,
-                    allowlist_on,
-                    &proc_.name().to_string_lossy(),
-                    proc_.exe(),
-                )
-            })
-        };
+        let keep = sys.process(*pid).is_some_and(|proc_| {
+            should_keep_countdown(
+                &blocked,
+                &allowed,
+                allowlist_on,
+                &proc_.name().to_string_lossy(),
+                proc_.exe(),
+            )
+        });
         if keep {
             true
         } else {
@@ -1404,18 +1373,9 @@ fn sweep(
 
     let now = Instant::now();
     let mut still_alive: HashSet<sysinfo::Pid> = HashSet::new();
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
-    // macOS hides blocked apps in the same sweep as allow mode. Windows
-    // minimises them in `windows_block`, which can also deal with an app that
-    // refuses.
-    let hidden: &[String] = if cfg!(target_os = "macos") {
-        &blocked
-    } else {
-        &[]
-    };
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
-    let rule = HideRule::new(allowlist_on, &allowed, hidden);
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    // Blocked apps have their own steps in `windows_block`, so only allow mode
+    // uses the hide sweep.
+    let rule = HideRule::new(allowlist_on, &allowed, &[]);
     let allowlist_window_pids = if rule.active() {
         Some(current_user_facing_window_pids())
     } else {
@@ -1427,13 +1387,8 @@ fn sweep(
     // swap so we consume the signal exactly once.
     let user_acked = USER_ACK_PENDING.swap(false, Ordering::SeqCst);
     if user_acked {
-        let mut intention_dismissed: Vec<sysinfo::Pid> = Vec::new();
-        for (pid, entry) in entries.iter_mut() {
+        for entry in entries.values_mut() {
             if !matches!(entry.phase, PidPhase::AwaitingUserAck) {
-                continue;
-            }
-            if entry.intention_only {
-                intention_dismissed.push(*pid);
                 continue;
             }
             log::info!(
@@ -1444,24 +1399,10 @@ fn sweep(
                 quit_at: now + PREQUIT_DURATION,
             };
         }
-        for pid in intention_dismissed {
-            if let Some(entry) = entries.remove(&pid) {
-                log::info!(
-                    "app_watcher: allowlist intention ack for pid={pid} name='{}'",
-                    entry.matched_name
-                );
-                if entry.warning_raised {
-                    emit_warning_hide(app, pid.as_u32(), &entry.matched_name, HideReason::Resolved);
-                }
-            }
-        }
     }
 
-    #[cfg(target_os = "windows")]
     let block_windows = std::cell::OnceCell::new();
-    // Blocked apps the hide sweep must not touch: on macOS those still in
-    // their countdown, on Windows all of them (`windows_block` has its own
-    // steps).
+    // Blocked apps, which the hide sweep must not touch.
     let mut left_alone: HashSet<sysinfo::Pid> = HashSet::new();
 
     for (pid, proc_) in sys.processes() {
@@ -1479,22 +1420,6 @@ fn sweep(
         };
         still_alive.insert(*pid);
 
-        // On macOS only an app in its start warning or countdown is tracked;
-        // any other blocked app is simply hidden by the sweep below.
-        #[cfg(target_os = "macos")]
-        if let Entry::Occupied(slot) = entries.entry(*pid) {
-            if next_pid_step(&slot.get().phase, now) == PidStep::Hold {
-                left_alone.insert(*pid);
-                continue;
-            }
-            log::info!("app_watcher: countdown over for pid={pid} name='{name}'; hiding it");
-            let entry = slot.remove();
-            if entry.warning_raised {
-                emit_warning_hide(app, pid.as_u32(), &entry.matched_name, HideReason::Resolved);
-            }
-            continue;
-        }
-        #[cfg(target_os = "windows")]
         left_alone.insert(*pid);
 
         if let Entry::Vacant(slot) = entries.entry(*pid) {
@@ -1518,21 +1443,15 @@ fn sweep(
                     matched_name,
                     phase: PidPhase::AwaitingUserAck,
                     warning_raised: true,
-                    intention_only: false,
                 });
-                #[cfg(target_os = "macos")]
-                left_alone.insert(*pid);
             } else {
-                #[cfg(target_os = "windows")]
                 slot.insert(PidEntry {
                     matched_name,
                     phase: PidPhase::Windows(Default::default()),
                     warning_raised: false,
-                    intention_only: false,
                 });
             }
         }
-        #[cfg(target_os = "windows")]
         if let Some(entry) = entries.get_mut(pid) {
             if next_pid_step(&entry.phase, now) == PidStep::Enforce {
                 entry.phase = PidPhase::Windows(Default::default());
@@ -1551,35 +1470,12 @@ fn sweep(
         }
     }
 
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
     if rule.active() {
-        sweep_allowlist(
-            app,
-            rule,
-            &left_alone,
-            allowlist_warn_pending,
-            entries,
-            sys,
-            &mut still_alive,
-            allowlist_window_pids.as_ref(),
-        );
-        // Bring back what one space hid and no remaining space does.
-        #[cfg(target_os = "macos")]
-        restore::restore_released(rule);
+        sweep_allowlist(app, rule, &left_alone, sys, allowlist_window_pids.as_ref());
     } else {
-        #[cfg(target_os = "macos")]
-        crate::allow_shield::clear(app);
-        // Nothing is hiding apps any more (ended, paused or stopped): bring
-        // back what was put out of sight.
+        // Allow mode is off (ended, paused or stopped): bring back what it
+        // put out of sight.
         restore::restore_all();
-    }
-
-    // Allowlist block-start uses a sentinel PID for its optional intention card,
-    // not a real process — keep it off the "process is gone" cleanup path until ack.
-    for (pid, entry) in entries.iter() {
-        if entry.intention_only && matches!(entry.phase, PidPhase::AwaitingUserAck) {
-            still_alive.insert(*pid);
-        }
     }
 
     // PIDs we were tracking that are no longer alive — they exited
@@ -1633,19 +1529,14 @@ fn sweep_allowlist(
     app: Option<&AppHandle>,
     rule: HideRule,
     left_alone: &HashSet<sysinfo::Pid>,
-    allowlist_warn_pending: &AtomicBool,
-    entries: &mut HashMap<sysinfo::Pid, PidEntry>,
     sys: &mut sysinfo::System,
-    still_alive: &mut HashSet<sysinfo::Pid>,
     allowlist_window_pids: Option<&HashSet<u32>>,
 ) {
-    let block_start = allowlist_warn_pending.swap(false, Ordering::SeqCst);
-    if block_start && rule.allow_on {
-        raise_allowlist_intention_warning(app, entries);
-        still_alive.insert(allowlist_intention_pid());
-    }
     #[cfg(target_os = "macos")]
     crate::allow_shield::prewarm(app);
+    // Only the full-screen cover needs the app.
+    #[cfg(not(target_os = "macos"))]
+    let _ = app;
     #[cfg(target_os = "macos")]
     let fullscreen_displays = crate::window_inventory::fullscreen_window_displays();
 
@@ -1970,34 +1861,6 @@ fn hide_allowlist_app(pid: sysinfo::Pid, name: &str, windows: &[UserFacingWindow
         log::info!("app_watcher: allowlist minimized pid={pid} name='{name}'");
     }
     minimized
-}
-
-#[cfg(any(target_os = "macos", target_os = "windows"))]
-fn raise_allowlist_intention_warning(
-    app: Option<&AppHandle>,
-    entries: &mut HashMap<sysinfo::Pid, PidEntry>,
-) {
-    if entries.contains_key(&allowlist_intention_pid()) {
-        return;
-    }
-    log::info!("app_watcher: allowlist block-start; raising intention warning");
-    emit_warning_show(
-        app,
-        ALLOWLIST_INTENTION_PID_RAW,
-        ALLOWLIST_INTENTION_NAME,
-        ALLOWLIST_INTENTION_NAME,
-        EntryOrigin::Allowlist.into(),
-        PREQUIT_DURATION.as_secs(),
-    );
-    entries.insert(
-        allowlist_intention_pid(),
-        PidEntry {
-            matched_name: ALLOWLIST_INTENTION_NAME.to_string(),
-            phase: PidPhase::AwaitingUserAck,
-            warning_raised: true,
-            intention_only: true,
-        },
-    );
 }
 
 #[cfg(any(target_os = "macos", target_os = "windows"))]
@@ -2689,7 +2552,6 @@ fn sweep(
     _apps: &BlockedApps,
     _allowed_apps: &AllowedApps,
     _allowlist_active: &AtomicBool,
-    _allowlist_warn_pending: &AtomicBool,
     _pending_warning_apps: &PendingWarningApps,
     _entries: &mut HashMap<sysinfo::Pid, PidEntry>,
     _sys: &mut sysinfo::System,

@@ -13,9 +13,11 @@ plus platform-relevant tags; strips markdown).
 ### Focus Spaces & Blocking
 
 - [macos] Blocked apps are now hidden instead of closed, so you never lose
-  unsaved work. They come back when the block ends. Sound from a hidden app
-  keeps playing: to quit it, right-click its icon in the Dock. Apps that live
-  only in the menu bar can't be hidden and are still asked to quit.
+  unsaved work. They come back when the block ends. Blocking now starts
+  straight away, without the “Let’s go!” screen and the 30-second countdown.
+  Sound from a hidden app keeps playing: to quit it, right-click its icon in
+  the Dock. Apps that live only in the menu bar can't be hidden and are still
+  asked to quit.
 - [macos] A blocked full-screen app is now covered by the same page you see
   for blocked websites, with the reason and when it ends. The “Return to
   desktop” button is gone: swipe or switch app to leave.
@@ -27,6 +29,7 @@ plus platform-relevant tags; strips markdown).
   first start, including breaks. Block Focus Space schedules are unchanged.
 - [windows] Blocked apps are now minimised, and closed only if that doesn't
   work. The “Let’s go!” screen and countdown now say so.
+- [desktop] Allow Focus Spaces now start without a “Let’s go!” screen.
 - [desktop] The small window shown during an Allow Focus Space now says what
   you can use, such as “All websites and Claude”. It is only as wide as its
   text, you can drag it by any part of the bar, and near the bottom of the
