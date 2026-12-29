@@ -3278,6 +3278,43 @@ body.handset-device .week-calendar-section{
     margin: 0;
 }
 
+.week-schedule-toggle{
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 0;
+    border: none;
+    background: none;
+    font: inherit;
+    letter-spacing: inherit;
+    text-transform: inherit;
+    color: inherit;
+    cursor: pointer;
+    transition: color 0.15s ease;
+}
+
+.week-schedule-toggle:hover{
+    color: var(--text-primary);
+}
+
+.week-schedule-chevron{
+    flex-shrink: 0;
+    /* Centred on the capitals, which sit a little high in their line. */
+    position: relative;
+    top: -0.75px;
+    transition: transform 0.2s ease;
+}
+
+.week-schedule-toggle[aria-expanded="false"] .week-schedule-chevron{
+    transform: rotate(-90deg);
+}
+
+.week-calendar-section.collapsed .schedule-status-row,
+.week-calendar-section.collapsed .week-calendar-container,
+.week-calendar-section.collapsed .schedule-footer-hint{
+    display: none;
+}
+
 /* Sticky focus-spaces heading while scrolling `.main-content` (week schedule, etc.). */
 .blocklists-section > .section-header.blocklists-section-header{
     position: sticky;
@@ -5536,6 +5573,11 @@ body.dark-mode .schedule-pending-discard:hover{
     max-width: 100%;
     /* Slight top inset for the ENTERING chip; keep constant so cards don't shift on select. */
     padding: 10px 4px 4px;
+}
+
+/* The cap keeps the week schedule in view. Folded away, it needs no room. */
+.main-content:has(> .week-calendar-section.collapsed) .blocklists-container{
+    max-height: none;
 }
 
 /* Two-column selected layout: stretch the list stack to the start-a-block
