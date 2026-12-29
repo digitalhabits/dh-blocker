@@ -37,6 +37,9 @@ const IPHONE = { width: 390, height: 844 };
 const IPAD = { width: 1024, height: 768 };
 const DESKTOP = { width: 1100, height: 900 };
 
+// The week schedule starts folded away.
+const openWeekSchedule = (page) => page.click('#week-schedule-toggle');
+
 /** @type {Screen[]} */
 export const screens = [
     {
@@ -200,6 +203,13 @@ export const screens = [
         viewport: DESKTOP,
     },
     {
+        name: 'home-mac-week-open',
+        fixture: fixtures.crowdedWeek,
+        platform: 'mac',
+        viewport: DESKTOP,
+        prepare: openWeekSchedule,
+    },
+    {
         name: 'home-ipad',
         fixture: fixtures.crowdedWeek,
         platform: 'ipad',
@@ -227,6 +237,7 @@ export const screens = [
         platform: 'windows',
         viewport: DESKTOP,
         clip: '.week-calendar-section',
+        prepare: openWeekSchedule,
     },
     {
         name: 'week-crowded-dark',
@@ -235,6 +246,7 @@ export const screens = [
         theme: 'dark',
         viewport: DESKTOP,
         clip: '.week-calendar-section',
+        prepare: openWeekSchedule,
     },
     {
         // iPad is the *only* touch platform that shows this view, so it is the
@@ -245,6 +257,7 @@ export const screens = [
         platform: 'ipad',
         viewport: IPAD,
         clip: '.week-calendar-section',
+        prepare: openWeekSchedule,
     },
     {
         name: 'week-single',
@@ -252,6 +265,7 @@ export const screens = [
         platform: 'windows',
         viewport: DESKTOP,
         clip: '.week-calendar-section',
+        prepare: openWeekSchedule,
     },
 
     // ---- Home with nothing selected: the scheduler column is simply empty ----

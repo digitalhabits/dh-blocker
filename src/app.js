@@ -85,6 +85,7 @@ import { applyStartWarningsLanguage, setupStartWarningsOnboarding, setupStartWar
 import { getChallengeController } from './challenge-controller.js';
 import { DEFAULT_OVERRIDE_WORDS, normalizeOverrideType } from './override-challenge.js';
 import { escapeHtml } from './utils.js';
+import { setupWeekScheduleToggle } from './week-schedule-toggle.js';
 import { getSettingsLanguage, tSettings, tSettingsFmt, LANGUAGE_FLAG_SVG, languageNativeLabel, SUPPORTED_LANGUAGE_CODES } from './i18n.js';
 
 // Where the current pointer press began. A drag that starts in a field and
@@ -157,6 +158,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     setupGraceSetting();
     setupMaxOverrideWordsSetting();
     setupSettingsEnforcementSection();
+    setupWeekScheduleToggle();
     if (!state.isIOS) {
         void wireEnforcementToggle();
     }
