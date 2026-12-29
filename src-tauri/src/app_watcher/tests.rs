@@ -1028,3 +1028,31 @@ fn a_blocked_app_on_macos_is_never_quit() {
     let _ = std::fs::remove_file(&copy);
     assert!(still_running, "a blocked app was quit");
 }
+
+#[cfg(target_os = "macos")]
+#[test]
+fn a_helper_inside_a_blocked_app_is_not_asked_to_quit() {
+    let hidden = vec!["Claude".to_string(), "Google Chrome".to_string()];
+    let rule = HideRule::new(false, &[], &hidden);
+    for (name, exe) in [
+        (
+            "Claude Helper",
+            "/Applications/Claude.app/Contents/Frameworks/Claude Helper.app/Contents/MacOS/Claude Helper",
+        ),
+        (
+            "Google Chrome Helper",
+            "/Applications/Google Chrome.app/Contents/Frameworks/F.framework/Versions/1/Helpers/Google Chrome Helper.app/Contents/MacOS/Google Chrome Helper",
+        ),
+    ] {
+        assert!(!rule.names_menu_bar_app(name, Some(std::path::Path::new(exe))));
+    }
+    // A menu-bar app that is blocked itself still is, wherever it lies.
+    let hidden = vec!["Tray".to_string()];
+    let rule = HideRule::new(false, &[], &hidden);
+    for exe in [
+        "/Applications/Tray.app/Contents/MacOS/tray-bin",
+        "/Applications/Suite.app/Contents/Library/Tray.app/Contents/MacOS/tray-bin",
+    ] {
+        assert!(rule.names_menu_bar_app("Tray", Some(std::path::Path::new(exe))));
+    }
+}
