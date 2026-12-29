@@ -3,6 +3,7 @@ import {
     isFixtureAlive,
     killFixture,
     launchFixture,
+    isFixtureHidden,
     quitFixture,
     waitForFixtureExit,
     waitForFixtureReady,
@@ -76,7 +77,7 @@ async function acknowledgeWarning() {
 }
 
 suite('macOS app watcher — real fixture', function () {
-    // The slowest path is 30 s pre-quit + 10 s force-close grace, plus the
+    // The slowest path is the 30 s countdown, plus the
     // two-second idle/one-second active sweep and process scheduling headroom.
     this.timeout(75_000);
 
@@ -120,7 +121,7 @@ suite('macOS app watcher — real fixture', function () {
         }
     });
 
-    it('gives a normal app the full 30-second pre-quit window after Let\'s go', async () => {
+    it('hides an app after the full 30-second countdown and keeps it running', async () => {
         fixture = launchFixture({ mode: 'normal' });
         await waitForFixtureReady(fixture);
         await setBlockedApps([TARGET_NAME], [TARGET_NAME]);
@@ -128,40 +129,32 @@ suite('macOS app watcher — real fixture', function () {
         await acknowledgeWarning();
 
         await new Promise((resolve) => setTimeout(resolve, 5_000));
-        if (!isFixtureAlive(fixture)) {
-            throw new Error('normal fixture quit before the 30-second pre-quit window elapsed');
-        }
-        if (!await waitForFixtureExit(fixture, 45_000)) {
-            throw new Error(`normal fixture survived polite quit (pid=${fixture.pid}); see ${fixture.logPath}`);
-        }
+        if (isFixtureHidden()) throw new Error('fixture hidden before the countdown elapsed');
+        await browser.waitUntil(
+            async () => isFixtureHidden(),
+            { timeout: 45_000, interval: 500, timeoutMsg: 'fixture was not hidden after the countdown' },
+        );
+        // Quitting used to follow within ten seconds.
+        if (await waitForFixtureExit(fixture, 12_000)) throw new Error('blocked fixture was quit');
+
+        await clearBlockedApps();
+        await browser.waitUntil(
+            async () => !isFixtureHidden(),
+            { timeout: 8_000, interval: 500, timeoutMsg: 'fixture did not come back when the block ended' },
+        );
     });
 
-    it('force-closes a stubborn app after polite quit plus the 10-second grace', async () => {
-        fixture = launchFixture({ mode: 'stubborn' });
-        await waitForFixtureReady(fixture);
-        await setBlockedApps([TARGET_NAME], [TARGET_NAME]);
-        await waitForWarning();
-        await acknowledgeWarning();
-
-        await new Promise((resolve) => setTimeout(resolve, 35_000));
-        if (!isFixtureAlive(fixture)) {
-            throw new Error('stubborn fixture exited during the pre-quit window');
-        }
-        if (!await waitForFixtureExit(fixture, 28_000)) {
-            throw new Error(`stubborn fixture was not force-closed (pid=${fixture.pid}); see ${fixture.logPath}`);
-        }
-    });
-
-    it('silently closes an app launched in the middle of an active block', async () => {
+    it('silently hides an app launched in the middle of an active block', async () => {
         // No newlyAdded entry models a policy that was already active before
         // the target launched. That path intentionally skips the warning.
         await setBlockedApps([TARGET_NAME], []);
         fixture = launchFixture({ mode: 'normal' });
         await waitForFixtureReady(fixture);
         await browser.waitUntil(
-            async () => !isFixtureAlive(fixture),
-            { timeout: 12_000, interval: 250, timeoutMsg: 'mid-block fixture remained alive' },
+            async () => isFixtureHidden(),
+            { timeout: 12_000, interval: 500, timeoutMsg: 'mid-block fixture stayed in view' },
         );
+        if (await waitForFixtureExit(fixture, 12_000)) throw new Error('mid-block fixture was quit');
         const rows = await warningRows();
         if (rows.some((row) => row.name === TARGET_NAME)) {
             throw new Error('mid-block launch unexpectedly raised a user warning');

@@ -563,9 +563,8 @@ export function renderAppBlockingClosedownBanner() {
             seconds: String(remainingSecs),
         });
     } else {
-        // PreQuit elapsed — Rust is now sending Cmd-Q and waiting on
-        // the 10s SIGKILL grace (macOS) or minimising (Windows). Banner stays up until the watcher's
-        // warning-hide event clears the row.
+        // PreQuit elapsed — Rust is now hiding (macOS) or minimising (Windows).
+        // Banner stays up until the watcher's warning-hide event clears the row.
         const finalKey = names.length === 1
             ? 'appBlockingClosedownFinalSingleHtml'
             : 'appBlockingClosedownFinalMultiHtml';

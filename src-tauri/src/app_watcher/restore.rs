@@ -1,10 +1,10 @@
 //! Bringing back what the hide sweep put out of sight.
 //!
 //! Allow mode hides (macOS) or minimises (Windows) apps that are not
-//! allowed, and on macOS block mode hides blocked ones. When that ends, pauses or the watcher stops, exactly those come
-//! back, so the user is not left hunting for apps that look closed. Anything
-//! that was already hidden or minimised before allow mode touched it is the
-//! user's own arrangement and stays as it was.
+//! allowed, and on macOS block mode hides blocked ones. When that ends, pauses
+//! or the watcher stops, exactly those come back, so the user is not left
+//! hunting for apps that look closed. Anything that was already hidden or
+//! minimised before is the user's own arrangement and stays as it was.
 //!
 //! Nothing is brought to the front on macOS, so whatever the user is typing
 //! in keeps the keyboard.

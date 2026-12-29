@@ -1,8 +1,8 @@
-//! Cover for a full-screen app in desktop allow mode (macOS only).
+//! Cover for a full-screen app that is blocked (macOS only).
 //!
-//! Allow mode hides non-allowed apps. One case cannot be hidden: an app in a
-//! native macOS full-screen Space, which `-[NSRunningApplication hide]` leaves
-//! on screen. When such an app is frontmost this module raises a cover over
+//! Allow mode hides non-allowed apps, and block mode hides blocked ones. One
+//! case cannot be hidden: an app in a native macOS full-screen Space, which
+//! `-[NSRunningApplication hide]` leaves on screen. When such an app is frontmost this module raises a cover over
 //! the display that app is on, saying the app is blocked, styled like the
 //! website block page, with a single "Return to desktop" button. Other
 //! displays are left alone: with a projector or a second monitor they may be
@@ -68,6 +68,8 @@ pub const SHIELD_LABEL: &str = "allow-shield";
 #[derive(Serialize, Clone, Debug, PartialEq, Eq)]
 pub struct ShieldPayload {
     pub app_name: String,
+    /// Blocked by name, rather than left out of an allow list.
+    pub named: bool,
     pub space_names: Vec<String>,
     pub emoji: Option<String>,
     pub language: Option<String>,
@@ -219,6 +221,7 @@ pub fn note_fullscreen_non_allowed(
     app: Option<&AppHandle>,
     pid: u32,
     app_name: &str,
+    named: bool,
     display: Option<DisplayRect>,
 ) {
     if cfg!(feature = "e2e-webdriver") {
@@ -251,7 +254,7 @@ pub fn note_fullscreen_non_allowed(
     let missing = decision == ShieldDecision::Keep && !shield_window_visible(app);
     if decision == ShieldDecision::Show || missing {
         let path = crate::commands::canonical_data_path_static();
-        let shown = show_or_update_shield(app, build_shield_payload(&path, app_name));
+        let shown = show_or_update_shield(app, build_shield_payload(&path, app_name, named));
         if let Ok(mut g) = runtime().lock() {
             if !shown {
                 g.tracker.on_show_failed();
@@ -339,9 +342,10 @@ fn clear_inner(app: Option<&AppHandle>, ignore_hold: bool) {
 /// block and the user's language and theme when the saved data gives them.
 /// Never fails — unreadable data leaves those empty and the page falls back
 /// to a plain sentence, because a cover without detail still covers.
-pub(crate) fn build_shield_payload(path: &Path, app_name: &str) -> ShieldPayload {
+pub(crate) fn build_shield_payload(path: &Path, app_name: &str, named: bool) -> ShieldPayload {
     let mut payload = ShieldPayload {
         app_name: app_name.to_string(),
+        named,
         space_names: Vec::new(),
         emoji: None,
         language: None,
@@ -357,7 +361,18 @@ pub(crate) fn build_shield_payload(path: &Path, app_name: &str) -> ShieldPayload
     let (_blocked_sites, blocks) = native_host::derive_payload(path);
     let mut names = BTreeSet::new();
     for block in &blocks {
-        if !native_host::blocklist_mode_is_allowlist(&block.mode) || block.apps.is_empty() {
+        let allows = native_host::blocklist_mode_is_allowlist(&block.mode);
+        // The spaces behind a named app are the ones that list it.
+        let responsible = if named {
+            !allows
+                && block
+                    .apps
+                    .iter()
+                    .any(|label| label.eq_ignore_ascii_case(app_name))
+        } else {
+            allows && !block.apps.is_empty()
+        };
+        if !responsible {
             continue;
         }
         names.extend(block.name.iter().cloned());
@@ -690,6 +705,15 @@ mod tests {
     }
 
     fn payload_for(tag: &str, data: Option<serde_json::Value>) -> ShieldPayload {
+        payload_for_app(tag, data, "Chess", false)
+    }
+
+    fn payload_for_app(
+        tag: &str,
+        data: Option<serde_json::Value>,
+        app: &str,
+        named: bool,
+    ) -> ShieldPayload {
         let path =
             std::env::temp_dir().join(format!("allow-shield-{tag}-{}.json", std::process::id()));
         match &data {
@@ -699,7 +723,7 @@ mod tests {
             }
         }
         crate::data_cache::invalidate(&path);
-        let payload = build_shield_payload(&path, "Chess");
+        let payload = build_shield_payload(&path, app, named);
         let _ = std::fs::remove_file(&path);
         payload
     }
@@ -732,6 +756,28 @@ mod tests {
         assert_eq!(payload.emoji.as_deref(), Some("📚"));
         assert_eq!(payload.language.as_deref(), Some("da"));
         assert_eq!(payload.theme.as_deref(), Some("dark"));
+    }
+
+    #[test]
+    fn for_a_blocked_app_the_cover_names_the_block_spaces_that_list_it() {
+        let block = |id: &str, name: &str, mode: &str, app: &str| json!({"id": id, "name": name, "mode": mode, "apps": [app]});
+        let active = |id: &str| json!({"blocklistId": id, "startTime": 1, "endTime": 253402300799999_u64, "isAlwaysOn": true});
+        let payload = payload_for_app(
+            "named",
+            Some(json!({
+                "settings": {"eulaAcceptedRevision": 1},
+                "blocklists": [
+                    block("a", "Planner", "allowlist", "Slack"),
+                    block("b", "No Chat", "blocklist", "slack"),
+                    block("c", "No Games", "blocklist", "Chess")
+                ],
+                "activeBlocks": [active("a"), active("b"), active("c")]
+            })),
+            "Slack",
+            true,
+        );
+        assert!(payload.named);
+        assert_eq!(payload.space_names, vec!["No Chat"]);
     }
 
     #[test]

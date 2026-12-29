@@ -534,8 +534,11 @@ events wake it instead, with a 15 s safety-net sweep.
 When a block starts, each running explicitly blocked app waits for “Let’s go!”
 and gets 30 s to save work. Apps opened mid-block skip that warning.
 
-On macOS the watcher then requests a polite quit (SIGTERM for a mid-block
-launch) and sends SIGKILL if the process survives 10 s.
+On macOS the watcher then hides the app, in the same sweep as allow mode (see
+below), and never quits it. Unsaved work survives, sound keeps playing, and the
+app comes back once no space blocks it. macOS cannot hide an app that lives
+only in the menu bar: when a block names one, it is asked to quit once and is
+never forced.
 
 On Windows, `app_watcher/windows_block.rs` tracks each explicitly blocked PID.
 The general `Microsoft Outlook` label matches both `olk.exe` and `OUTLOOK.EXE`.
@@ -590,16 +593,17 @@ non-destructively (`sweep_allowlist`) rather than quit:
   window (never `SW_HIDE`, so a crash or uninstall cannot orphan invisible
   windows). Allow mode never enrols PIDs into `PreQuit`/`PostQuit`/`SIGKILL`,
   so unsaved work and workspace state survive the session.
-- **Brought back afterwards:** `app_watcher/restore.rs` remembers what allow
-  mode itself hid or minimised (not what was already out of sight) and, when
-  allow mode ends, pauses or the watcher stops, unhides those apps on macOS
+- **Brought back afterwards:** `app_watcher/restore.rs` remembers what the
+  sweep itself hid or minimised (not what was already out of sight) and, when
+  hiding ends, pauses or the watcher stops, unhides those apps on macOS
   (`-[NSRunningApplication unhide]`, which does not activate) and restores
   those windows on Windows (`SW_RESTORE`). Best effort: anything it cannot
   bring back stays hidden or minimised, one click away.
 - **Blocklist wins on overlap:** if an app is also matched by an active
-  blocklist, `sweep_allowlist` leaves it alone so the blocklist's warning/quit
-  path handles it. If that blocklist ends while allow mode stays active, its
-  pending quit countdown is cancelled and allow mode takes over by hiding it.
+  blocklist, it is blocked even if the allow list names it. While its start
+  countdown runs, `sweep_allowlist` leaves it alone. If that blocklist ends
+  while allow mode stays active, the countdown is cancelled and allow mode
+  hides it.
 - **At allow-mode start** (one-shot): `allowlist_block_started` (derived from
   inactive→active, or explicit `allowlist_newly_started`) raises the
   `__allowlist_intention__` sentinel (PID 0) so optional start-of-session
@@ -639,8 +643,8 @@ non-destructively (`sweep_allowlist`) rather than quit:
   a full-screen app on a display that does not have focus, and on Windows an
   elevated app, which cannot be minimised and has no cover.
 
-Same enforcement model on macOS and Windows; only process enumeration and
-hide/quit primitives differ. Linux has no app watcher (no-op).
+Allow mode works the same on macOS and Windows; only process enumeration and
+hide primitives differ. Linux has no app watcher (no-op).
 
 Before advancing any pending warning or quit timer, the watcher rechecks the
 effective app policy. Stopping or pausing a space cancels timers for apps it

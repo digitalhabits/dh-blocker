@@ -420,7 +420,7 @@ export async function applyOverlayMediaToElements({
     if (emojiEl) emojiEl.textContent = blocklistEmoji || '🎯';
 }
 
-/** Windows minimises blocked apps where macOS closes them, so the copy differs. */
+/** Windows minimises blocked apps where macOS hides them, so the copy differs. */
 export function warningCopyKey(key) {
     return state.isWindowsDesktop ? key.replace(/Html$/, 'WindowsHtml') : key;
 }

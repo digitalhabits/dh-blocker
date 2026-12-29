@@ -210,7 +210,7 @@ Requires `settings.enforcementEnabled` (opt-in in extension/setup dialog). Grace
 ## 11. App Watcher (in-process, desktop)
 
 - [ ] Start with a disposable blocked app open. Verify "Let's go!" and the full 30 s save period. A mid-block launch skips both.
-- [ ] macOS — verify polite quit, then force-close if needed. Mid-block launches receive SIGTERM.
+- [ ] macOS — verify the app is hidden after the countdown and keeps running with its unsaved text. A mid-block launch is hidden at once. A full-screen app gets the cover. Stop the block and check the app comes back without taking focus.
 - [ ] Windows — check normal Character Map stays alive and minimizes. Restore it and check it minimizes again. Pause the rule and confirm it stays restored.
 - [ ] Windows — run Blocker normally and launch a fresh Character Map as administrator. Confirm elevation. If minimization is denied, check graceful taskkill, forced taskkill after 10 s and direct termination after another 500 ms if needed. Verify actual exit. Explicit access denial can shorten a wait.
 - [ ] Windows — block a Store app by typing `CalculatorApp.exe` in the picker. Verify Calculator minimizes at block start, on restore and on a mid-block launch, and that another open Store app (e.g. Settings) is untouched.

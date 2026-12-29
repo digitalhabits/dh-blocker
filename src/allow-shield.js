@@ -18,7 +18,7 @@ function renderShield(payload) {
     else delete document.documentElement.dataset.theme;
 
     document.getElementById('heading').textContent = t.allowShieldHeading;
-    document.getElementById('body').textContent = t.allowShieldBody
+    document.getElementById('body').textContent = (payload.named ? t.allowShieldBodyBlocked : t.allowShieldBody)
         .replace('{app}', payload.app_name || '');
 
     // The pill names the allow space behind the block. Without a name the

@@ -493,6 +493,7 @@ export const SETTINGS_TRANSLATIONS = {
         allowIndicatorDismiss: 'Hide until this focus session ends',
         allowShieldHeading: 'Blocked by Digital Habits: Blocker',
         allowShieldBody: '{app} isn\'t one of the apps you\'ve allowed yourself to use.',
+        allowShieldBodyBlocked: '{app} is on your current blocklist.',
         allowShieldReturnToDesktop: 'Return to desktop',
         storeReviewPromptBody: 'Enjoying Blocker? A review helps others find it.',
         storeReviewLeaveReview: 'Leave a review',
@@ -529,27 +530,27 @@ export const SETTINGS_TRANSLATIONS = {
         appBlockingBannerAppFallback: 'an app',
         appBlockingWarningHeadingHtml: '<strong>{name}</strong> is starting',
         appBlockingWarningSummarySingleHtml:
-            '<strong>{blocklist}</strong> is starting — time to wrap up.<br>When you click <strong>{letsGo}</strong>, we’ll give you 30 seconds to save your work in {apps}, then we’ll close it for you.',
+            '<strong>{blocklist}</strong> is starting — time to wrap up.<br>When you click <strong>{letsGo}</strong>, we’ll give you 30 seconds to save your work in {apps}, then we’ll hide it.',
         appBlockingWarningSummaryMultiHtml:
-            '<strong>{blocklist}</strong> is starting — time to wrap up.<br>When you click <strong>{letsGo}</strong>, we’ll give you 30 seconds to save your work in {apps}, then we’ll close them for you.',
+            '<strong>{blocklist}</strong> is starting — time to wrap up.<br>When you click <strong>{letsGo}</strong>, we’ll give you 30 seconds to save your work in {apps}, then we’ll hide them.',
         appBlockingWarningHeadingPluralHtml: '<strong>{name}</strong> are starting',
         appBlockingWarningSummarySinglePluralHtml:
-            '<strong>{blocklist}</strong> are starting — time to wrap up.<br>When you click <strong>{letsGo}</strong>, we’ll give you 30 seconds to save your work in {apps}, then we’ll close it for you.',
+            '<strong>{blocklist}</strong> are starting — time to wrap up.<br>When you click <strong>{letsGo}</strong>, we’ll give you 30 seconds to save your work in {apps}, then we’ll hide it.',
         appBlockingWarningSummaryMultiPluralHtml:
-            '<strong>{blocklist}</strong> are starting — time to wrap up.<br>When you click <strong>{letsGo}</strong>, we’ll give you 30 seconds to save your work in {apps}, then we’ll close them for you.',
+            '<strong>{blocklist}</strong> are starting — time to wrap up.<br>When you click <strong>{letsGo}</strong>, we’ll give you 30 seconds to save your work in {apps}, then we’ll hide them.',
         appBlockingAllowlistIntro:
             'Your device will become a toolkit with just the apps you\'ve allowed yourself to use.',
         appBlockingAllowlistActionNoWarnedHtml:
             'When you click <strong>{letsGo}</strong>, all other apps will be hidden when you try to open them.',
         appBlockingAllowlistActionSingleWarnedHtml:
-            'When you click <strong>{letsGo}</strong>, we’ll give you 30 seconds to save your work in {warnedApps}, then we’ll close it for you.',
+            'When you click <strong>{letsGo}</strong>, we’ll give you 30 seconds to save your work in {warnedApps}, then we’ll hide it.',
         appBlockingAllowlistActionMultiWarnedHtml:
-            'When you click <strong>{letsGo}</strong>, we’ll give you 30 seconds to save your work in {warnedApps}, then we’ll close them for you.',
+            'When you click <strong>{letsGo}</strong>, we’ll give you 30 seconds to save your work in {warnedApps}, then we’ll hide them.',
         appBlockingClosedownCountdownHtml:
-            'Closing {apps} in <strong>{seconds}s</strong> — save your work now.',
-        appBlockingClosedownFinalSingleHtml: 'Closing {apps} now…',
+            'Hiding {apps} in <strong>{seconds}s</strong> — save your work now.',
+        appBlockingClosedownFinalSingleHtml: 'Hiding {apps} now…',
         appBlockingClosedownFinalMultiHtml:
-            'Closing {apps} now — saving any pending dialogs in them…',
+            'Hiding {apps} now…',
         // Windows minimises blocked apps, and closes them only if that fails.
         appBlockingWarningSummarySingleWindowsHtml:
             '<strong>{blocklist}</strong> is starting — time to wrap up.<br>When you click <strong>{letsGo}</strong>, we’ll give you 30 seconds to save your work in {apps}, then we’ll minimise it. If that doesn’t work, we’ll close it.',
@@ -884,7 +885,7 @@ export const SETTINGS_TRANSLATIONS = {
         scheduleOverlayNoBlockedAppsHint:
             'This blocklist has no blocked apps. The alert only appears when a listed app is already running at schedule start.',
         scheduleOverlayMessagePlaceholderFmt:
-            '{apps} — time to wrap up. When you tap {letsGo}, you\'ll have 30 seconds to save your work before we close them.',
+            '{apps} — time to wrap up. When you tap {letsGo}, you\'ll have 30 seconds to save your work before we put them away.',
         scheduleOverlayMessagePlaceholderNoApps:
             'Leave blank for the default message about blocked apps.',
         scheduleOverlayLetsGoFieldLabel: '"Let\'s go" button',
@@ -1491,6 +1492,7 @@ export const SETTINGS_TRANSLATIONS = {
         allowIndicatorDismiss: 'Skjul indtil denne fokussession slutter',
         allowShieldHeading: 'Blokeret af Digital Habits: Blocker',
         allowShieldBody: '{app} er ikke en af de apps, du har givet dig selv lov til at bruge.',
+        allowShieldBodyBlocked: '{app} er på din nuværende blokeringsliste.',
         allowShieldReturnToDesktop: 'Tilbage til skrivebordet',
         storeReviewPromptBody: 'Kan du lide Blocker? En anmeldelse hjælper andre med at finde appen.',
         storeReviewLeaveReview: 'Skriv en anmeldelse',
@@ -1527,27 +1529,27 @@ export const SETTINGS_TRANSLATIONS = {
         appBlockingBannerAppFallback: 'en app',
         appBlockingWarningHeadingHtml: '<strong>{name}</strong> starter',
         appBlockingWarningSummarySingleHtml:
-            '<strong>{blocklist}</strong> starter — tid til at runde af.<br>Når du klikker på <strong>{letsGo}</strong>, får du 30 sekunder til at gemme dit arbejde i {apps}, derefter lukkes den ned.',
+            '<strong>{blocklist}</strong> starter — tid til at runde af.<br>Når du klikker på <strong>{letsGo}</strong>, får du 30 sekunder til at gemme dit arbejde i {apps}, derefter skjules den.',
         appBlockingWarningSummaryMultiHtml:
-            '<strong>{blocklist}</strong> starter — tid til at runde af.<br>Når du klikker på <strong>{letsGo}</strong>, får du 30 sekunder til at gemme dit arbejde i {apps}, derefter lukkes de ned.',
+            '<strong>{blocklist}</strong> starter — tid til at runde af.<br>Når du klikker på <strong>{letsGo}</strong>, får du 30 sekunder til at gemme dit arbejde i {apps}, derefter skjules de.',
         appBlockingWarningHeadingPluralHtml: '<strong>{name}</strong> starter',
         appBlockingWarningSummarySinglePluralHtml:
-            '<strong>{blocklist}</strong> starter — tid til at runde af.<br>Når du klikker på <strong>{letsGo}</strong>, får du 30 sekunder til at gemme dit arbejde i {apps}, derefter lukkes den ned.',
+            '<strong>{blocklist}</strong> starter — tid til at runde af.<br>Når du klikker på <strong>{letsGo}</strong>, får du 30 sekunder til at gemme dit arbejde i {apps}, derefter skjules den.',
         appBlockingWarningSummaryMultiPluralHtml:
-            '<strong>{blocklist}</strong> starter — tid til at runde af.<br>Når du klikker på <strong>{letsGo}</strong>, får du 30 sekunder til at gemme dit arbejde i {apps}, derefter lukkes de ned.',
+            '<strong>{blocklist}</strong> starter — tid til at runde af.<br>Når du klikker på <strong>{letsGo}</strong>, får du 30 sekunder til at gemme dit arbejde i {apps}, derefter skjules de.',
         appBlockingAllowlistIntro:
             'Din enhed bliver et værktøjssæt med kun de apps, du har givet dig selv lov til at bruge.',
         appBlockingAllowlistActionNoWarnedHtml:
             'Når du klikker på <strong>{letsGo}</strong>, skjules alle andre apps, når du forsøger at åbne dem.',
         appBlockingAllowlistActionSingleWarnedHtml:
-            'Når du klikker på <strong>{letsGo}</strong>, får du 30 sekunder til at gemme dit arbejde i {warnedApps}, derefter lukkes den ned.',
+            'Når du klikker på <strong>{letsGo}</strong>, får du 30 sekunder til at gemme dit arbejde i {warnedApps}, derefter skjules den.',
         appBlockingAllowlistActionMultiWarnedHtml:
-            'Når du klikker på <strong>{letsGo}</strong>, får du 30 sekunder til at gemme dit arbejde i {warnedApps}, derefter lukkes de ned.',
+            'Når du klikker på <strong>{letsGo}</strong>, får du 30 sekunder til at gemme dit arbejde i {warnedApps}, derefter skjules de.',
         appBlockingClosedownCountdownHtml:
-            'Lukker {apps} om <strong>{seconds} sek.</strong> — gem dit arbejde nu.',
-        appBlockingClosedownFinalSingleHtml: 'Lukker {apps} nu…',
+            'Skjuler {apps} om <strong>{seconds} sek.</strong> — gem dit arbejde nu.',
+        appBlockingClosedownFinalSingleHtml: 'Skjuler {apps} nu…',
         appBlockingClosedownFinalMultiHtml:
-            'Lukker {apps} nu — giver eventuelle åbne dialoger tid i dem…',
+            'Skjuler {apps} nu…',
         // Windows minimises blocked apps, and closes them only if that fails.
         appBlockingWarningSummarySingleWindowsHtml:
             '<strong>{blocklist}</strong> starter — tid til at runde af.<br>Når du klikker på <strong>{letsGo}</strong>, får du 30 sekunder til at gemme dit arbejde i {apps}, derefter minimeres den. Hvis det ikke lykkes, lukkes den ned.',
@@ -1880,7 +1882,7 @@ export const SETTINGS_TRANSLATIONS = {
         scheduleOverlayNoBlockedAppsHint:
             'Denne blockliste har ingen blokerede apps. Beskeden vises kun, når en listede app allerede kører, når ugeskemaet starter.',
         scheduleOverlayMessagePlaceholderFmt:
-            '{apps} — tid til at afslutte. Når du trykker {letsGo}, har du 30 sekunder til at gemme dit arbejde, før vi lukker dem.',
+            '{apps} — tid til at afslutte. Når du trykker {letsGo}, har du 30 sekunder til at gemme dit arbejde, før vi lægger dem væk.',
         scheduleOverlayMessagePlaceholderNoApps:
             'Lad feltet stå tomt for standardbeskeden om blokerede apps.',
         scheduleOverlayLetsGoFieldLabel: '"Lad os komme i gang"-knap',
@@ -2481,6 +2483,7 @@ export const SETTINGS_TRANSLATIONS = {
         allowIndicatorDismiss: '隐藏，直到本次专注结束',
         allowShieldHeading: '已被 Digital Habits: Blocker 屏蔽',
         allowShieldBody: '{app} 不在你允许自己使用的应用之中。',
+        allowShieldBodyBlocked: '{app} 在你当前的屏蔽列表中。',
         allowShieldReturnToDesktop: '返回桌面',
         storeReviewPromptBody: '喜欢 Blocker 吗？写条评价可以帮助其他人发现它。',
         storeReviewLeaveReview: '去评价',
@@ -2516,25 +2519,25 @@ export const SETTINGS_TRANSLATIONS = {
         appBlockingBannerAppFallback: '应用',
         appBlockingWarningHeadingPluralHtml: '<strong>{name}</strong> 即将开始',
         appBlockingWarningSummarySinglePluralHtml:
-            '<strong>{blocklist}</strong> 即将开始 — 是时候收尾了。<br>点击 <strong>{letsGo}</strong> 后，你有 30 秒保存 {apps} 中的工作，然后我们会为你关闭它。',
+            '<strong>{blocklist}</strong> 即将开始 — 是时候收尾了。<br>点击 <strong>{letsGo}</strong> 后，你有 30 秒保存 {apps} 中的工作，然后我们会将它隐藏。',
         appBlockingWarningSummaryMultiPluralHtml:
-            '<strong>{blocklist}</strong> 即将开始 — 是时候收尾了。<br>点击 <strong>{letsGo}</strong> 后，你有 30 秒保存 {apps} 中的工作，然后我们会为你关闭它们。',
+            '<strong>{blocklist}</strong> 即将开始 — 是时候收尾了。<br>点击 <strong>{letsGo}</strong> 后，你有 30 秒保存 {apps} 中的工作，然后我们会将它们隐藏。',
         appBlockingAllowlistIntro:
             '你的设备将变成一个工具箱，只保留你允许自己使用的应用。',
         appBlockingAllowlistActionNoWarnedHtml:
             '点击 <strong>{letsGo}</strong> 后，当你尝试打开其他应用时，它们会被隐藏。',
         appBlockingAllowlistActionSingleWarnedHtml:
-            '点击 <strong>{letsGo}</strong> 后，你有 30 秒保存 {warnedApps} 中的工作，然后我们会为你关闭它。',
+            '点击 <strong>{letsGo}</strong> 后，你有 30 秒保存 {warnedApps} 中的工作，然后我们会将它隐藏。',
         appBlockingAllowlistActionMultiWarnedHtml:
-            '点击 <strong>{letsGo}</strong> 后，你有 30 秒保存 {warnedApps} 中的工作，然后我们会为你关闭它们。',
+            '点击 <strong>{letsGo}</strong> 后，你有 30 秒保存 {warnedApps} 中的工作，然后我们会将它们隐藏。',
         appBlockingWarningHeadingHtml: '<strong>{name}</strong> 即将开始',
         appBlockingWarningSummarySingleHtml:
-            '<strong>{blocklist}</strong> 即将开始 — 是时候收尾了。<br>点击 <strong>{letsGo}</strong> 后，你有 30 秒保存 {apps} 中的工作，然后我们会为你关闭它。',
+            '<strong>{blocklist}</strong> 即将开始 — 是时候收尾了。<br>点击 <strong>{letsGo}</strong> 后，你有 30 秒保存 {apps} 中的工作，然后我们会将它隐藏。',
         appBlockingWarningSummaryMultiHtml:
-            '<strong>{blocklist}</strong> 即将开始 — 是时候收尾了。<br>点击 <strong>{letsGo}</strong> 后，你有 30 秒保存 {apps} 中的工作，然后我们会为你关闭它们。',
-        appBlockingClosedownCountdownHtml: '{apps} 将在 <strong>{seconds}</strong> 秒后关闭。',
-        appBlockingClosedownFinalSingleHtml: '正在关闭 {apps}...',
-        appBlockingClosedownFinalMultiHtml: '正在关闭 {apps}...',
+            '<strong>{blocklist}</strong> 即将开始 — 是时候收尾了。<br>点击 <strong>{letsGo}</strong> 后，你有 30 秒保存 {apps} 中的工作，然后我们会将它们隐藏。',
+        appBlockingClosedownCountdownHtml: '{apps} 将在 <strong>{seconds}</strong> 秒后隐藏。',
+        appBlockingClosedownFinalSingleHtml: '正在隐藏 {apps}...',
+        appBlockingClosedownFinalMultiHtml: '正在隐藏 {apps}...',
         // Windows minimises blocked apps, and closes them only if that fails.
         appBlockingWarningSummarySingleWindowsHtml:
             '<strong>{blocklist}</strong> 即将开始 — 是时候收尾了。<br>点击 <strong>{letsGo}</strong> 后，你有 30 秒保存 {apps} 中的工作，然后我们会将它最小化。如果无法最小化，我们会关闭它。',
@@ -2855,7 +2858,7 @@ export const SETTINGS_TRANSLATIONS = {
         scheduleOverlayMessageLabel: '消息',
         scheduleOverlayMessagePlaceholdersHint: '占位符：{apps} 表示被阻止应用；{letsGo} 表示按钮文案。',
         scheduleOverlayNoBlockedAppsHint: '此专注空间没有被阻止的应用。只有列出的应用已在日程开始时运行，提醒才会出现。',
-        scheduleOverlayMessagePlaceholderFmt: '{apps}，该收尾了。点击 {letsGo} 后，你有 30 秒保存工作，然后我们会关闭它们。',
+        scheduleOverlayMessagePlaceholderFmt: '{apps}，该收尾了。点击 {letsGo} 后，你有 30 秒保存工作，然后我们会把它们收起来。',
         scheduleOverlayMessagePlaceholderNoApps: '留空可使用关于被阻止应用的默认消息。',
         scheduleOverlayLetsGoFieldLabel: '“开始吧”按钮',
         scheduleOverlayImageLabel: '图片',
