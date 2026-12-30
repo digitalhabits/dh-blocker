@@ -7,6 +7,8 @@ pub struct InstalledApp {
     pub display_name: String,
     /// Process name the app_watcher should match against (e.g. "chrome", "firefox")
     pub process_name: String,
+    /// Where it is installed, shown so that similar apps can be told apart
+    pub path: String,
 }
 
 /// Open a file picker dialog to select one or more applications.
@@ -123,16 +125,15 @@ fn list_installed_apps_windows() -> Result<Vec<InstalledApp>, String> {
         }
 
         // Try to resolve the .lnk target
-        let process_name = match resolve_lnk_target(lnk_path) {
+        let (process_name, path) = match resolve_lnk_target(lnk_path) {
             Some(target_path) => {
                 let target = std::path::Path::new(&target_path);
                 // Only include .exe targets
                 match target.extension().and_then(|e| e.to_str()) {
-                    Some(ext) if ext.eq_ignore_ascii_case("exe") => target
-                        .file_stem()
-                        .unwrap_or(OsStr::new(""))
-                        .to_string_lossy()
-                        .to_string(),
+                    Some(ext) if ext.eq_ignore_ascii_case("exe") => {
+                        let stem = target.file_stem().unwrap_or(OsStr::new(""));
+                        (stem.to_string_lossy().to_string(), target_path)
+                    }
                     _ => continue, // Skip non-exe shortcuts (e.g., URLs, folders)
                 }
             }
@@ -157,6 +158,7 @@ fn list_installed_apps_windows() -> Result<Vec<InstalledApp>, String> {
         apps.push(InstalledApp {
             display_name,
             process_name,
+            path,
         });
     }
 
@@ -344,6 +346,7 @@ fn list_installed_apps_macos() -> Result<Vec<InstalledApp>, String> {
         apps.push(InstalledApp {
             display_name: macos_display_name(&path).unwrap_or_else(|| name.to_string()),
             process_name: macos_bundle_executable(&path).unwrap_or_else(|| name.to_string()),
+            path: path.to_string_lossy().into_owned(),
         });
     }
 

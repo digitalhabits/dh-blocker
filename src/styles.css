@@ -15933,12 +15933,9 @@ body.dark-mode .app-blocking-warning-card{
     cursor: pointer;
 }
 
-.app-picker-item-info{
+.app-picker-item-name{
     flex: 1;
     min-width: 0;
-}
-
-.app-picker-item-name{
     font-size: 14px;
     font-weight: 600;
     white-space: nowrap;
@@ -15947,12 +15944,16 @@ body.dark-mode .app-blocking-warning-card{
     color: var(--text-primary);
 }
 
-.app-picker-item-process{
+.app-picker-path{
+    /* Room for two lines, so that the list stays put for nearly every path. A
+       longer one takes the lines it needs, since its end matters most. */
+    flex: none;
+    min-height: 32px;
+    margin: 8px 2px 0;
     font-size: 12px;
+    line-height: 16px;
     color: var(--text-muted);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    overflow-wrap: anywhere;
 }
 
 .app-picker-footer{

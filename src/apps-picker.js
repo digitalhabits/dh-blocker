@@ -83,7 +83,15 @@ export async function openInstalledAppsPicker() {
         return normalize(displayName) === normalize(processName);
     }
 
+    // One line for the app pointed at, or reached with Tab. A path on every row
+    // made the list hard to read.
+    function showPath(path) {
+        const pathEl = document.getElementById('app-picker-path');
+        if (pathEl) pathEl.textContent = path || tSettings('appPickerPathHint');
+    }
+
     function renderAppList(filter = '') {
+        showPath();
         const typed = normaliseTypedName(filter);
         const lowerFilter = (isWindows ? typed : filter).toLowerCase();
         const source = browsedApps.length > 0 ? [...browsedApps, ...apps] : apps;
@@ -119,18 +127,17 @@ export async function openInstalledAppsPicker() {
             const checkedAttr = isChecked ? ' checked' : '';
             const disabledAttr = alreadyAdded ? ' disabled' : '';
             const dimStyle = alreadyAdded ? ' style="opacity: 0.5;"' : '';
-            const processLine = sameAppPickerName(app.display_name, app.process_name)
-                ? ''
-                : `<div class="app-picker-item-process">${escapeHtml(app.process_name)}</div>`;
 
             return `<label class="app-picker-item${checkedClass}"${dimStyle}>
                 <input type="checkbox" data-process="${escapeHtml(app.process_name)}"${checkedAttr}${disabledAttr}>
-                <div class="app-picker-item-info">
-                    <div class="app-picker-item-name">${escapeHtml(app.display_name)}</div>
-                    ${processLine}
-                </div>
+                <div class="app-picker-item-name">${escapeHtml(app.display_name)}</div>
             </label>`;
         }).join('');
+
+        [...listEl.children].forEach((row, i) => {
+            row.addEventListener('mouseenter', () => showPath(filtered[i].path));
+            row.addEventListener('focusin', () => showPath(filtered[i].path));
+        });
 
         // Attach checkbox handlers
         listEl.querySelectorAll('input[type="checkbox"]').forEach(cb => {
