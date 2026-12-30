@@ -896,6 +896,30 @@ export const screens = [
             await page.waitForSelector('body.enter-scheduler-modal-open');
         },
     },
+    // The line below the list shows the path of the app pointed at; a long one wraps.
+    ...[null, 'Notes', 'ms-teams'].map((pointAt, i) => ({
+        name: ['app-picker', 'app-picker-path', 'app-picker-path-long'][i],
+        fixture: fixtures.cardStates,
+        platform: 'mac',
+        prepare: async (page) => {
+            await page.evaluate(async () => {
+                const { tauriAPI } = await import('/tauri-api.js');
+                const { state } = await import('/state.js');
+                state.installedAppsCache = null;
+                tauriAPI.listInstalledApps = async () => [
+                    { display_name: 'Notes', process_name: 'Notes', path: '/System/Applications/Notes.app' },
+                    { display_name: 'Teams', process_name: 'ms-teams', path: 'C:\\Program Files\\WindowsApps\\MSTeams_24000.1.100.0_x64__8wekyb3d8bbwe\\ms-teams.exe' },
+                    { display_name: 'Voice Memos', process_name: 'VoiceMemos', path: '/System/Applications/VoiceMemos.app' },
+                ];
+            });
+            await page.click('.blocklist-card[data-id="bl-on"]', { position: { x: 30, y: 20 } });
+            await page.click('#editor-section-what-header');
+            await page.click('#modal-browse-apps-btn');
+            await page.waitForSelector('.app-picker-item');
+            if (pointAt) await page.hover(`#app-picker-list label:has([data-process="${pointAt}"])`);
+        },
+        clip: '#app-picker-modal .modal-content',
+    })),
     {
         // Desktop only: a name the installed-apps scan missed can be typed in.
         name: 'app-picker-typed-name',

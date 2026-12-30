@@ -268,3 +268,31 @@ test('a browsed macOS app listed under a translated name ticks that row', async 
     expect(document.querySelectorAll('#app-picker-list input[data-process="Notes"]')).toHaveLength(1);
     expect(row('Notes').checked).toBe(true);
 });
+
+test('the line below the list shows where the app you point at is installed', async () => {
+    document.getElementById('app-picker-modal').insertAdjacentHTML('beforeend', '<p id="app-picker-path"></p>');
+    const line = () => document.getElementById('app-picker-path').textContent;
+    state.installedAppsCache = [
+        { display_name: 'Mail', process_name: 'Mail', path: '/System/Applications/Mail.app' },
+        { display_name: 'Notes', process_name: 'Notes', path: '/System/Applications/Notes.app' },
+    ];
+    await openInstalledAppsPicker();
+    const hint = line();
+
+    row('Mail').closest('label').dispatchEvent(new Event('mouseenter'));
+    expect(line()).toBe('/System/Applications/Mail.app');
+    row('Notes').dispatchEvent(new Event('focusin', { bubbles: true }));
+    expect(line()).toBe('/System/Applications/Notes.app');
+
+    // A new search clears a path whose app may no longer be listed.
+    const search = document.getElementById('app-picker-search');
+    search.value = 'Photoshop';
+    search.dispatchEvent(new Event('input'));
+    expect(line()).toBe(hint);
+
+    // An app typed in by hand has no path, so it must not keep the last one's.
+    document.querySelector('.app-picker-add-typed').click();
+    row('Notes').dispatchEvent(new Event('focusin', { bubbles: true }));
+    row('Photoshop').dispatchEvent(new Event('focusin', { bubbles: true }));
+    expect(line()).toBe(hint);
+});
