@@ -77,15 +77,19 @@ pub(crate) async fn screentime_start_block<R: Runtime>(
 #[command]
 pub(crate) async fn screentime_clear_block<R: Runtime>(
     app: AppHandle<R>,
+    paused_block_ids: Option<Vec<String>>,
 ) -> Result<SuccessResponse> {
-    app.screentime().clear_block()
+    app.screentime()
+        .clear_block(ClearBlockRequest { paused_block_ids })
 }
 
 #[command]
 pub(crate) async fn screentime_clear_manual_block<R: Runtime>(
     app: AppHandle<R>,
+    paused_block_ids: Option<Vec<String>>,
 ) -> Result<SuccessResponse> {
-    app.screentime().clear_manual_block()
+    app.screentime()
+        .clear_manual_block(ClearBlockRequest { paused_block_ids })
 }
 
 #[command]

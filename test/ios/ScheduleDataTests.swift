@@ -42,7 +42,26 @@ struct ScheduleDataTests {
         entry.isActiveNow(now: entry.startCallbackEvaluationTime(now: now))
     }
 
+    private static func checkOrphanedManualRestarts() {
+        let suite = "ManualRestartsTest.\(UUID())"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let marker = Data([1])
+        defaults.set(marker, forKey: resumePayloadKeyPrefix + "saved-pause")
+        defaults.set(marker, forKey: resumePayloadKeyPrefix + "removed-block")
+        defaults.set(marker, forKey: multiScheduleDataKey)
+
+        let removed = SharedManualBlockStore.removeOrphanedResumePayloads(retaining: ["saved-pause"], defaults: defaults)
+        check(removed == ["removed-block"] && defaults.data(forKey: resumePayloadKeyPrefix + "removed-block") == nil,
+              "a removed block's restart is dropped")
+        check(defaults.data(forKey: resumePayloadKeyPrefix + "saved-pause") == marker,
+              "a saved timed pause keeps its restart")
+        check(defaults.data(forKey: multiScheduleDataKey) == marker, "schedules are left alone")
+    }
+
     static func main() {
+        checkOrphanedManualRestarts()
+
         let allow = ScheduleBlockData(domains: ["docs.invalid"], appTokenData: ["token"],
                                       categoryTokenData: [], days: nil, mode: "allowlist")
         let deny = ScheduleBlockData(domains: ["docs.invalid"], appTokenData: ["token"],

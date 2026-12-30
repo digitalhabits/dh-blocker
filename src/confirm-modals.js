@@ -9,7 +9,7 @@ import { allowDeadline } from './allow-expiry.js';
 import { ALWAYS_ON_END_TIME, ensureIOSBlocklistSelectionReady, getBlocklistIOSPayload, getBlocklistIOSScreenTimeSelection, getBlocklistModalLockedApps, getBlocklistRegularApps, isAllowlistBlocklist, isBlockAlwaysOn, formatSpaceTitleLabel } from './blocklist-utils.js';
 import { DEFAULT_OVERRIDE_WORDS, getMaxOverrideCountForType, getMaxOverrideWords, getMinOverrideCountForType, getOverrideWordsSliderMax, getOverrideEstimatedMinutes, migrateOverrideDifficultyToWords, normalizeCustomOverrideText, normalizeOverrideCount, normalizeOverrideType } from './override-challenge.js';
 import { reportIOSScheduleSyncFailure, syncIOSSchedules } from './schedule-engine.js';
-import { saveData, syncBlockingState } from './persistence.js';
+import { applyBlockingState, runIOSOperation, saveData, syncBlockingState } from './persistence.js';
 import { layoutOverlappingBlocks, render, renderScheduleAlwaysOnRow, renderWeekBlocks } from './render.js';
 import { isBlocklistEditFrictionRequired,renderBlocklists, truncateBlocklistName } from './blocklists.js';
 import { areSegmentsEqual, getSelectedSchedule, canEditScheduleBetweenBlocks } from './schedule-editor.js';
@@ -1020,7 +1020,11 @@ export function deselectBlocklist() {
  * confirmation step — the effort barrier is on the way out, not in. Returns
  * true on success; failures alert and leave the data untouched.
  */
-export async function startManualBlock(blocklistId) {
+export function startManualBlock(blocklistId) {
+    return runIOSOperation(() => applyManualStart(blocklistId));
+}
+
+async function applyManualStart(blocklistId) {
     const blocklist = state.appData.blocklists.find(bl => bl.id === blocklistId);
     if (!blocklist) return false;
 
@@ -1036,8 +1040,6 @@ export async function startManualBlock(blocklistId) {
         endTime: allow ? allowDeadline(state.appData, startTime) : ALWAYS_ON_END_TIME,
         isAlwaysOn: !allow,
     };
-
-    let result = { success: true };
 
     if (state.isIOS) {
         if (!state.screentimeAuthorized) {
@@ -1055,34 +1057,27 @@ export async function startManualBlock(blocklistId) {
             }
             updateOnboardingVisibility();
         }
-        try {
-            state.appData.activeBlocks.push(block);
-            state.activatedBlockIds.add(block.id);
-            const updateResult = await syncBlockingState();
-            if (!updateResult.success) {
-                state.appData.activeBlocks = state.appData.activeBlocks.filter(b => b.id !== block.id);
-                state.activatedBlockIds.delete(block.id);
-                result = { success: false, error: updateResult.error || 'Failed to update blocking' };
-            } else {
-                result = { success: true };
-            }
-        } catch (err) {
-            state.appData.activeBlocks = state.appData.activeBlocks.filter(b => b.id !== block.id);
-            state.activatedBlockIds.delete(block.id);
-            result = { success: false, error: err.toString() };
+        // Record the block only once Screen Time enforces it.
+        const result = await applyBlockingState({ activeBlocks: [...state.appData.activeBlocks, block] });
+        if (!result.success) {
+            alert('Could not start block: ' + (result.error || 'Unknown error'));
+            return false;
         }
-    } else {
-        // Desktop backends pick up the block from the saved app data.
-        state.appData.activeBlocks.push(block);
-        state.activatedBlockIds.add(block.id);
     }
 
-    if (!result.success) {
-        if (!result.cancelled) alert('Could not start block: ' + (result.error || 'Unknown error'));
+    // Desktop backends pick up the block from the saved app data.
+    state.appData.activeBlocks.push(block);
+    state.activatedBlockIds.add(block.id);
+    try {
+        await saveData();
+    } catch (error) {
+        if (!state.isIOS) throw error;
+        state.appData.activeBlocks = state.appData.activeBlocks.filter(b => b.id !== block.id);
+        state.activatedBlockIds.delete(block.id);
+        await applyBlockingState();
+        alert('Could not start block: ' + (error?.message || String(error)));
         return false;
     }
-
-    await saveData();
     await updateBlockedApps();
     render();
     refreshSelectedBlocklistUi();
@@ -1483,12 +1478,20 @@ export async function cancelIOSRestart(block) {
 }
 
 /** Turn a paused Manual space back on. No challenge: this falls toward blocking. */
-export async function resumePausedBlock(block) {
+export function resumePausedBlock(block) {
+    return runIOSOperation(() => applyManualResume(block));
+}
+
+async function applyManualResume(block) {
     if (!block) return false;
+    const pause = { isPaused: block.isPaused, pauseEndTime: block.pauseEndTime };
     if (state.isIOS) {
         // Keep the pause and its wake-up until Screen Time accepts the replacement.
-        if (block.endTime <= Date.now()) return false;
-        const result = await syncBlockingState({ resuming: block });
+        // The space may have been deleted or stopped while this waited its turn.
+        if (block.endTime <= Date.now() || !state.appData.activeBlocks.includes(block)) return false;
+        const result = await applyBlockingState({
+            activeBlocks: state.appData.activeBlocks.map(b => b === block ? { ...block, isPaused: false } : b),
+        });
         if (!result.success) {
             alert(tSettingsFmt('iosScreentimeFailedNoteFmt', { error: result.error }));
             return false;
@@ -1496,8 +1499,17 @@ export async function resumePausedBlock(block) {
     }
     delete block.isPaused;
     delete block.pauseEndTime;
+    try {
+        await saveData();
+    } catch (error) {
+        if (!state.isIOS) throw error;
+        // The saved data still says paused, so keep its automatic restart booked.
+        Object.assign(block, pause);
+        await applyBlockingState();
+        alert(tSettingsFmt('iosScreentimeFailedNoteFmt', { error: error?.message || String(error) }));
+        return false;
+    }
     await cancelIOSRestart(block);
-    await saveData();
     await syncIOSSchedules();
     if (!state.isIOS) await syncBlockingState();
     await updateBlockedApps();
@@ -1528,7 +1540,12 @@ export async function resumePausedSchedule(schedule) {
  * layer for what actually happened. Returns that outcome, or null when
  * nothing was running or iOS could not register automatic restart.
  */
-export async function stopFocusSpaceTarget({ block = null, schedule = null, minutes = null } = {}) {
+export function stopFocusSpaceTarget(target = {}) {
+    return runIOSOperation(() => applyFocusSpaceStop(target));
+}
+
+async function applyFocusSpaceStop({ block = null, schedule = null, minutes = null }) {
+    if (state.isIOS && block && !state.appData.activeBlocks.includes(block)) return null;
     const blocklistId = schedule?.blocklistId ?? block?.blocklistId ?? null;
     const blocklist = state.appData.blocklists.find(bl => bl.id === blocklistId) || null;
     const unlockMinutes = normalizeUnlockMinutes(minutes ?? getLastBreakMinutes(state.appData.settings));
@@ -1589,7 +1606,7 @@ export async function stopFocusSpaceTarget({ block = null, schedule = null, minu
                 console.error('[iOS] Failed to resync schedules after resume registration failure:', error);
             }
             try {
-                await syncBlockingState();
+                await applyBlockingState();
             } catch (error) {
                 console.error('[iOS] Failed to reapply blocking after resume registration failure:', error);
             }
@@ -1663,7 +1680,7 @@ export async function stopFocusSpaceTarget({ block = null, schedule = null, minu
     if (state.isIOS && block) {
         // Replace the manual policy in one call. Clearing first would
         // drop other spaces if Screen Time refuses the replacement.
-        const result = await syncBlockingState({ isManualStop: true });
+        const result = await applyBlockingState({ isManualStop: true });
         if (!result.success) {
             // Revocation disables shields. Keep a confirmed permanent stop in
             // saved data so reauthorising cannot bring that block back.
@@ -1707,8 +1724,8 @@ export async function stopFocusSpaceTarget({ block = null, schedule = null, minu
         // This stop's pause is saved and its restart booked; only another space failed.
         await reportIOSScheduleSyncFailure(scheduleSync.error);
     }
-    // syncBlockingState skips paused blocks' domains.
-    await syncBlockingState();
+    // applyBlockingState skips paused blocks' domains.
+    await applyBlockingState();
     await updateBlockedApps();
 
     return outcome;

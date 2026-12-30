@@ -78,6 +78,12 @@ class StartBlockArgs: Decodable {
     let allowlistBlocklistColorHex: String?
     let allowlistBlockStartMs: Double?
     let allowlistBlockEndMs: Double?
+    /// When present, cancel every manual restart not listed here.
+    let pausedBlockIds: [String]?
+}
+
+class ClearBlockArgs: Decodable {
+    let pausedBlockIds: [String]?
 }
 
 class ScheduleBlockArgs: Decodable {
@@ -949,6 +955,7 @@ class ScreentimePlugin: Plugin {
             return
         }
         let args = try invoke.parseArgs(StartBlockArgs.self)
+        cancelOrphanedManualRestarts(retaining: args.pausedBlockIds)
         
         let allowedDomains = args.allowedDomains ?? []
         let allowedAppTokenData = args.allowedAppTokenData ?? []
@@ -1052,8 +1059,17 @@ class ScreentimePlugin: Plugin {
     /// manual half of the shield snapshot. The named "schedule" store is left
     /// alone so a running schedule keeps enforcing.
     @objc public func clearManualBlock(_ invoke: Invoke) throws {
+        let args = try invoke.parseArgs(ClearBlockArgs.self)
+        cancelOrphanedManualRestarts(retaining: args.pausedBlockIds)
         clearManualChannel()
         invoke.resolve(["success": true])
+    }
+
+    private func cancelOrphanedManualRestarts(retaining blockIds: [String]?) {
+        guard let blockIds else { return }
+        let orphaned = SharedManualBlockStore.removeOrphanedResumePayloads(retaining: Set(blockIds))
+            .map { DeviceActivityName("redd-block-resume-\($0)") }
+        if !orphaned.isEmpty { center.stopMonitoring(orphaned) }
     }
 
     private func clearManualChannel() {
@@ -1092,6 +1108,10 @@ class ScreentimePlugin: Plugin {
     }
 
     @objc public func clearBlock(_ invoke: Invoke) throws {
+        // Also runs when the only block is on a timed break, whose restart must
+        // survive: cancel restarts only when the caller says which to keep.
+        let args = try invoke.parseArgs(ClearBlockArgs.self)
+        cancelOrphanedManualRestarts(retaining: args.pausedBlockIds)
         clearManualChannel()
 
         // Both stores, for a complete "stop everything" action.
