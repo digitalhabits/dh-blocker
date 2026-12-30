@@ -62,6 +62,8 @@ plus platform-relevant tags; strips markdown).
   still a choice in Settings.
 - [ios] The Screen Time screen now says what the permission is for, and has its
   own title instead of a second “Welcome”.
+- [desktop] The help pictures for Chrome, Edge and Firefox show the Focus
+  extension under its current name.
 
 ## v3.14.0
 
