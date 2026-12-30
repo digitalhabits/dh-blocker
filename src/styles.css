@@ -298,15 +298,7 @@ body.ios {
 
 body.ios {
     padding-top: env(safe-area-inset-top, 20px);
-    --app-footer-pad-top: 10px;
-    --app-footer-pad-bottom: 10px;
-    --app-footer-text-line: calc(13px * 1.25);
-    /* The footer is hidden (see .footer), so it takes no room: only the
-       home-indicator inset stays in --app-footer-height. */
-    --app-footer-chrome-height: 0px;
-    --app-footer-height: calc(
-        var(--app-footer-chrome-height) + env(safe-area-inset-bottom, 0px)
-    );
+    --app-footer-height: env(safe-area-inset-bottom, 0px);
 }
 
 body.ios .main-content {
@@ -404,15 +396,6 @@ body.handset-device #settings-modal .settings-row-control:has(.language-picker) 
 body.handset-device #settings-modal .language-picker-trigger .language-picker-code{
     overflow: visible;
     text-overflow: clip;
-}
-
-/* iPad only — iPhone landscape is often ≥768px wide; must not use iPad padding */
-@media (min-width: 768px) {
-    body.ios:not(.ios-phone){
-        --app-footer-pad-top: 12px;
-        --app-footer-pad-bottom: 12px;
-        --app-footer-text-line: 16.25px;
-    }
 }
 
 /* Any row of buttons/inputs that doesn't wrap can force the whole page
@@ -11974,47 +11957,43 @@ body.ios .override-challenge .challenge-input:focus{
 }
 
 /* Schedule override options */
-/* Footer: "Made with ♥ by digitalhabits.org". Hidden in the app, as in
-   To-Do; the welcome and EULA screens keep their own footers. The room it
-   took is gone too (.app-container's bottom padding, and on iOS
-   --app-footer-chrome-height). */
-.footer{
-    position: fixed;
-    bottom: 0;
-    left: 0;
-    right: 0;
-    z-index: 10;
-    display: none;
-    justify-content: center;
+/* Last on the main page: at the bottom of the window when there is room,
+   after everything else when the page scrolls. */
+.support-link{
+    display: inline-flex;
     align-items: center;
-    padding: 0 8px 2px;
+    align-self: center;
+    flex-shrink: 0;
+    gap: 6px;
+    margin-top: auto;
+    padding: 12px 8px;
     font-size: 13px;
     color: var(--text-muted);
+    text-decoration: none;
 }
 
-.footer-text{
-    text-align: center;
-    font-size: 13px;
-    padding-bottom: 2px;
+/* .app-container already leaves room for the home indicator, so skip the
+   second inset in .main-content. */
+body.ios .support-link{
+    margin-bottom: calc(-1 * var(--app-footer-height));
 }
 
-body.handset-device .footer,
-body.handset-device .footer-text{
-    font-size: 13px;
-    line-height: 1.25;
+.support-link:hover{
+    text-decoration: underline;
 }
 
-body.ios .footer {
-    padding:
-        var(--app-footer-pad-top)
-        max(14px, env(safe-area-inset-left, 0px))
-        calc(var(--app-footer-pad-bottom) + env(safe-area-inset-bottom, 0px))
-        max(14px, env(safe-area-inset-right, 0px));
-    background: var(--container-bg);
+.support-link svg{
+    flex-shrink: 0;
+    width: 13px;
+    height: 13px;
+    fill: none;
+    stroke: var(--accent-color);
+    stroke-width: 2.4;
+    stroke-linejoin: round;
 }
 
-body.ios .footer-text {
-    padding-bottom: 0;
+.support-link:hover svg{
+    fill: var(--accent-color);
 }
 
 .settings-top-btn{
@@ -14136,20 +14115,6 @@ body.dark-mode #editor-discard-modal .modal-btn.cancel-btn:hover{
     border-color: var(--border-color);
     color: var(--text-muted);
     background: transparent;
-}
-
-.footer a{
-    color: inherit;
-    text-decoration: none;
-    font-weight: normal;
-}
-
-.footer a:hover{
-    text-decoration: underline;
-}
-
-.footer .heart{
-    color: #ef4444;
 }
 
 /* Hidden utility */
