@@ -48,6 +48,11 @@ plus platform-relevant tags; strips markdown).
   just because closing browsers that bypass blocking is turned off. You can
   still turn it on in Settings.
 
+### Fixes & Polish
+
+- A small link at the bottom of the main page, “Support the Centre for Digital
+  Habits”, opens digitalhabits.org/support in your browser.
+
 ## v3.14.0
 
 This update comes with some useful new features, design improvements, and under-the-hood improvements.

@@ -1457,13 +1457,7 @@ export function applySettingsLanguage() {
     setText('schedule-strictness-label', `${tSettings('scheduleStrictnessLabel')}${tSettings('stopScheduleMetaColon')}`);
     // The option titles and descriptions are mode-aware: updateBlocklistModalModeLabels below.
     setText('schedule-panel-overlay-label', tSettings('scheduleActiveOverlayLabel'));
-    setText('footer-made-with', tSettings('madeWith'));
-    setText('footer-by', tSettings('by'));
-    const footerOrgLink = document.getElementById('footer-org-link');
-    if (footerOrgLink) {
-        footerOrgLink.textContent = tSettings('footerOrgLabel');
-        footerOrgLink.href = tSettings('footerOrgUrl');
-    }
+    setText('support-link-label', tSettings('supportLink'));
     const setPlaceholder = (id, text) => {
         const el = document.getElementById(id);
         if (el) el.placeholder = text;
