@@ -1,13 +1,13 @@
-import { describe, expect, it } from 'vitest';
-import { place, summary } from '../../src/allow-indicator.js';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { place, renderIndicator, summary } from '../../src/allow-indicator.js';
 import { SETTINGS_TRANSLATIONS } from '../../src/i18n.js';
+import { state } from '../../src/state.js';
 
 const { en, da } = SETTINGS_TRANSLATIONS;
 
 describe('allow window summary', () => {
     it.each([
         [null, ['Claude'], 'All websites and Claude'],
-        [null, ['Claude.exe'], 'All websites and Claude'],
         [null, ['Claude', 'Notes'], 'All websites and 2 apps'],
         [['work.org'], null, 'work.org and all apps'],
         [['a.org', 'b.org'], ['Notes'], '2 websites and Notes'],
@@ -20,6 +20,32 @@ describe('allow window summary', () => {
 
     it('reads naturally in Danish', () => {
         expect(summary({ websites: null, apps: ['Claude'] }, da)).toBe('Alle hjemmesider og Claude');
+    });
+});
+
+describe('allow window list', () => {
+    const payload = { language: 'en', names: ['Work'], websites: null, apps: ['prl_client_app', 'Claude.exe'], websites_blocked_by: [], apps_blocked_by: [] };
+    const list = () => document.getElementById('list');
+
+    beforeEach(() => {
+        document.body.innerHTML = '<button id="toggle"><span id="toggle-label"></span></button><button id="dismiss"></button><main id="list"></main>';
+        state.installedAppsCache = [{ display_name: 'Parallels Desktop', process_name: 'prl_client_app' }];
+    });
+    afterEach(() => { state.installedAppsCache = null; });
+
+    it('shows apps by the names they were picked by', () => {
+        renderIndicator(payload);
+        expect([...list().querySelectorAll('.chip')].map((el) => el.textContent)).toEqual(['All websites', 'Claude', 'Parallels Desktop']);
+        expect(list().querySelector('.note')).toBeNull();
+        renderIndicator({ ...payload, apps: ['prl_client_app'] });
+        expect(document.getElementById('toggle-label').textContent).toBe('All websites and Parallels Desktop');
+    });
+
+    it('names the focus spaces that block some of the websites', () => {
+        const spaces = [{ name: 'No Social Media', emoji: '🎯' }, { name: 'News', emoji: '📰' }];
+        renderIndicator({ ...payload, websites_blocked_by: spaces });
+        expect(list().querySelector('.note').textContent).toBe('except those blocked by 🎯\u00a0No Social Media and 📰\u00a0News');
+        expect([...list().querySelectorAll('.note i')].map((el) => el.textContent)).toEqual(['🎯\u00a0No Social Media', '📰\u00a0News']);
     });
 });
 

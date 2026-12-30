@@ -14,14 +14,21 @@ mod grab_cursor;
 
 const LABEL: &str = "allow-indicator";
 
+#[derive(Serialize, Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct Space {
+    name: Option<String>,
+    emoji: Option<String>,
+}
+
 #[derive(Serialize, Clone)]
 struct Indicator {
     names: BTreeSet<String>,
     // None means unrestricted by allow mode. An empty set means every entry lost to a block.
     websites: Option<BTreeSet<String>>,
     apps: Option<BTreeSet<String>>,
-    blocked_sites: bool,
-    blocked_apps: bool,
+    // The other focus spaces that block some.
+    websites_blocked_by: BTreeSet<Space>,
+    apps_blocked_by: BTreeSet<Space>,
     language: Option<String>,
     theme: Option<String>,
 }
@@ -37,11 +44,13 @@ fn snapshot(path: &Path) -> Option<Indicator> {
     if !accepted || settings["showAllowIndicator"] == false {
         return None;
     }
-    let (blocked_sites, blocks) = native_host::derive_payload(path);
+    let (_, blocks) = native_host::derive_payload(path);
     let mut names = BTreeSet::new();
     let mut websites = BTreeSet::new();
     let mut apps = BTreeSet::new();
     let mut blocked_apps = BTreeSet::new();
+    let mut websites_blocked_by = BTreeSet::new();
+    let mut apps_blocked_by = BTreeSet::new();
     for block in &blocks {
         if native_host::blocklist_mode_is_allowlist(&block.mode) {
             if !block.domains.is_empty() || !block.apps.is_empty() {
@@ -51,6 +60,16 @@ fn snapshot(path: &Path) -> Option<Indicator> {
             apps.extend(block.apps.iter().cloned());
         } else {
             blocked_apps.extend(block.apps.iter().map(|a| a.to_ascii_lowercase()));
+            let space = Space {
+                name: block.name.clone(),
+                emoji: block.emoji.clone(),
+            };
+            if !block.domains.is_empty() {
+                websites_blocked_by.insert(space.clone());
+            }
+            if !block.apps.is_empty() {
+                apps_blocked_by.insert(space);
+            }
         }
     }
     if websites.is_empty() && apps.is_empty() {
@@ -64,8 +83,8 @@ fn snapshot(path: &Path) -> Option<Indicator> {
         names,
         websites: limit_websites.then_some(websites),
         apps: limit_apps.then_some(apps),
-        blocked_sites: !blocked_sites.is_empty(),
-        blocked_apps: !blocked_apps.is_empty(),
+        websites_blocked_by,
+        apps_blocked_by,
         language: settings["language"].as_str().map(String::from),
         theme: settings["themeMode"].as_str().map(String::from),
     })
@@ -180,7 +199,7 @@ mod tests {
             "settings": {},
             "blocklists": [
                 {"id":"a","name":"Work","mode":"allowlist","websites":["work.org","a.blocked.org"],"apps":["Mail"]},
-                {"id":"b","mode":"blocklist","websites":["blocked.org"],"apps":["mail"]}
+                {"id":"b","name":"News","emoji":"📰","mode":"blocklist","websites":["blocked.org"],"apps":["mail"]}
             ],
             "activeBlocks": [{"blocklistId":"a","endTime":9999999999999u64},{"blocklistId":"b","endTime":9999999999999u64}]
         });
@@ -199,11 +218,19 @@ mod tests {
         let state = read(&data).unwrap();
         assert_eq!(state.websites.unwrap(), BTreeSet::from(["work.org".into()]));
         assert!(state.apps.unwrap().is_empty());
-        // The "except…" footnote appears only while a blocklist actually blocks sites.
-        assert!(state.blocked_sites && state.blocked_apps);
+        // Named only while that space actually blocks something.
+        let news = BTreeSet::from([Space {
+            name: Some("News".into()),
+            emoji: Some("📰".into()),
+        }]);
+        assert_eq!(state.websites_blocked_by, news);
+        assert_eq!(state.apps_blocked_by, news);
+        data["blocklists"][1]["apps"] = json!([]);
+        assert!(read(&data).unwrap().apps_blocked_by.is_empty());
+        data["blocklists"][1]["apps"] = json!(["mail"]);
         data["activeBlocks"][1]["endTime"] = json!(1);
         let state = read(&data).unwrap();
-        assert!(!state.blocked_sites && !state.blocked_apps);
+        assert!(state.websites_blocked_by.is_empty() && state.apps_blocked_by.is_empty());
         data["activeBlocks"][1]["endTime"] = json!(9999999999999u64);
         data["blocklists"][0]["apps"] = json!([]);
         assert!(read(&data).unwrap().apps.is_none());

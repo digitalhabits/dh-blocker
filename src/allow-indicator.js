@@ -1,5 +1,8 @@
 import { LogicalSize, PhysicalPosition, currentMonitor, getCurrentWindow } from '@tauri-apps/api/window';
+import { invoke } from '@tauri-apps/api/core';
+import { formatSpaceTitleLabel, uniqueBlockedAppDisplayNames } from './blocklist-utils.js';
 import { SETTINGS_TRANSLATIONS } from './i18n.js';
+import { state } from './state.js';
 
 const MAX_WIDTH = 300;
 const HEADER_HEIGHT = 40;
@@ -72,7 +75,7 @@ async function fit(win) {
 export function summary({ websites, apps }, t) {
     const part = (items, all, none, many) => items === null ? all
         : items.length === 0 ? none
-            : items.length === 1 ? items[0].replace(/\.exe$/i, '')
+            : items.length === 1 ? items[0]
                 : many.replace('{n}', items.length);
     return t.allowIndicatorSummary
         .replace('{websites}', () => part(websites, t.allowIndicatorAllWebsites, t.allowIndicatorNoWebsites, t.allowIndicatorCountWebsites))
@@ -102,7 +105,9 @@ function makeDraggable(win, header) {
     }, true);
 }
 
-function renderIndicator(payload) {
+export function renderIndicator({ apps: appNames, ...payload }) {
+    // By the names used in the editor, not those of the executables.
+    const apps = appNames && uniqueBlockedAppDisplayNames(appNames).sort((a, b) => a.localeCompare(b));
     const preferred = payload.language || navigator.language;
     const lang = SETTINGS_TRANSLATIONS[preferred] ? preferred
         : preferred.startsWith('zh') ? 'zh-CN' : preferred.startsWith('da') ? 'da' : 'en';
@@ -112,16 +117,15 @@ function renderIndicator(payload) {
     document.documentElement.style.colorScheme = theme ?? 'light dark';
     if (theme) document.documentElement.dataset.theme = theme;
     else delete document.documentElement.dataset.theme;
-    const label = summary(payload, t);
+    const label = summary({ websites: payload.websites, apps }, t);
     document.getElementById('toggle-label').textContent = label;
     document.getElementById('toggle').title = [payload.names.join(' · '), label].filter(Boolean).join(': ');
     document.getElementById('dismiss').setAttribute('aria-label', t.allowIndicatorDismiss);
     const list = document.getElementById('list');
     list.replaceChildren();
-    let excepted = false;
-    for (const [items, icon, heading, all, blocked, empty] of [
-        [payload.websites, ICON_WEBSITES, t.allowIndicatorWebsitesHeading, t.allowIndicatorAllWebsites, payload.blocked_sites, t.allowIndicatorNoWebsitesLeft],
-        [payload.apps, ICON_APPS, t.allowIndicatorAppsHeading, t.allowIndicatorAllApps, payload.blocked_apps, t.allowIndicatorNoAppsLeft],
+    for (const [items, icon, heading, all, blockedBy, empty] of [
+        [payload.websites, ICON_WEBSITES, t.allowIndicatorWebsitesHeading, t.allowIndicatorAllWebsites, payload.websites_blocked_by, t.allowIndicatorNoWebsitesLeft],
+        [apps, ICON_APPS, t.allowIndicatorAppsHeading, t.allowIndicatorAllApps, payload.apps_blocked_by, t.allowIndicatorNoAppsLeft],
     ]) {
         const row = document.createElement('section');
         row.className = 'row';
@@ -131,8 +135,8 @@ function renderIndicator(payload) {
         const chips = document.createElement('div');
         chips.className = 'chips';
         if (items === null) {
-            chips.append(chip(all + (blocked ? '*' : ''), 'chip'));
-            excepted ||= blocked;
+            chips.append(chip(all, 'chip'));
+            if (blockedBy.length > 0) chips.append(exception(blockedBy, lang, t));
         } else if (items.length === 0) {
             const none = document.createElement('p');
             none.className = 'empty';
@@ -144,12 +148,22 @@ function renderIndicator(payload) {
         row.append(chips);
         list.append(row);
     }
-    if (excepted) {
-        const note = document.createElement('p');
-        note.className = 'note';
-        note.textContent = t.allowIndicatorExceptNote;
-        list.append(note);
-    }
+}
+
+// "except those blocked by 🎯 No Social Media", with the name in italics to mark
+// it as a focus space.
+function exception(spaces, lang, t) {
+    const note = document.createElement('p');
+    note.className = 'note';
+    const [before, after] = t.allowIndicatorExcept.split('{spaces}');
+    const labels = new Intl.ListFormat(lang).formatToParts(spaces.map(formatSpaceTitleLabel));
+    note.append(before, ...labels.map(({ type, value }) => {
+        if (type === 'literal') return value;
+        const name = document.createElement('i');
+        name.textContent = value.replace(' ', '\u00a0'); // The emoji stays with the name.
+        return name;
+    }), after);
+    return note;
 }
 
 function chip(text, className) {
@@ -178,6 +192,8 @@ async function init() {
         }
     };
     document.getElementById('dismiss').onclick = () => win.destroy();
+    // Without this list the names of the executables have to do.
+    state.installedAppsCache = await invoke('list_installed_apps').catch(() => null);
     let previous;
     await win.listen('allow-indicator', async ({ payload }) => {
         const key = JSON.stringify(payload);
