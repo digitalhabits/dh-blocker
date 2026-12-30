@@ -991,7 +991,7 @@ export function applyMigrationOverlayStaticCopy() {
     setText('migration-back-btn', tSettings('eulaBackBtn'));
     syncMigrationPostBackButtonVisibility();
     setText('enforcement-toggle-headline-text', tSettings('migrationEnforcementHeadline'));
-    void applyEnforcementDescCopy(state.lastMigrationBrowserState);
+    applyEnforcementDescCopy();
     setText('enforcement-toggle-disable-note-text', tSettings('migrationEnforcementDisableNote'));
     void updateAllEnforcementToggleLocks();
     setText('settings-enforcement-heading', tSettings('settingsEnforcementHeading'));
@@ -1649,7 +1649,7 @@ export function applySettingsLanguage() {
         }
     }
     setText('settings-enforcement-row-label', tSettings('settingsEnforcementRowLabel'));
-    void applyEnforcementDescCopy(state.lastMigrationBrowserState);
+    applyEnforcementDescCopy();
     setText('settings-setup-btn-label', tSettings('settingsSetupBtn'));
     setText('settings-diagnostics-btn-label', tSettings('settingsDiagnosticsBtn'));
     setText('diagnostics-modal-title', tSettings('diagnosticsModalTitle'));

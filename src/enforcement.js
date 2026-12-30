@@ -2061,7 +2061,7 @@ function appendBrowserExtensionSetup(row, key, entry, browser, status) {
 
 export function renderBrowserInstallButtons(state, { force = false } = {}) {
     appState.lastMigrationBrowserState = state;
-    void applyEnforcementDescCopy(state);
+    applyEnforcementDescCopy();
     // Keep the header subtitle in sync with the live scan (the macOS
     // copy depends on whether Firefox is installed).
     syncMigrationPostHeader(state);
@@ -2217,7 +2217,7 @@ export async function updateBehaviourChangeBanner(state) {
     }
 
     lastOnboardingState = state;
-    void applyEnforcementDescCopy(state);
+    applyEnforcementDescCopy();
 
     if (appState.isMacOSDesktop) await refreshAutomationPermissionStatus({ force: true, launchProbe: false });
 
