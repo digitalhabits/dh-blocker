@@ -22,6 +22,8 @@ plus platform-relevant tags; strips markdown).
   you can use, such as “All websites and Claude”. It is only as wide as its
   text, you can drag it by any part of the bar, and near the bottom of the
   screen its list opens upwards.
+- [desktop] Apps you install while Blocker is running now show up when you
+  choose apps, without restarting Blocker.
 - On desktop and iPad, the Week Schedule is now folded away. Click its title
   to open it. It stays the way you left it.
 

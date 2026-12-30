@@ -5,7 +5,8 @@ const pushModalUndo = vi.fn();
 
 vi.mock('../../src/tauri-api.js', () => ({ tauriAPI }));
 vi.mock('../../src/app.js', () => ({ pushModalUndo }));
-vi.mock('../../src/blocking-platform.js', () => ({ ensureInstalledAppsCache: vi.fn(async () => {}) }));
+const ensureInstalledAppsCache = vi.fn(async () => {});
+vi.mock('../../src/blocking-platform.js', () => ({ ensureInstalledAppsCache }));
 
 const { state } = await import('../../src/state.js');
 const { canOfferTypedAppName, openInstalledAppsPicker } = await import('../../src/apps-picker.js');
@@ -212,4 +213,47 @@ test('Enter ticks and unticks the focused app', async () => {
     enter();
     expect(row('Slack').checked).toBe(false);
     expect(add.disabled).toBe(true);
+});
+
+describe('an app installed while Blocker is running', () => {
+    const game = { display_name: 'PvZ Replanted', process_name: 'PvZ Replanted' };
+    let finishScan;
+
+    beforeEach(() => {
+        ensureInstalledAppsCache.mockImplementation(({ refresh = false } = {}) => (refresh
+            ? new Promise((resolve) => {
+                finishScan = () => {
+                    state.installedAppsCache = [...state.installedAppsCache, game];
+                    resolve();
+                };
+            })
+            : Promise.resolve()));
+        return () => ensureInstalledAppsCache.mockImplementation(async () => {});
+    });
+
+    test('turns up in the open list and keeps the search and the ticks', async () => {
+        await openInstalledAppsPicker();
+        // The known apps are there without waiting for the scan.
+        row('Slack').click();
+        const search = document.getElementById('app-picker-search');
+        search.value = 'plan';
+        search.dispatchEvent(new Event('input'));
+        expect(row('PvZ Replanted')).toBeNull();
+
+        finishScan();
+        await vi.waitFor(() => expect(row('PvZ Replanted')).not.toBeNull());
+        expect(row('Slack')).toBeNull();
+        row('PvZ Replanted').click();
+        document.getElementById('app-picker-add-btn').click();
+        expect(window.modalApps.sort()).toEqual(['PvZ Replanted', 'Slack']);
+    });
+
+    test('does not redraw a list that was closed before the scan was done', async () => {
+        await openInstalledAppsPicker();
+        document.getElementById('app-picker-cancel-btn').click();
+        const before = document.getElementById('app-picker-list').innerHTML;
+        finishScan();
+        await new Promise((resolve) => setTimeout(resolve));
+        expect(document.getElementById('app-picker-list').innerHTML).toBe(before);
+    });
 });
