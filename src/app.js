@@ -1042,7 +1042,7 @@ export function applyEulaOnboardingLanguage() {
     document.getElementById('eula-how-we-count')?.classList.remove('hidden');
 
     const blurb = document.getElementById('eula-project-blurb');
-    if (blurb) blurb.innerHTML = tSettings('eulaProjectBlurb');
+    if (blurb) blurb.innerHTML = tSettings('welcomeFooter1Html');
 
     const footer1 = document.getElementById('eula-onboarding-footer-1');
     if (footer1) footer1.innerHTML = tSettings('welcomeFooter1Html');
@@ -1066,7 +1066,7 @@ export function applyIosScreentimeOnboardingLanguage() {
     if (icon) icon.setAttribute('alt', tSettings('eulaWelcomeIconAlt'));
 
     const title = document.getElementById('ios-screentime-onboarding-title');
-    if (title) title.innerHTML = tSettings('welcomeOnboardingTitle');
+    if (title) title.textContent = tSettings('iosScreentimeOnboardingTitle');
 
     const body = document.getElementById('ios-screentime-onboarding-body');
     if (body) body.textContent = tSettings('iosScreentimeOnboardingBody');
@@ -1076,8 +1076,9 @@ export function applyIosScreentimeOnboardingLanguage() {
         grantBtn.textContent = tSettings('iosScreentimeGrantBtn');
     }
 
+    // Empty until access is denied or fails (the grant button's handler).
     const note = document.getElementById('ios-screentime-onboarding-note');
-    if (note) note.innerHTML = tSettings('eulaProjectBlurb');
+    if (note) note.textContent = '';
 }
 
 /** Welcome onboarding screen — localized in the same way as the EULA screen. */
