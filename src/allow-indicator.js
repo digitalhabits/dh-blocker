@@ -70,16 +70,20 @@ async function fit(win) {
     ]);
 }
 
+// The asterisk points to the exception in the list, so that the heading does not
+// promise too much when the list is closed.
+const starred = (all, blockedBy) => all + (blockedBy.length > 0 ? '*' : '');
+
 // One item goes by its name, several by their number. The check mark beside it
 // says "allowed".
-export function summary({ websites, apps }, t) {
-    const part = (items, all, none, many) => items === null ? all
+export function summary({ websites, apps, websites_blocked_by, apps_blocked_by }, t) {
+    const part = (items, all, blockedBy, none, many) => items === null ? starred(all, blockedBy)
         : items.length === 0 ? none
             : items.length === 1 ? items[0]
                 : many.replace('{n}', items.length);
     return t.allowIndicatorSummary
-        .replace('{websites}', () => part(websites, t.allowIndicatorAllWebsites, t.allowIndicatorNoWebsites, t.allowIndicatorCountWebsites))
-        .replace('{apps}', () => part(apps, t.allowIndicatorEveryApp, t.allowIndicatorNoApps, t.allowIndicatorCountApps));
+        .replace('{websites}', () => part(websites, t.allowIndicatorAllWebsites, websites_blocked_by, t.allowIndicatorNoWebsites, t.allowIndicatorCountWebsites))
+        .replace('{apps}', () => part(apps, t.allowIndicatorEveryApp, apps_blocked_by, t.allowIndicatorNoApps, t.allowIndicatorCountApps));
 }
 
 // The header drags the window, except from the close button. A plain click still
@@ -117,7 +121,7 @@ export function renderIndicator({ apps: appNames, ...payload }) {
     document.documentElement.style.colorScheme = theme ?? 'light dark';
     if (theme) document.documentElement.dataset.theme = theme;
     else delete document.documentElement.dataset.theme;
-    const label = summary({ websites: payload.websites, apps }, t);
+    const label = summary({ ...payload, apps }, t);
     document.getElementById('toggle-label').textContent = label;
     document.getElementById('toggle').title = [payload.names.join(' · '), label].filter(Boolean).join(': ');
     document.getElementById('dismiss').setAttribute('aria-label', t.allowIndicatorDismiss);
@@ -135,7 +139,7 @@ export function renderIndicator({ apps: appNames, ...payload }) {
         const chips = document.createElement('div');
         chips.className = 'chips';
         if (items === null) {
-            chips.append(chip(all, 'chip'));
+            chips.append(chip(starred(all, blockedBy), 'chip'));
             if (blockedBy.length > 0) chips.append(exception(blockedBy, lang, t));
         } else if (items.length === 0) {
             const none = document.createElement('p');
@@ -150,14 +154,14 @@ export function renderIndicator({ apps: appNames, ...payload }) {
     }
 }
 
-// "except those blocked by 🎯 No Social Media", with the name in italics to mark
+// "* except those blocked by 🎯 No Social Media", with the name in italics to mark
 // it as a focus space.
 function exception(spaces, lang, t) {
     const note = document.createElement('p');
     note.className = 'note';
     const [before, after] = t.allowIndicatorExcept.split('{spaces}');
     const labels = new Intl.ListFormat(lang).formatToParts(spaces.map(formatSpaceTitleLabel));
-    note.append(before, ...labels.map(({ type, value }) => {
+    note.append('* ', before, ...labels.map(({ type, value }) => {
         if (type === 'literal') return value;
         const name = document.createElement('i');
         name.textContent = value.replace(' ', '\u00a0'); // The emoji stays with the name.

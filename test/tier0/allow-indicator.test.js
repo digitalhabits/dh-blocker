@@ -15,11 +15,11 @@ describe('allow window summary', () => {
         [[], ['Notes'], 'No websites and Notes'],
         [['work.org'], [], 'work.org and no apps'],
     ])('%j + %j', (websites, apps, text) => {
-        expect(summary({ websites, apps }, en)).toBe(text);
+        expect(summary({ websites, apps, websites_blocked_by: [], apps_blocked_by: [] }, en)).toBe(text);
     });
 
     it('reads naturally in Danish', () => {
-        expect(summary({ websites: null, apps: ['Claude'] }, da)).toBe('Alle hjemmesider og Claude');
+        expect(summary({ websites: null, apps: ['Claude'], websites_blocked_by: [], apps_blocked_by: [] }, da)).toBe('Alle hjemmesider og Claude');
     });
 });
 
@@ -44,7 +44,9 @@ describe('allow window list', () => {
     it('names the focus spaces that block some of the websites', () => {
         const spaces = [{ name: 'No Social Media', emoji: '🎯' }, { name: 'News', emoji: '📰' }];
         renderIndicator({ ...payload, websites_blocked_by: spaces });
-        expect(list().querySelector('.note').textContent).toBe('except those blocked by 🎯\u00a0No Social Media and 📰\u00a0News');
+        expect(document.getElementById('toggle-label').textContent).toBe('All websites* and 2 apps');
+        expect(list().querySelector('.chip').textContent).toBe('All websites*');
+        expect(list().querySelector('.note').textContent).toBe('* except those blocked by 🎯\u00a0No Social Media and 📰\u00a0News');
         expect([...list().querySelectorAll('.note i')].map((el) => el.textContent)).toEqual(['🎯\u00a0No Social Media', '📰\u00a0News']);
     });
 });
