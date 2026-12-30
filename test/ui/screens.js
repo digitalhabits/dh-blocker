@@ -477,6 +477,21 @@ export const screens = [
         },
     },
     {
+        // An allow-only space on desktop has no schedule, so this section is text.
+        name: 'editor-allow-when',
+        fixture: {
+            ...fixtures.singleSchedule,
+            schedules: [],
+            blocklists: [{ ...fixtures.singleSchedule.blocklists[0], mode: 'allowlist' }],
+        },
+        platform: 'mac',
+        viewport: DESKTOP,
+        clip: '#time-picker-container',
+        prepare: async (page) => {
+            await page.click('#editor-section-when-header');
+        },
+    },
+    {
         // The expanded time row: start / end and the day circles (M T W T F S S).
         // weeklyOffPeak: one Weekly segment, not enforcing now, so the editor
         // renders it expanded and unlocked (a live schedule disables the row).
