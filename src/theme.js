@@ -62,7 +62,7 @@ export function setupTheme() {
             settingsModal.classList.remove('hidden');
             syncFooterZoomControl(getActiveUiZoomScale());
             resetSettingsEnforcementSection();
-            void applyEnforcementDescCopy(state.lastMigrationBrowserState);
+            applyEnforcementDescCopy();
             // Re-evaluate the in-app Uninstall button (Mac only): a
             // schedule could have fired since the modal was last open,
             // flipping the disabled state. Cheap; idempotent.

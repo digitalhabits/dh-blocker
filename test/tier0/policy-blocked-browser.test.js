@@ -215,7 +215,7 @@ describe('policy-blocked browsers on Windows', () => {
         expect(bannerHeadlineKey(browsers, ['chrome', 'edge'])).toBe('setupBrowsersBannerHeadline');
     });
 
-    test('the banner and enforcement are hidden only when every browser is on Automation', async () => {
+    test('the banner asks only for browser setup, never for auto-close, which is a choice', async () => {
         const { updateBehaviourChangeBanner } = await setUpWindows();
         const { state } = await import('../../src/state.js');
         const { invoke } = await import('@tauri-apps/api/core');
@@ -228,24 +228,30 @@ describe('policy-blocked browsers on Windows', () => {
         const hidden = () => ['behaviour-change-banner', 'enforcement-toggle-section', 'settings-enforcement-row', 'settings-grace-row']
             .map(id => document.getElementById(id).classList.contains('hidden'));
         const text = (id) => document.getElementById(id).textContent;
-        const show = async (methods) => {
+        const show = async (methods, browsers = { chrome: edge(), edge: edge() }) => {
             state.appData.settings.blockingMethods = methods;
-            await updateBehaviourChangeBanner({ browsers: { chrome: edge(), edge: edge() } });
+            await updateBehaviourChangeBanner({ browsers });
         };
         invoke.mockImplementation(async (cmd) => (cmd === 'get_enforcement_enabled' ? false : []));
 
         await show({ chrome: 'automation', edge: 'automation' });
         expect(hidden()).toEqual([true, true, true, true]);
 
+        // Set up, with auto-close off: nothing to ask for.
         await show({ chrome: 'automation', edge: 'extension' });
-        expect(hidden()).toEqual([false, false, false, false]);
-        expect(text('setup-banner-headline')).toBe('Finish setting up your browsers');
+        expect(hidden()).toEqual([true, false, false, false]);
         expect(text('enforcement-toggle-desc-text')).toContain('Only applies to browsers using the extension blocking mechanism.');
         expect(text('settings-enforcement-toggle-desc-text')).toContain('Only applies to browsers using the extension blocking mechanism.');
 
         await show({ chrome: 'extension', edge: 'extension' });
-        expect(hidden()).toEqual([false, false, false, false]);
+        expect(hidden()).toEqual([true, false, false, false]);
         expect(text('enforcement-toggle-desc-text')).not.toContain('Only applies');
+
+        // Without the extension, websites would not be blocked in Edge.
+        await show({ chrome: 'extension', edge: 'extension' }, { chrome: edge(), edge: edge({ profiles: [] }) });
+        expect(hidden()[0]).toBe(false);
+        expect(text('behaviour-change-text')).toContain('Edge');
+        expect(text('behaviour-change-text')).not.toContain('protection');
         invoke.mockImplementation(async () => []);
     });
 

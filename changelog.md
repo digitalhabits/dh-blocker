@@ -28,11 +28,14 @@ plus platform-relevant tags; strips markdown).
   choose apps, without restarting Blocker.
 - [macos] Apple’s own apps, such as Notes, Mail and Calendar, now show up when
   you choose apps. So do apps in subfolders of Applications.
+- [desktop] When you choose apps, pointing at one shows where it is installed.
 - [desktop] You now get a notification 2 minutes before a scheduled Focus Space
   starts, or comes back on after a break. You can turn this off in Settings.
 - Choosing what to block or allow is clearer. The website field now has its own
   plus and holds the ready-made lists, “Add apps” sits beside it, and what you
   chose reads as a sentence, such as “All apps are blocked except Notes”.
+- In Settings, exporting and importing blocklists and schedules is now under
+  “Manage”, and “Send anonymous usage count” is at the bottom, under “Admin”.
 - An Allow Focus Space with no websites listed now says “All websites” instead
   of “0 websites”.
 - [ios] The title when you edit a Focus Space now lines up with the buttons
@@ -41,6 +44,9 @@ plus platform-relevant tags; strips markdown).
   browser if blocking is bypassed” right away.
 - On desktop and iPad, the Week Schedule is now folded away. Click its title
   to open it. It stays the way you left it.
+- [desktop] The “Finish setting up your browsers” reminder no longer appears
+  just because closing browsers that bypass blocking is turned off. You can
+  still turn it on in Settings.
 
 ## v3.14.0
 

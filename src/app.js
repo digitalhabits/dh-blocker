@@ -991,7 +991,7 @@ export function applyMigrationOverlayStaticCopy() {
     setText('migration-back-btn', tSettings('eulaBackBtn'));
     syncMigrationPostBackButtonVisibility();
     setText('enforcement-toggle-headline-text', tSettings('migrationEnforcementHeadline'));
-    void applyEnforcementDescCopy(state.lastMigrationBrowserState);
+    applyEnforcementDescCopy();
     setText('enforcement-toggle-disable-note-text', tSettings('migrationEnforcementDisableNote'));
     updateAllEnforcementToggleLocks();
     setText('settings-enforcement-heading', tSettings('settingsEnforcementHeading'));
@@ -1601,6 +1601,7 @@ export function applySettingsLanguage() {
     setText('settings-modal-title', tSettings('settingsTitle'));
     setText('settings-general-heading', tSettings('settingsGeneralHeading'));
     setText('settings-manage-heading', tSettings('settingsManageHeading'));
+    setText('settings-admin-heading', tSettings('settingsAdminHeading'));
     setText('settings-theme-label', tSettings('lightDarkMode'));
     setText('settings-zoom-label', tSettings('zoomLevel'));
     setText('settings-language-label', tSettings('language'));
@@ -1649,7 +1650,7 @@ export function applySettingsLanguage() {
         }
     }
     setText('settings-enforcement-row-label', tSettings('settingsEnforcementRowLabel'));
-    void applyEnforcementDescCopy(state.lastMigrationBrowserState);
+    applyEnforcementDescCopy();
     setText('settings-setup-btn-label', tSettings('settingsSetupBtn'));
     setText('settings-diagnostics-btn-label', tSettings('settingsDiagnosticsBtn'));
     setText('diagnostics-modal-title', tSettings('diagnosticsModalTitle'));

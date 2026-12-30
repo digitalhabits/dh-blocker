@@ -2024,7 +2024,7 @@ function appendBrowserExtensionSetup(row, key, entry, browser, status) {
 
 export function renderBrowserInstallButtons(state, { force = false } = {}) {
     appState.lastMigrationBrowserState = state;
-    void applyEnforcementDescCopy(state);
+    applyEnforcementDescCopy();
     // Keep the header subtitle in sync with the live scan (the macOS
     // copy depends on whether Firefox is installed).
     syncMigrationPostHeader(state);
@@ -2180,14 +2180,9 @@ export async function updateBehaviourChangeBanner(state) {
     }
 
     lastOnboardingState = state;
-    void applyEnforcementDescCopy(state);
+    applyEnforcementDescCopy();
 
     if (appState.isMacOSDesktop) await refreshAutomationPermissionStatus({ force: true, launchProbe: false });
-
-    let enforcementEnabled = false;
-    try {
-        enforcementEnabled = await invoke('get_enforcement_enabled');
-    } catch { /* non-desktop or command not available */ }
 
     // ---- Browser-side compliance ------------------------------------
     // `installed` means the browser app exists on disk (regardless of
@@ -2195,16 +2190,10 @@ export async function updateBehaviourChangeBanner(state) {
     // user doesn't get nagged about Brave if they don't have Brave.
     const browsers = (state && state.browsers) || {};
     const detectedKeys = Object.keys(BROWSER_STORE_LINKS).filter(k => browsers[k] && browsers[k].installed);
-    const allCompliant = detectedKeys.length > 0
-        && detectedKeys.every(k => effectiveBrowserComplianceStatus(k, browsers) === 'compliant');
-    const hasBrowserIssues = detectedKeys.length > 0 && !allCompliant;
+    const hasBrowserIssues = detectedKeys.some(k => effectiveBrowserComplianceStatus(k, browsers) !== 'compliant');
 
-    // Enforcement skips Windows browsers on Automation, so there is nothing to ask for.
-    const shouldShow = !behaviourBannerDismissedThisSession
-        && !windowsBrowserSetupIsAutomatic(browsers)
-        && detectedKeys.length > 0
-        && (hasBrowserIssues || !enforcementEnabled);
-    if (!shouldShow) {
+    // Not for auto-close being off: that is the user's choice, in Settings.
+    if (behaviourBannerDismissedThisSession || !hasBrowserIssues) {
         banner.classList.add('hidden');
         return;
     }
@@ -2216,16 +2205,9 @@ export async function updateBehaviourChangeBanner(state) {
         headlineEl.textContent = tSettings(headlineKey);
     }
 
-    const parts = [];
-    const actionSummary = buildBannerActionSummary(browsers, detectedKeys);
-    if (actionSummary) parts.push(actionSummary);
-    if (!enforcementEnabled && detectedKeys.length > 0) {
-        parts.push(tSettings('bannerTurnOnBrowserProtection'));
-    }
-
     const bodyEl = document.getElementById('behaviour-change-text');
     if (bodyEl) {
-        bodyEl.textContent = parts.join(' · ');
+        bodyEl.textContent = buildBannerActionSummary(browsers, detectedKeys);
     }
 
     const helpBtn = document.getElementById('behaviour-change-help');
