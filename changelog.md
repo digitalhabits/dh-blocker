@@ -31,6 +31,8 @@ plus platform-relevant tags; strips markdown).
   chose reads as a sentence, such as “All apps are blocked except Notes”.
 - An Allow Focus Space with no websites listed now says “All websites” instead
   of “0 websites”.
+- [ios] The title when you edit a Focus Space now lines up with the buttons
+  beside it.
 - On desktop and iPad, the Week Schedule is now folded away. Click its title
   to open it. It stays the way you left it.
 
