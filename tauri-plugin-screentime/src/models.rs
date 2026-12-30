@@ -82,6 +82,9 @@ pub struct RefreshActivityTokensResponse {
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StartBlockRequest {
+    /// A confirmed stop can only remove sources from the manual union.
+    #[serde(default)]
+    pub is_manual_stop: bool,
     /// Legacy field: domains to BLOCK (blocklist semantics). Kept for back-compat.
     pub domains: Vec<String>,
     pub app_token_data: Option<Vec<String>>,

@@ -43,8 +43,33 @@ struct ScheduleDataTests {
     }
 
     static func main() {
+        let allow = ScheduleBlockData(domains: ["docs.invalid"], appTokenData: ["token"],
+                                      categoryTokenData: [], days: nil, mode: "allowlist")
+        let deny = ScheduleBlockData(domains: ["docs.invalid"], appTokenData: ["token"],
+                                     categoryTokenData: [], days: nil)
+        if case .allExcept(let sites) = IOSPolicyResolver.effectiveWebPolicy(entries: [allow, deny]) {
+            check(sites.isEmpty, "no website exceptions survive complete overlap")
+        } else { check(false, "complete overlap must keep website allow mode") }
+        if case .allExcept(let apps) = IOSPolicyResolver.effectiveAppPolicy(entries: [allow, deny]) {
+            check(apps.isEmpty, "no app exceptions survive complete overlap")
+        } else { check(false, "complete overlap must keep app allow mode") }
+
+        let excess = (0..<70).map { String($0) }
+        for (domains, apps) in [(excess, [String]()), ([String](), excess)] {
+            check(IOSPolicyResolver.manualLimitError(domains: domains, apps: apps, isStop: false) != nil,
+                  "reject a new over-limit allowlist")
+            check(IOSPolicyResolver.manualLimitError(domains: domains, apps: apps, isStop: true) == nil,
+                  "allow a stop despite existing excess")
+        }
+
         // Start-callback tolerance
         let morning = entry((11, 0), (13, 0))
+        let early = at(10, 59, 52)
+        check(morning.isEnforced(now: early, observedStart: at(11, 0)), "launch preserves an early callback")
+        check(!morning.isEnforced(now: early, observedStart: nil), "no speculative early start")
+        check(!morning.isEnforced(now: early, observedStart: at(11, 0, day: 5)), "ignore yesterday's callback")
+        check(!entry((11, 0), (13, 0), paused: true).isEnforced(now: early, observedStart: at(11, 0)),
+              "a pause overrides an early callback")
         check(enforcesOnStart(morning, now: at(10, 59, 59, ns: 800_000_000)), "start 0.2 s early enforces")
         check(enforcesOnStart(morning, now: at(10, 59, 51)), "start 9 s early enforces")
         check(enforcesOnStart(morning, now: at(10, 59, 50)), "start exactly at the tolerance enforces")
