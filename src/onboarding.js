@@ -267,7 +267,7 @@ export function continueFirstRunOnboardingFromWelcome() {
 /** macOS welcome screen: whether Firefox.app is on disk (step 2 gate). */
 export let welcomeFirefoxInstalled = false;
 
-export async function detectWelcomeFirefoxInstalled() {
+async function detectWelcomeFirefoxInstalled() {
     if (!state.isMacOSDesktop) return false;
     try {
         return !!(await invoke('is_firefox_installed'));
@@ -277,26 +277,6 @@ export async function detectWelcomeFirefoxInstalled() {
     }
 }
 
-/** Cached for enforcement copy when the browser scan is not available yet. */
-let enforcementCopyFirefoxInstalled = false;
-
-export function firefoxInstalledFromState(state) {
-    const b = state?.browsers?.firefox ?? appState.lastMigrationBrowserState?.browsers?.firefox;
-    if (!b) return null;
-    return !!b.installed;
-}
-
-export async function resolveEnforcementCopyFirefoxInstalled(state) {
-    if (!appState.isMacOSDesktop) return false;
-    const fromState = firefoxInstalledFromState(state);
-    if (fromState !== null) {
-        enforcementCopyFirefoxInstalled = fromState;
-        return fromState;
-    }
-    enforcementCopyFirefoxInstalled = await detectWelcomeFirefoxInstalled();
-    return enforcementCopyFirefoxInstalled;
-}
-
 /** Windows with some browsers on Automation, which enforcement skips. */
 function enforcementExtensionOnlyNote() {
     const browsers = lastOnboardingState?.browsers || {};
@@ -304,28 +284,10 @@ function enforcementExtensionOnlyNote() {
         ? ` ${tSettings('enforcementExtensionOnlyNote')}` : '';
 }
 
-export function migrationEnforcementDescHtml(firefoxInstalled = enforcementCopyFirefoxInstalled) {
-    if (!state.isMacOSDesktop) {
-        return tSettings('migrationEnforcementDescExtension') + enforcementExtensionOnlyNote();
-    }
-    return tSettings(firefoxInstalled
-        ? 'migrationEnforcementDescMacFirefox'
-        : 'migrationEnforcementDescMacAutomation');
-}
-
-export function settingsEnforcementHintHtml(firefoxInstalled = enforcementCopyFirefoxInstalled) {
-    if (!state.isMacOSDesktop) {
-        return tSettings('settingsEnforcementRowHintExtension') + enforcementExtensionOnlyNote();
-    }
-    return tSettings(firefoxInstalled
-        ? 'settingsEnforcementRowHintMacFirefox'
-        : 'settingsEnforcementRowHintMacAutomation');
-}
-
-export async function applyEnforcementDescCopy(state) {
-    await resolveEnforcementCopyFirefoxInstalled(state);
-    setHtmlById('enforcement-toggle-desc-text', migrationEnforcementDescHtml());
-    setHtmlById('settings-enforcement-toggle-desc-text', settingsEnforcementHintHtml());
+export function applyEnforcementDescCopy() {
+    const note = enforcementExtensionOnlyNote();
+    setHtmlById('enforcement-toggle-desc-text', tSettings('migrationEnforcementDesc') + note);
+    setHtmlById('settings-enforcement-toggle-desc-text', tSettings('settingsEnforcementRowHint') + note);
     // Enforcement does nothing once every Windows browser is on Automation. The saved choice is kept.
     const unused = windowsBrowserSetupIsAutomatic(lastOnboardingState?.browsers);
     for (const id of ['enforcement-toggle-section', 'settings-enforcement-row']) {
