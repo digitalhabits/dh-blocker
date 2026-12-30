@@ -152,24 +152,24 @@ export const screens = [
             if (await slider.getAttribute('min') !== '100') throw new Error('Saved word count did not become the new minimum');
         },
     },
-    // The sheet's title row on a phone: back, title and actions share a middle
-    // line. With a long title that is the middle of its first line.
-    ...['Only reading', 'Reading and writing in the morning'].map((name, i) => ({
-        name: `editor-title-iphone${i ? '-long' : ''}`,
-        fixture: { ...fixtures.singleSchedule, blocklists: [{ ...fixtures.singleSchedule.blocklists[0], name }] },
-        platform: 'iphone',
-        viewport: IPHONE,
+    // The sheet's title row: back, title and actions share a middle line. With a
+    // long title on a phone, that is the middle of its first line.
+    ...[
+        { name: 'editor-title-iphone', platform: 'iphone', viewport: IPHONE, title: 'Only reading' },
+        { name: 'editor-title-iphone-long', platform: 'iphone', viewport: IPHONE, title: 'Reading and writing in the morning' },
+        { name: 'editor-title-ipad-narrow', platform: 'ipad', viewport: { width: 600, height: 900 }, title: 'Only reading' },
+    ].map(({ title, ...screen }) => ({
+        ...screen,
+        fixture: { ...fixtures.singleSchedule, blocklists: [{ ...fixtures.singleSchedule.blocklists[0], name: title }] },
         prepare: async (page) => {
             await page.click('.blocklist-card .blocklist-title-text');
             await page.waitForTimeout(500);
             const middles = await page.evaluate(() => {
                 const header = document.querySelector('#enter-scheduler-modal .mobile-modal-header');
                 const middle = (box) => Math.round((box.top + box.height / 2) * 10) / 10;
-                const title = [...header.querySelectorAll('h2, h3, .mobile-modal-header-title, .mobile-modal-title-source')].find((el) => el.getClientRects().length);
-                const text = document.createRange();
-                text.selectNodeContents(title);
-                const line = parseFloat(getComputedStyle(title).lineHeight);
-                const top = title.getBoundingClientRect().top + parseFloat(getComputedStyle(title).paddingTop);
+                const titleEl = [...header.querySelectorAll('h2, h3, .mobile-modal-header-title, .mobile-modal-title-source')].find((el) => el.getClientRects().length);
+                const line = parseFloat(getComputedStyle(titleEl).lineHeight);
+                const top = titleEl.getBoundingClientRect().top + parseFloat(getComputedStyle(titleEl).paddingTop);
                 return {
                     back: middle(header.querySelector('.mobile-modal-back-btn svg').getBoundingClientRect()),
                     title: Math.round((top + line / 2) * 10) / 10,
