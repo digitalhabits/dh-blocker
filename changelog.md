@@ -35,11 +35,11 @@ plus platform-relevant tags; strips markdown).
   of “0 websites”.
 - [ios] The title when you edit a Focus Space now lines up with the buttons
   beside it.
+- On desktop and iPad, the Week Schedule is now folded away. Click its title
+  to open it. It stays the way you left it.
 - [desktop] The “Finish setting up your browsers” reminder no longer appears
   just because closing browsers that bypass blocking is turned off. You can
   still turn it on in Settings.
-- On desktop and iPad, the Week Schedule is now folded away. Click its title
-  to open it. It stays the way you left it.
 
 ## v3.14.0
 
