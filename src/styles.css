@@ -12221,8 +12221,13 @@ body.dark-mode .settings-top-btn{
 body.ios #settings-enforcement-panel,
 body.ios #settings-modal .settings-section.desktop-only,
 body.ios #settings-allow-indicator-row,
-body.ios #settings-modal .settings-help-section {
+body.ios #settings-modal .settings-help-section .desktop-only {
     display: none;
+}
+
+/* Only Onboarding is left of the help buttons there */
+body.ios #settings-modal .settings-help-actions{
+    grid-template-columns: 1fr;
 }
 
 /* Settings Modal Section */

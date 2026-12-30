@@ -86,4 +86,34 @@ describe('the intro after the agreement', () => {
         // Only once: after this, Continue on the agreement means accepting it.
         expect(intro.returnToIntro()).toBe(false);
     });
+
+    test('replays from Settings on iOS without asking for access or changing anything', async () => {
+        const settings = { welcomeOnboardingShown: true, eulaAcceptedRevision: 1 };
+        const { state } = await load(settings);
+        state.isMacOSDesktop = false;
+        state.isIOS = true;
+        state.screentimeAuthorized = true;
+        state.appData.activeBlocks = [{ id: 'running' }];
+        const before = JSON.stringify(state.appData);
+        const { invoke } = await import('@tauri-apps/api/core');
+        invoke.mockClear();
+        const { restartOnboardingFromSettings } = await import('../../src/enforcement.js');
+
+        // Through to the end, then again and straight out with Back.
+        for (const leave of [finish, () => document.getElementById('intro-back-btn').click()]) {
+            document.getElementById('settings-modal').classList.remove('hidden');
+            const done = restartOnboardingFromSettings();
+            await settle();
+            expect(visible('welcome-onboarding')).toBe(true);
+            expect(visible('settings-modal')).toBe(false);
+            leave();
+            await done;
+            expect(visible('welcome-onboarding')).toBe(false);
+            expect(visible('main-content')).toBe(true);
+            expect(visible('eula-onboarding')).toBe(false);
+            expect(visible('ios-screentime-onboarding')).toBe(false);
+        }
+        expect(invoke).not.toHaveBeenCalled();
+        expect(JSON.stringify(state.appData)).toBe(before);
+    });
 });

@@ -2341,8 +2341,8 @@ export function finishOnboardingReplayToMainUi() {
     document.getElementById('main-content')?.classList.remove('hidden');
 }
 
+/** Only the tour: no agreement, no permissions, and nothing is saved. */
 export async function restartOnboardingFromSettings() {
-    if (state.isIOS) return;
     document.getElementById('settings-modal')?.classList.add('hidden');
     setLanguagePickerOpen(false);
     await presentIntro({ closable: true });

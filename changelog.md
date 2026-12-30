@@ -55,6 +55,7 @@ plus platform-relevant tags; strips markdown).
 - New people now start with the agreement, then a short tour of what Blocker can
   do, one thing at a time and with a way back. The old welcome screen and its
   video are gone.
+- [ios] Settings now has an Onboarding button that shows the tour again.
 - [macos] The browser setup screen is simpler. It says more clearly what Blocker
   needs permission for, and that it only blocks the websites you choose. You can
   continue as soon as one browser is allowed. Closing browsers automatically is
