@@ -16,7 +16,7 @@ import { loadData, saveData, syncBlockingState } from './persistence.js';
 import { isBackgroundClick } from './background-click.js';
 import { updateBlockedApps, acceptEula, checkScreentimeAuth, detectPlatform, ensureInstalledAppsCache, initializeIOSBlockingState, renderAppBlockingClosedownBanner, renderAppBlockingWarningOverlay, requestScreentimeAuth, runExpiryOnce, setupAppBlockingWarningOverlay, setupHandsetModalScreens, setupMaximizeButtonSync, setupMobileExternalLinkOpens, syncMaximizeButtonFromWindow, updateOnboardingVisibility } from './blocking-platform.js';
 import { applyEnforcementDescCopy, applyMacAutomationIntroCopy, hasAcceptedEula, presentIntroOnce, resetDevOnlyEulaAcceptance, runDesktopOnboarding, runInitialOnboardingSequence, setupMacAutomationIntroModal, syncMigrationPostBackButtonVisibility, syncSetupBannerHeadline } from './onboarding.js';
-import { applyIntroLanguage } from './onboarding-intro.js';
+import { applyIntroLanguage, hideIntro, presentIntro, returnToIntro } from './onboarding-intro.js';
 import {
     ALL_BLOCKING_METHOD_KEYS,
     browserBlockingMethod,
@@ -344,6 +344,7 @@ function setupEventListeners() {
     });
     eulaContinueBtn?.addEventListener('click', async () => {
         if (!eulaCheckbox?.checked || !eulaContinueBtn) return;
+        if (returnToIntro()) return;
         eulaContinueBtn.disabled = true;
         eulaContinueBtn.textContent = tSettings('eulaContinueBusy');
         try {
@@ -357,6 +358,12 @@ function setupEventListeners() {
         }
         eulaContinueBtn.textContent = tSettings('eulaContinueBtn');
         startStoreReviewPrompt();
+    });
+
+    document.getElementById('ios-screentime-back-btn')?.addEventListener('click', async () => {
+        await presentIntro({ last: true });
+        hideIntro();
+        updateOnboardingVisibility();
     });
 
     document.getElementById('ios-screentime-grant-btn')?.addEventListener('click', async () => {
@@ -1057,6 +1064,9 @@ export function applyIosScreentimeOnboardingLanguage() {
     if (grantBtn && !grantBtn.disabled) {
         grantBtn.textContent = tSettings('iosScreentimeGrantBtn');
     }
+
+    const backBtn = document.getElementById('ios-screentime-back-btn');
+    if (backBtn) backBtn.textContent = tSettings('eulaBackBtn');
 
     // Empty until access is denied or fails (the grant button's handler).
     const note = document.getElementById('ios-screentime-onboarding-note');

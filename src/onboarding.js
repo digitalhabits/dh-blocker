@@ -648,7 +648,7 @@ export function syncMigrationPostBackButtonVisibility() {
 export async function returnFromExtensionSetupOnboarding() {
     if (!state.firstRunExtensionSetupPending) return;
     pauseMigrationOnboardingForBackNavigation();
-    await presentIntro();
+    await presentIntro({ last: true });
     await ensureExtensionSetupOnboardingShown();
 }
 

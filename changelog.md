@@ -52,8 +52,9 @@ plus platform-relevant tags; strips markdown).
 
 - A small link at the bottom of the main page, “Support the Centre for Digital
   Habits”, opens digitalhabits.org/support in your browser.
-- New people now start with the agreement, then a short animated screen that shows
-  what Blocker can do. The old welcome screen and its video are gone.
+- New people now start with the agreement, then a short tour of what Blocker can
+  do, one thing at a time and with a way back. The old welcome screen and its
+  video are gone.
 - [macos] The browser setup screen is simpler. It says more clearly what Blocker
   needs permission for, and that it only blocks the websites you choose. You can
   continue as soon as one browser is allowed. Closing browsers automatically is

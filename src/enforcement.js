@@ -2345,7 +2345,7 @@ export async function restartOnboardingFromSettings() {
     if (state.isIOS) return;
     document.getElementById('settings-modal')?.classList.add('hidden');
     setLanguagePickerOpen(false);
-    await presentIntro();
+    await presentIntro({ closable: true });
     finishOnboardingReplayToMainUi();
 }
 

@@ -14,6 +14,7 @@ vi.mock('@tauri-apps/plugin-dialog', () => ({ ask: vi.fn() }));
 const html = readFileSync('src/index.html', 'utf8').replace(/<script[\s\S]*?<\/script>/g, '');
 const visible = (id) => !document.getElementById(id).classList.contains('hidden');
 const next = () => document.getElementById('welcome-onboarding-continue-btn').click();
+const finish = () => document.querySelectorAll('#intro-dots i').forEach(next);
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 const load = async (settings = {}, { pause = false } = {}) => {
@@ -34,7 +35,7 @@ describe('the intro after the agreement', () => {
         await settle();
         expect(visible('welcome-onboarding')).toBe(true);
         expect(state.appData.settings.welcomeOnboardingShown).toBeUndefined();
-        next();
+        finish();
         await done;
         expect(state.appData.settings.welcomeOnboardingShown).toBe(true);
     });
@@ -57,22 +58,32 @@ describe('the intro after the agreement', () => {
         expect(state.startupInitializationComplete).toBeFalsy();
     });
 
-    test('has the pause side only where the pause exists, and stops there first', async () => {
-        const without = await load();
-        void without.intro.presentIntro();
-        expect(visible('intro-tabs')).toBe(false);
-
+    test('has the pause step only where the pause exists', async () => {
+        const dots = () => document.querySelectorAll('#intro-dots i').length;
+        void (await load()).intro.presentIntro();
+        expect(dots()).toBe(4);
         vi.resetModules();
-        const { intro } = await load({}, { pause: true });
-        let finished = false;
-        void intro.presentIntro().then(() => { finished = true; });
-        expect(visible('intro-tabs')).toBe(true);
+        void (await load({}, { pause: true })).intro.presentIntro();
+        expect(dots()).toBe(5);
+    });
+
+    test('goes back step by step, and from the first step to the agreement and here again', async () => {
+        const { intro } = await load();
+        const back = () => document.getElementById('intro-back-btn').click();
+        const step = () => [...document.querySelectorAll('#intro-dots i')].findIndex((dot) => dot.classList.contains('on'));
+        void intro.presentIntro();
         next();
-        await settle();
-        expect(finished).toBe(false);
-        expect(document.getElementById('intro-tab-pause').classList.contains('on')).toBe(true);
         next();
-        await settle();
-        expect(finished).toBe(true);
+        expect(step()).toBe(2);
+        back();
+        expect(step()).toBe(1);
+        back();
+        back();
+        expect(visible('eula-onboarding')).toBe(true);
+        expect(document.getElementById('eula-continue-btn').disabled).toBe(false);
+        expect(intro.returnToIntro()).toBe(true);
+        expect(visible('welcome-onboarding')).toBe(true);
+        // Only once: after this, Continue on the agreement means accepting it.
+        expect(intro.returnToIntro()).toBe(false);
     });
 });

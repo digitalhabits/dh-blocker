@@ -292,10 +292,6 @@
         <div id="welcome-onboarding" class="onboarding-screen hidden">
             <div class="intro-layout">
                 <h1 id="welcome-onboarding-title"></h1>
-                <div id="intro-tabs" class="intro-tabs" role="tablist">
-                    <button id="intro-tab-block" type="button" role="tab"></button>
-                    <button id="intro-tab-pause" type="button" role="tab"></button>
-                </div>
                 <div class="intro-card">
                     <div class="intro-art" aria-hidden="true">
                         <div class="intro-scene" data-scene="apps"><div id="intro-apps" class="intro-apps"></div></div>
@@ -321,11 +317,13 @@
                             <div class="intro-rings"><i></i><i></i><i></i><span id="intro-count"></span></div>
                         </div>
                     </div>
-                    <p id="intro-caption" class="intro-caption"></p>
+                    <p id="intro-caption" class="intro-caption" aria-live="polite"></p>
+                    <div class="intro-nav">
+                        <button id="intro-back-btn" class="intro-back" type="button"></button>
+                        <span id="intro-dots" class="intro-dots" role="img"></span>
+                        <button id="welcome-onboarding-continue-btn" class="modal-btn primary-btn intro-next" type="button"></button>
+                    </div>
                 </div>
-                <button id="welcome-onboarding-continue-btn"
-                        class="modal-btn primary-btn onboarding-primary-btn"
-                        type="button"></button>
             </div>
         </div>
 
@@ -543,6 +541,7 @@
                 <div class="onboarding-focus-card">
                     <p id="ios-screentime-onboarding-body" class="onboarding-primary-copy"></p>
                     <button id="ios-screentime-grant-btn" class="modal-btn primary-btn onboarding-primary-btn" type="button"></button>
+                    <button id="ios-screentime-back-btn" class="migration-skip-btn" type="button"></button>
                 </div>
                 <p id="ios-screentime-onboarding-note" class="onboarding-footnote"></p>
             </div>

@@ -1,6 +1,7 @@
-// "What Blocker can do": the one screen between the agreement and the permission
-// screens. Two sides, blocking and "Pause before opening", each a short loop that
-// shows one thing at a time.
+// "What Blocker can do": the short tour between the agreement and the permission
+// screens. One thing per step, at the reader's own pace, with Back, the dots and
+// Next in one place, as in Digital Habits: Mail. It only informs: titles say what
+// people can do, never tell them to do it, and the last button leads to the setup.
 import { state } from './state.js';
 import { tSettings, tSettingsFmt } from './i18n.js';
 import { showExclusiveOnboardingScreen } from './blocking-platform.js';
@@ -21,19 +22,30 @@ const DRAWN = {
 const MARKS = `<span class="intro-mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M5.7 5.7l12.6 12.6"/></svg><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l5 5 9-10"/></svg></span>`;
 const REDDIT = { name: 'reddit.com', src: redditUrl, site: true };
 
-const BLOCK_LOOP = 20.5;
-const PAUSE_LOOP = 9.6;
-// With motion switched off, each step is a still picture for a few seconds.
-const STILLS = { block: [3, 6.6, 10, 14.8, 20], pause: [1, 5.4] };
+// `draw` gets the seconds since the step came up, `stills` the moments to show
+// instead when motion is switched off. All but the pause play once and rest.
+const STEPS = [
+    { caption: () => 'introBlock', draw: (t) => drawApps(t, false), stills: [3] },
+    { caption: () => 'introAllow', draw: (t) => drawApps(t, true), stills: [3] },
+    { caption: () => 'introWhen', draw: drawWhen, stills: [3] },
+    { caption: () => 'introHard', draw: drawHard, stills: [2.4, 6] },
+    { caption: () => (state.isIOS ? 'introPauseIos' : 'introPause'), draw: drawPause, stills: [0.3, 3], needsPause: true },
+];
+const PAUSE_LOOP = 6.6;
+const BREATH_SECONDS = 4.8;
 const STILL_SECONDS = 4;
 const WORDS = ['grass', 'ocean', 'table', 'light', 'river'];
 
 const byId = (id) => document.getElementById(id);
 const smooth = (x) => { const t = Math.max(0, Math.min(1, x)); return t * t * (3 - 2 * t); };
 
-let side = 'block';
+let steps = STEPS;
+let current = 0;
 let startedAt = 0;
 let frame = 0;
+/** The agreement is open again, with this tour waiting behind it. */
+let behindAgreement = false;
+let lastButtonKey = 'introSetUp';
 
 /** The first and third are the distractions. */
 function introApps() {
@@ -54,11 +66,9 @@ function pauseIsAvailable() {
 export function applyIntroLanguage() {
     const text = {
         'welcome-onboarding-title': 'introTitle',
-        'intro-tab-block': 'introTabBlock',
-        'intro-tab-pause': 'introTabPause',
         'intro-easy': 'introEasyEnd',
         'intro-difficult': 'introHardEnd',
-        'welcome-onboarding-continue-btn': 'eulaContinueBtn',
+        'intro-back-btn': 'eulaBackBtn',
     };
     for (const [id, key] of Object.entries(text)) {
         const el = byId(id);
@@ -68,17 +78,28 @@ export function applyIntroLanguage() {
     byId('intro-apps').innerHTML = introApps().map(tile).join('');
     byId('intro-open').innerHTML = tile(state.isIOS ? { name: 'Instagram', src: instagramUrl } : REDDIT);
     byId('intro-days').innerHTML = [...tSettings('introDays')].map((day) => `<b>${day}</b>`).join('');
+    renderStep();
 }
 
-function show(scene, captionKey) {
+function renderStep() {
+    byId('intro-caption').textContent = tSettings(steps[current].caption());
+    byId('welcome-onboarding-continue-btn').textContent = tSettings(current === steps.length - 1 ? lastButtonKey : 'introNext');
+    byId('intro-dots').innerHTML = steps.map((_, i) => `<i${i === current ? ' class="on"' : ''}></i>`).join('');
+    byId('intro-dots').setAttribute('aria-label', tSettingsFmt('introStepFmt', { n: String(current + 1), total: String(steps.length) }));
+}
+
+function goTo(step) {
+    current = step;
+    startedAt = performance.now();
+    renderStep();
+}
+
+function show(scene) {
     document.querySelectorAll('.intro-scene').forEach((el) => el.classList.toggle('on', el.dataset.scene === scene));
-    const caption = byId('intro-caption');
-    const text = tSettings(captionKey);
-    if (caption.textContent !== text) caption.textContent = text;
 }
 
 function drawTyping(seconds) {
-    const typed = Math.max(0, Math.floor(seconds / 0.16));
+    const typed = Math.max(0, Math.floor(seconds / 0.1));
     // Like the real one: a word at a time on iPhone, all of them on a computer.
     let words = WORDS.join(' ');
     let count = Math.min(20, typed);
@@ -92,99 +113,112 @@ function drawTyping(seconds) {
     byId('intro-progress').style.width = state.isIOS ? '0' : `${count / 3}%`;
 }
 
-function drawBlock(t) {
-    if (t < 7) {
-        const allow = t >= 3.5;
-        const since = t - (allow ? 4.1 : 0.7);
-        show('apps', allow ? 'introAllow' : 'introBlock');
-        [...byId('intro-apps').children].forEach((el, i) => {
-            const marked = (i % 2 === 1) === allow && since > (i > 1 ? 0.7 : 0);
-            el.classList.toggle('is-blocked', marked && !allow);
-            el.classList.toggle('is-allowed', marked && allow);
-            el.classList.toggle('is-off', allow ? since > 0 && !marked : marked);
-        });
-    } else if (t < 10.5) {
-        show('when', 'introWhen');
-        [...byId('intro-days').children].forEach((el, i) => el.classList.toggle('on', i < 5 && t - 7.6 > i * 0.22));
-    } else {
-        show('hard', 'introHard');
-        const since = t - 10.5;
-        const words = 15 + 65 * smooth((since - 0.8) / 1.3) - 30 * smooth(since - 2.9);
-        const line = tSettingsFmt('introWordsFmt', { n: String(Math.round(words)) });
-        if (byId('intro-words').textContent !== line) byId('intro-words').textContent = line;
-        byId('intro-fill').style.width = `${words}%`;
-        byId('intro-knob').style.left = `${words}%`;
-        document.querySelector('.intro-swap').classList.toggle('typing', since > 4.8);
-        drawTyping(since - 5.5);
-    }
+function drawApps(t, allow) {
+    show('apps');
+    [...byId('intro-apps').children].forEach((el, i) => {
+        const marked = (i % 2 === 1) === allow && t > (i > 1 ? 0.65 : 0.35);
+        el.classList.toggle('is-blocked', marked && !allow);
+        el.classList.toggle('is-allowed', marked && allow);
+        el.classList.toggle('is-off', allow ? t > 0.35 && !marked : marked);
+    });
 }
 
-function drawPause(t) {
-    if (t < 2.4) {
-        show('open', state.isIOS ? 'introOpenIos' : 'introOpen');
-        byId('intro-open').firstElementChild.classList.toggle('tapped', t > 1.3 && t < 2.1);
+function drawWhen(t) {
+    show('when');
+    [...byId('intro-days').children].forEach((el, i) => el.classList.toggle('on', i < 5 && t > 0.3 + i * 0.1));
+}
+
+function drawHard(t) {
+    show('hard');
+    const words = 15 + 65 * smooth((t - 0.3) / 0.8) - 30 * smooth((t - 1.3) / 0.7);
+    const line = tSettingsFmt('introWordsFmt', { n: String(Math.round(words)) });
+    if (byId('intro-words').textContent !== line) byId('intro-words').textContent = line;
+    byId('intro-fill').style.width = `${words}%`;
+    byId('intro-knob').style.left = `${words}%`;
+    document.querySelector('.intro-swap').classList.toggle('typing', t > 2.6);
+    drawTyping(t - 3);
+}
+
+function drawPause(elapsed) {
+    const t = elapsed % PAUSE_LOOP;
+    if (t < 1.2) {
+        show('open');
+        byId('intro-open').firstElementChild.classList.toggle('tapped', t > 0.5 && t < 1);
         return;
     }
-    show('breathe', 'introCountdown');
-    const seconds = Math.min(6.6, Math.max(0, t - 2.5));
+    show('breathe');
+    const seconds = Math.min(BREATH_SECONDS, Math.max(0, t - 1.3));
     const air = (elapsed) => {
-        const x = Math.max(0, elapsed) / 6.6;
+        const x = Math.max(0, elapsed) / BREATH_SECONDS;
         const ease = (y) => (1 - Math.cos(Math.PI * y)) / 2;
         return x < 0.48 ? ease(Math.min(1, x / 0.42)) : 1 - ease((x - 0.48) / 0.52);
     };
-    byId('intro-count').textContent = String(Math.ceil(10 - seconds * 10 / 6.6));
+    byId('intro-count').textContent = String(Math.ceil(10 - seconds * 10 / BREATH_SECONDS));
     document.querySelectorAll('.intro-rings i').forEach((ring, i) => {
         const size = (64 + i * 10 + air(seconds - i * 0.12) * (26 + i * 22 + i * i * 3)) * 1.04;
         ring.style.width = ring.style.height = `${size}px`;
     });
 }
 
-export function drawIntro(seconds) {
-    if (side === 'pause') drawPause(seconds % PAUSE_LOOP);
-    else drawBlock(seconds % BLOCK_LOOP);
-}
-
 function tick() {
+    const { draw, stills } = steps[current];
     const elapsed = (performance.now() - startedAt) / 1000;
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
-        const stills = STILLS[side];
-        drawIntro(stills[Math.floor(elapsed / STILL_SECONDS) % stills.length]);
-    } else {
-        drawIntro(elapsed);
-    }
+    const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    draw(still ? stills[Math.floor(elapsed / STILL_SECONDS) % stills.length] : elapsed);
     frame = requestAnimationFrame(tick);
 }
 
-function selectSide(next) {
-    side = next;
-    startedAt = performance.now();
-    for (const name of ['block', 'pause']) {
-        const tab = byId(`intro-tab-${name}`);
-        tab.classList.toggle('on', name === side);
-        tab.setAttribute('aria-selected', String(name === side));
-    }
+function open() {
+    showExclusiveOnboardingScreen('welcome-onboarding');
+    byId('main-content')?.classList.add('hidden');
+    cancelAnimationFrame(frame);
+    tick();
+}
+
+/** Back from the first step. Continue there comes back here (returnToIntro). */
+function backToAgreement() {
+    behindAgreement = true;
+    cancelAnimationFrame(frame);
+    const button = byId('eula-continue-btn');
+    button.disabled = false;
+    button.textContent = tSettings('eulaContinueBtn');
+    byId('eula-agree-checkbox').checked = true;
+    showExclusiveOnboardingScreen('eula-onboarding');
+}
+
+/** For the agreement's Continue: true if it only had to bring the tour back. */
+export function returnToIntro() {
+    if (!behindAgreement) return false;
+    behindAgreement = false;
+    goTo(0);
+    open();
+    return true;
 }
 
 /**
- * Shows the screen and resolves when people continue. It stays up until the
+ * Shows the tour and resolves when people are through it. It stays up until the
  * caller hides it or opens the next screen, so the app never flashes in between.
+ * `last` starts at the end, for people who come back from the screen after it.
+ * Back on the first step opens the agreement, or with `closable` ends the tour.
  */
-export async function presentIntro() {
+export async function presentIntro({ last = false, closable = false } = {}) {
     const pause = pauseIsAvailable();
+    steps = STEPS.filter((step) => pause || !step.needsPause);
+    current = last ? steps.length - 1 : 0;
+    // New Windows installs need no permissions.
+    lastButtonKey = closable ? 'introClose' : state.isWindowsDesktop ? 'introStart' : 'introSetUp';
     applyIntroLanguage();
-    byId('intro-tabs').classList.toggle('hidden', !pause);
-    selectSide('block');
-    showExclusiveOnboardingScreen('welcome-onboarding');
-    byId('main-content')?.classList.add('hidden');
-    byId('intro-tab-block').onclick = () => selectSide('block');
-    byId('intro-tab-pause').onclick = () => selectSide('pause');
-    cancelAnimationFrame(frame);
-    tick();
+    goTo(current);
+    open();
     await new Promise((resolve) => {
         byId('welcome-onboarding-continue-btn').onclick = () => {
-            // Nobody should miss the second side.
-            if (pause && side === 'block') selectSide('pause');
+            if (current < steps.length - 1) goTo(current + 1);
             else resolve();
+        };
+        byId('intro-back-btn').onclick = () => {
+            if (current > 0) goTo(current - 1);
+            else if (closable) resolve();
+            else backToAgreement();
         };
     });
     cancelAnimationFrame(frame);

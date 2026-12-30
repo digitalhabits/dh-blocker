@@ -6622,37 +6622,9 @@ body:not(.ios) #eula-onboarding .onboarding-focus-card.welcome-onboarding-card{
     color: var(--text-primary);
 }
 
-.intro-tabs{
-    display: flex;
-    margin-top: 18px;
-    padding: 3px;
-    border-radius: 10px;
-    background: rgba(var(--ink-rgb), 0.07);
-}
-
-.intro-tabs button{
-    flex: 1 1 auto;
-    padding: 8px 12px;
-    border: 0;
-    border-radius: 8px;
-    background: none;
-    color: var(--text-muted);
-    font-family: inherit;
-    font-size: 13.5px;
-    font-weight: 600;
-    line-height: 1.25;
-    cursor: pointer;
-}
-
-.intro-tabs button.on{
-    background: var(--redd-card);
-    color: var(--text-primary);
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.13);
-}
-
 .intro-card{
-    margin: 14px 0;
-    padding: 0 14px 16px;
+    margin-top: 18px;
+    padding: 0 20px 16px;
     border-radius: 14px;
     background: var(--redd-card);
     box-shadow: var(--redd-shadow-card-hover);
@@ -6672,13 +6644,13 @@ body:not(.ios) #eula-onboarding .onboarding-focus-card.welcome-onboarding-card{
     justify-content: center;
     gap: 14px;
     opacity: 0;
-    transition: opacity 0.2s;
+    transition: opacity 0.12s;
 }
 
 /* One picture is gone before the next comes in */
 .intro-scene.on{
     opacity: 1;
-    transition: opacity 0.35s 0.2s;
+    transition: opacity 0.2s 0.12s;
 }
 
 /* Room for the longest line, so the card keeps its size from step to step */
@@ -6696,11 +6668,53 @@ body:not(.ios) #eula-onboarding .onboarding-focus-card.welcome-onboarding-card{
     text-wrap: balance;
 }
 
-#welcome-onboarding-continue-btn{
-    width: 100%;
+/* Back on the left, the dots in the middle, Next on the right, as in Mail */
+.intro-nav{
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    gap: 12px;
+    align-items: center;
+    margin-top: 18px;
+}
+
+.intro-back{
+    justify-self: start;
+    padding: 9px 12px 9px 0;
+    border: 0;
+    background: none;
+    color: var(--text-muted);
+    font: 500 15px var(--font-body);
+    cursor: pointer;
+}
+
+.intro-back:hover{
+    color: var(--redd-teal);
+}
+
+.intro-dots{
+    display: flex;
+    gap: 6px;
+}
+
+.intro-dots i{
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: rgba(var(--ink-rgb), 0.18);
+}
+
+.intro-dots i.on{
+    background: var(--redd-teal);
+}
+
+.intro-nav .intro-next{
+    justify-self: end;
+    flex: none;
+    width: auto;
     margin: 0;
-    font-family: inherit;
-    font-weight: 600;
+    padding: 10px 24px;
+    font: 600 15px var(--font-body);
+    white-space: nowrap;
 }
 
 .intro-apps{
@@ -6757,7 +6771,7 @@ body:not(.ios) #eula-onboarding .onboarding-focus-card.welcome-onboarding-card{
 }
 
 .intro-app.tapped > img{
-    animation: intro-tap 0.7s;
+    animation: intro-tap 0.45s;
 }
 
 @keyframes intro-tap{
@@ -6972,11 +6986,22 @@ body:not(.ios) #eula-onboarding .onboarding-focus-card.welcome-onboarding-card{
     font-variant-numeric: lining-nums tabular-nums;
 }
 
-body.ios-phone .intro-tabs button{
-    flex: 1 1 0;
-    padding: 8px 10px;
-    font-size: 13px;
-    text-wrap: balance;
+body.ios-phone .intro-nav .intro-next{
+    padding: 10px 16px;
+}
+
+@media (max-width: 350px) {
+    .intro-nav{
+        gap: 6px;
+    }
+
+    .intro-dots{
+        gap: 4px;
+    }
+
+    body.ios-phone .intro-nav .intro-next{
+        padding: 10px;
+    }
 }
 
 body.ios-phone .intro-caption{
