@@ -212,6 +212,19 @@ export const screens = [
             if (Math.max(...values) - Math.min(...values) > 1) throw new Error(`Title row is not aligned: ${JSON.stringify(middles)}`);
         },
     })),
+    // The last setting. Its explanation must fit above the end of the page.
+    ...[['mac', DESKTOP], ['iphone', IPHONE]].map(([platform, viewport]) => ({
+        name: `settings-bottom-${platform}`,
+        fixture: fixtures.crowdedWeek,
+        platform,
+        viewport,
+        prepare: async (page) => {
+            await page.evaluate(() => document.getElementById('settings-btn').click());
+            await page.locator('#settings-usage-ping-row').scrollIntoViewIfNeeded();
+            await page.click('#settings-usage-ping-info-btn');
+            await page.waitForTimeout(300);
+        },
+    })),
     {
         name: 'settings-start-warnings',
         fixture: fixtures.crowdedWeek,

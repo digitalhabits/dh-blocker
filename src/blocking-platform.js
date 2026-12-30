@@ -17,7 +17,6 @@ import { renderBlocklists } from './blocklists.js';
 import { SCHEDULE_SNOOZE_MS, isScheduleSegmentActiveNow } from './schedule-editor.js';
 import { applyScheduleStartOverlayPresentation, getScheduleStartOverlayForWarningApps, playAppBlockingLetsGoVoice, warningCopyKey } from './schedule-overlay.js';
 
-import { updateManageSectionVisibility } from './settings.js';
 
 import { CURRENT_EULA_REVISION, getAcceptedEulaRevision, hasAcceptedEula, isFirstRunOnboardingInProgress } from './onboarding.js';
 import { runPostAcceptanceStartup } from './app.js';
@@ -1220,7 +1219,6 @@ export function detectPlatform() {
             document.getElementById('window-controls')?.classList.remove('hidden');
         }
     }
-    updateManageSectionVisibility();
 }
 
 export function updateWindowHeight() {

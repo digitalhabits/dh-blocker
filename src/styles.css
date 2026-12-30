@@ -12097,7 +12097,9 @@ body.dark-mode .settings-panel{
     border-top: none;
 }
 
-body.windows .settings-panel-rows > #settings-override-all-row:not(.hidden) ~ #windows-uninstall-app-row{
+body.windows .settings-panel-rows > #settings-override-all-row:not(.hidden) ~ #windows-uninstall-app-row,
+body:not(.ios) #settings-backup-row,
+#settings-override-all-row:not(.hidden) ~ #settings-backup-row{
     border-top: 1px solid var(--border-color-medium);
 }
 
@@ -12133,6 +12135,8 @@ body.windows .settings-panel-rows > #settings-override-all-row:not(.hidden) ~ #w
 }
 
 .settings-row-hint{
+    /* Two even lines rather than a long one and a leftover. */
+    text-wrap: balance;
     font-size: 13px;
     line-height: 1.45;
     color: var(--text-muted);
