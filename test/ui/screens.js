@@ -152,6 +152,38 @@ export const screens = [
             if (await slider.getAttribute('min') !== '100') throw new Error('Saved word count did not become the new minimum');
         },
     },
+    // ---- What to block or allow ---------------------------------------------
+    ...[
+        { name: 'editor-what-block', space: { websites: ['facebook.com', 'reddit.com'], apps: ['Slack'] } },
+        { name: 'editor-what-allow', space: { mode: 'allowlist', websites: ['wikipedia.org'], apps: ['Google Chrome', 'Notes'] } },
+        // Nothing listed means everything is allowed.
+        { name: 'editor-what-allow-all-websites', space: { mode: 'allowlist', websites: [], apps: ['Google Chrome', 'Notes'] } },
+        { name: 'editor-what-allow-danish', space: { mode: 'allowlist', websites: ['wikipedia.org'], apps: ['Google Chrome', 'Notes'] }, settings: { language: 'da' } },
+        { name: 'editor-what-allow-dark', theme: 'dark', space: { mode: 'allowlist', websites: [], apps: ['Google Chrome', 'Notes'] } },
+        // Apps come first, and each part keeps its own line below it.
+        { name: 'editor-what-allow-iphone', platform: 'iphone', viewport: IPHONE, space: { mode: 'allowlist', websites: ['wikipedia.org', 'dr.dk'], apps: [] } },
+        { name: 'editor-what-allow-ipad', platform: 'ipad', viewport: { width: 820, height: 1180 }, space: { mode: 'allowlist', websites: ['wikipedia.org'], apps: [] } },
+        // The plus replaces Lists as soon as something is typed.
+        { name: 'editor-what-typing', space: { websites: ['reddit.com'], apps: [] }, then: (page) => page.fill('#modal-website-input', 'facebook.com') },
+        { name: 'editor-what-lists', space: { websites: ['reddit.com'], apps: [] }, clip: null, then: (page) => page.click('#modal-import-websites-btn') },
+    ].map(({ space, settings = {}, then, ...screen }) => ({
+        platform: 'mac',
+        viewport: DESKTOP,
+        clip: '#editor-section-what',
+        ...screen,
+        fixture: {
+            ...fixtures.singleSchedule,
+            schedules: [],
+            settings: { ...fixtures.singleSchedule.settings, ...settings },
+            blocklists: [{ ...fixtures.singleSchedule.blocklists[0], color: '#EBDCB6', ...space }],
+        },
+        prepare: async (page) => {
+            if (screen.platform) await page.click('.blocklist-card .blocklist-title-text');
+            await page.click('#editor-section-what-header');
+            await then?.(page);
+            await page.waitForTimeout(400);
+        },
+    })),
     {
         name: 'settings-start-warnings',
         fixture: fixtures.crowdedWeek,

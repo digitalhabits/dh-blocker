@@ -9,7 +9,7 @@ import { isBlocklistEditFrictionRequired } from './blocklists.js';
 import { setupFocusSpaceNameField } from './focus-space-editor-fields.js';
 import { notifyEditorChanged } from './focus-space-editor.js';
 import { tSettings } from './i18n.js';
-import { getSelectedBlocklistModalMode, syncModalAppPlaceholder, syncModalWebsitePlaceholder, updateAllowlistScopeHints } from './list-mode.js';
+import { getSelectedBlocklistModalMode, syncModalAppPlaceholder, syncModalWebsitePlaceholder, updateChosenLines } from './list-mode.js';
 import { countIOSScreenTimeSelectionItems } from './list-presentation.js';
 import { state } from './state.js';
 import { tauriAPI } from './tauri-api.js';
@@ -31,31 +31,11 @@ export function setupFocusSpaceTagEditors() {
         selectedApps: new Set(),
     };
 
-    focusInputOnTagAreaClick(tags.websiteContainer, tags.websiteInput);
-    focusInputOnTagAreaClick(tags.appContainer, tags.appInput);
     setupFocusSpaceNameField(tags.websiteInput);
     setupWebsiteInput(tags);
     setupAppInput(tags);
     setupAppPicker(tags);
     return tags;
-}
-
-// Make the tags+input area feel like a single email-to-field: clicking
-// anywhere in the tags container (between chips, after the last chip,
-// empty space) focuses the matching input so the user can immediately
-// press Backspace to delete the last tag.
-function focusInputOnTagAreaClick(tagsContainer, input) {
-    if (!tagsContainer || !input) return;
-    const wrapper = tagsContainer.closest('.tags-input-container');
-    if (!wrapper) return;
-    wrapper.addEventListener('click', (e) => {
-        if (e.target === input) return;
-        // Don't hijack clicks on chips, the X buttons, or the trailing
-        // browse/import button — they all have their own click semantics.
-        if (e.target.closest('.tag')) return;
-        if (e.target.closest('button')) return;
-        input.focus();
-    });
 }
 
 // Running allow mode (lockLastItems): only the last website/app and the iOS "N apps" tag are locked.
@@ -274,8 +254,8 @@ export function confirmModalWebsiteInputValue(tags) {
         tags.websiteInput.placeholder = tSettings('cannotBlockDomainPlaceholder');
         tags.websiteInput.classList.add('input-error');
         setTimeout(() => {
-            tags.websiteInput.placeholder = tSettings('placeholderWebsiteExample');
             tags.websiteInput.classList.remove('input-error');
+            syncModalWebsitePlaceholder();
         }, 2000);
     }
 
@@ -353,6 +333,11 @@ function setupWebsiteInput(tags) {
             e.preventDefault();
             confirmModalWebsiteInputValue(tags);
         }
+    });
+
+    document.getElementById('modal-add-website-btn')?.addEventListener('click', () => {
+        confirmModalWebsiteInputValue(tags);
+        tags.websiteInput.focus();
     });
 
     setupWebsitesImportMenu({
@@ -492,6 +477,11 @@ function getEnforcedIOSSelectionFloor() {
 function setupAppPicker(tags) {
     // Browse button for modal
     const modalBrowseBtn = document.getElementById('modal-browse-apps-btn');
+    // "Add apps" is easily taken for the button that adds the address just
+    // typed. Add that first, so the slip costs nothing.
+    modalBrowseBtn?.addEventListener('click', () => {
+        if (isValidDomain(cleanDomainInput(tags.websiteInput.value))) confirmModalWebsiteInputValue(tags);
+    });
     if (state.isIOS && modalBrowseBtn) {
         modalBrowseBtn.addEventListener('click', async () => {
             try {
@@ -632,7 +622,7 @@ function renderModalTags(tags) {
         tags.iosSelection,
         true,
     );
-    updateAllowlistScopeHints(tags.websites.length, appCount);
+    updateChosenLines(tags.websites.length, appCount);
 }
 
 function renderModalWebsiteTags(tags) {

@@ -1135,7 +1135,7 @@ export function syncBlocklistEditFrictionUi(blocklist, now = Date.now(), { prese
     // Running allow mode: no additions; removals allowed except the last item (iOS picker checks its own).
     const allowRunning = isActive && isAllowlistBlocklist(blocklist);
     window.lockLastItems = allowRunning;
-    ['modal-website-input', 'modal-import-websites-btn', 'modal-app-input', ...(state.isIOS ? [] : ['modal-browse-apps-btn'])].forEach((id) => {
+    ['modal-website-input', 'modal-add-website-btn', 'modal-import-websites-btn', 'modal-app-input', ...(state.isIOS ? [] : ['modal-browse-apps-btn'])].forEach((id) => {
         const el = document.getElementById(id);
         if (el) el.disabled = allowRunning;
     });
