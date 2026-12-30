@@ -23,5 +23,6 @@ permissions = [
     "allow-set-start-warnings",
     "allow-check-notification-permission",
     "allow-request-notification-permission",
-    "allow-open-notification-settings"
+    "allow-open-notification-settings",
+    "allow-opening-pause"
 ]

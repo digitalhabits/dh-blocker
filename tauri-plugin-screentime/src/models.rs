@@ -323,6 +323,20 @@ pub struct ActivityPickerResponse {
     pub error: Option<String>,
 }
 
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct OpeningPauseRequest {
+    pub open: bool,
+}
+
+/// `supported` is false before iOS 26.5, where a shield's button cannot open Blocker.
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpeningPauseResponse {
+    pub supported: bool,
+    pub app_count: u32,
+    pub seconds: u32,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

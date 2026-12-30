@@ -76,6 +76,7 @@ import { getChallengeController } from './challenge-controller.js';
 import { DEFAULT_OVERRIDE_WORDS, normalizeOverrideType } from './override-challenge.js';
 import { escapeHtml } from './utils.js';
 import { setupWeekScheduleToggle } from './week-schedule-toggle.js';
+import { setupOpeningPause, syncOpeningPause } from './opening-pause.js';
 import { getSettingsLanguage, tSettings, tSettingsFmt, LANGUAGE_FLAG_SVG, languageNativeLabel, SUPPORTED_LANGUAGE_CODES } from './i18n.js';
 
 // Where the current pointer press began. A drag that starts in a field and
@@ -149,6 +150,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     setupMaxOverrideWordsSetting();
     setupSettingsEnforcementSection();
     setupWeekScheduleToggle();
+    void setupOpeningPause();
     if (!state.isIOS) {
         void wireEnforcementToggle();
     }
@@ -1168,6 +1170,7 @@ export function applySettingsLanguage() {
     const createActions = document.querySelector('.blocklists-create-actions');
     if (createActions) createActions.setAttribute('aria-label', tSettings('blocklistsCreateActionsAria'));
     setText('main-schedule-title', tSettings('scheduleTitle'));
+    syncOpeningPause();
     setText('no-active-blocks-label', tSettings('noActiveBlocks'));
     setText('always-on-row-label-lead', tSettings('alwaysOnRowLead'));
     setText(

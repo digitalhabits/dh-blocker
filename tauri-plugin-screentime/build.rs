@@ -22,6 +22,7 @@ const COMMANDS: &[&str] = &[
     "check_notification_permission",
     "request_notification_permission",
     "open_notification_settings",
+    "opening_pause",
 ];
 
 fn main() {

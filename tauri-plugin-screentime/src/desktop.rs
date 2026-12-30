@@ -197,6 +197,13 @@ impl<R: Runtime> Screentime<R> {
         })
     }
 
+    pub fn opening_pause(
+        &self,
+        _payload: OpeningPauseRequest,
+    ) -> crate::Result<OpeningPauseResponse> {
+        Ok(OpeningPauseResponse::default())
+    }
+
     pub fn show_activity_picker(
         &self,
         _payload: ActivityPickerRequest,

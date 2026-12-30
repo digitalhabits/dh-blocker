@@ -251,6 +251,16 @@ pub(crate) async fn open_notification_settings<R: Runtime>(
     app.screentime().open_notification_settings()
 }
 
+// --- Delay before opening apps ---
+
+#[command]
+pub(crate) async fn opening_pause<R: Runtime>(
+    app: AppHandle<R>,
+    open: bool,
+) -> Result<OpeningPauseResponse> {
+    app.screentime().opening_pause(OpeningPauseRequest { open })
+}
+
 // --- Activity Picker ---
 
 #[command]

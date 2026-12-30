@@ -196,6 +196,17 @@ impl<R: Runtime> Screentime<R> {
             .map_err(Into::into)
     }
 
+    // --- Delay before opening apps ---
+
+    pub fn opening_pause(
+        &self,
+        payload: OpeningPauseRequest,
+    ) -> crate::Result<OpeningPauseResponse> {
+        self.0
+            .run_mobile_plugin("openingPause", payload)
+            .map_err(Into::into)
+    }
+
     // --- Activity Picker ---
 
     pub fn show_activity_picker(

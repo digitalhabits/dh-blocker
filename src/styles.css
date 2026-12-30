@@ -3405,6 +3405,64 @@ body.dark-mode .blocklists-create-btn--secondary .blocklists-create-btn-icon{
     color: #e6c46a;
 }
 
+/* The delay before opening apps: a way in to its settings, not a focus space, so
+   it keeps its distance from the cards and has no coloured edge or switch. */
+.opening-pause-row{
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 18px 4px 0;
+    padding: 12px 14px;
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    background: var(--element-bg);
+    color: var(--text-primary);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.opening-pause-row.hidden{
+    display: none;
+}
+
+.opening-pause-icon{
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    background: rgba(var(--accent-rgb), 0.12);
+    color: var(--accent-color);
+}
+
+.opening-pause-text{
+    flex: 1;
+    min-width: 0;
+}
+
+.opening-pause-title,
+.opening-pause-detail{
+    display: block;
+}
+
+.opening-pause-title{
+    font-size: 17px;
+    font-weight: 600;
+}
+
+.opening-pause-detail{
+    margin-top: 2px;
+    font-size: 14px;
+    color: var(--text-muted);
+}
+
+.opening-pause-chevron{
+    flex: none;
+    color: var(--text-muted);
+}
+
 /* Schedule heading row: SCHEDULE title on the left, status chips pushed to the right. */
 .section-header.schedule-header-row{
     justify-content: space-between;

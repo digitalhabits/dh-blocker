@@ -382,6 +382,10 @@ private struct SystemPickerSheet: ViewModifier {
 
 // MARK: - Screen Time Plugin
 
+class OpeningPauseArgs: Decodable {
+    let open: Bool
+}
+
 @available(iOS 16.0, *)
 class ScreentimePlugin: Plugin {
     
@@ -1598,6 +1602,23 @@ class ScreentimePlugin: Plugin {
                 "status": StartWarningBooker.statusString(status),
                 "granted": StartWarningBooker.canDeliver(status)
             ])
+        }
+    }
+
+    /// How the pause is set up. With `open`, shows its settings first and answers
+    /// once they are closed.
+    @objc public func openingPause(_ invoke: Invoke) throws {
+        let open = try invoke.parseArgs(OpeningPauseArgs.self).open
+        guard #available(iOS 26.5, *) else {
+            invoke.resolve(["supported": false, "appCount": 0, "seconds": 0])
+            return
+        }
+        let answer = {
+            let config = OpeningPauseStore.config
+            invoke.resolve(["supported": true, "appCount": config.selection.applicationTokens.count, "seconds": config.seconds])
+        }
+        Task { @MainActor in
+            if open { OpeningPausePresenter.showSettings(onClose: answer) } else { answer() }
         }
     }
 
