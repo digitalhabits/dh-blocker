@@ -16407,12 +16407,22 @@ body.dark-mode .app-blocking-warning-card{
 }
 
 /* First title line centred on the 34px action buttons. */
-.editor-panel-title,
-#enter-scheduler-modal .mobile-modal-header--with-actions .mobile-modal-title-source{
+.editor-panel-title{
     padding-top: max(0px, calc((34px - 1lh) / 2));
 }
+/* The sheet's title row: back, title and actions share one middle line. They
+   start at the top, so a long title keeps the buttons level with its first
+   line (1.2em, its line height). */
 #enter-scheduler-modal .mobile-modal-header--with-actions{
+    --title-row-height: 40px;
     align-items: start;
+}
+#enter-scheduler-modal .mobile-modal-header--with-actions > :is(.mobile-modal-back-btn, .editor-panel-actions){
+    height: var(--title-row-height);
+    align-items: center;
+}
+#enter-scheduler-modal .mobile-modal-header--with-actions > .mobile-modal-header-title{
+    padding-top: calc((var(--title-row-height) - 1.2em) / 2);
 }
 .editor-panel-title,
 .mobile-modal-title-source,
