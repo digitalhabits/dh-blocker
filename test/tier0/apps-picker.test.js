@@ -257,3 +257,14 @@ describe('an app installed while Blocker is running', () => {
         expect(document.getElementById('app-picker-list').innerHTML).toBe(before);
     });
 });
+
+test('a browsed macOS app listed under a translated name ticks that row', async () => {
+    state.isMacOSDesktop = true;
+    state.installedAppsCache.push({ display_name: 'Noter', process_name: 'Notes' });
+    await openInstalledAppsPicker();
+    tauriAPI.openAppPicker.mockResolvedValue(['Notes']);
+    await document.getElementById('app-picker-browse-btn').onclick();
+
+    expect(document.querySelectorAll('#app-picker-list input[data-process="Notes"]')).toHaveLength(1);
+    expect(row('Notes').checked).toBe(true);
+});
