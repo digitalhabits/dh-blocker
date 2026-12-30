@@ -30,7 +30,6 @@ import { SETTINGS_TRANSLATIONS, getSettingsLanguage, tSettings, tSettingsFmt } f
 import { hasAnyEnforcedBlocks } from './schedule-engine.js';
 import { isModalVisible } from './modal-manager.js';
 import { kickClockNow } from './render.js';
-import { isScheduleSegmentActiveNow } from './schedule-editor.js';
 import { setLanguagePickerOpen } from './app.js';
 import { reconcileBlockingWarningShell, showExclusiveOnboardingScreen } from './blocking-platform.js';
 import {
@@ -135,9 +134,17 @@ export function getEnforcementToggleInputs() {
     return Array.from(document.querySelectorAll('.enforcement-toggle-input'));
 }
 
-export async function updateAllEnforcementToggleLocks() {
+/** Auto-close can be turned on at any time, but not off while something is
+ *  blocked. The backend refuses that too (set_enforcement_enabled). */
+export function updateAllEnforcementToggleLocks() {
+    const blocking = hasAnyEnforcedBlocks();
     for (const toggle of getEnforcementToggleInputs()) {
-        await updateEnforcementToggleLock(toggle);
+        const locked = toggle.checked && blocking;
+        toggle.disabled = locked;
+        const tooltip = toggle.closest('.enforcement-switch-with-tip')?.querySelector('.enforcement-switch-tooltip');
+        if (!tooltip) continue;
+        tooltip.textContent = locked ? tSettings('settingsEnforcementLockedTooltip') : '';
+        tooltip.classList.toggle('hidden', !locked);
     }
 }
 
@@ -156,11 +163,11 @@ export async function onEnforcementToggleChange(changedToggle) {
     try {
         const saved = await invoke('set_enforcement_enabled', { enabled: desired });
         syncAllEnforcementToggleInputs(saved);
-        await updateAllEnforcementToggleLocks();
+        updateAllEnforcementToggleLocks();
     } catch (e) {
         console.warn('[enforcement-toggle] set failed:', e);
         syncAllEnforcementToggleInputs(!desired);
-        await updateAllEnforcementToggleLocks();
+        updateAllEnforcementToggleLocks();
     }
 }
 
@@ -177,7 +184,7 @@ export async function wireEnforcementToggle() {
     }
 
     syncAllEnforcementToggleInputs(enabled);
-    await updateAllEnforcementToggleLocks();
+    updateAllEnforcementToggleLocks();
 
     if (!enforcementToggleWired) {
         enforcementToggleWired = true;
@@ -693,50 +700,6 @@ export async function onBlockingMethodChange(key, select) {
         );
     } finally {
         select.disabled = false;
-    }
-}
-
-export async function updateEnforcementToggleLock(toggle) {
-    if (!toggle) return;
-    try {
-        // Try a no-op read to check current state; the real lock check
-        // is whether turning OFF would be rejected. We approximate by
-        // checking if enforcement is ON and the backend would reject
-        // disabling it. Simplest: try a dry-run disable, catch the
-        // error. But that's ugly — instead, check if any block is
-        // active by reading from the data file the same way the
-        // backend does. For simplicity, we just check if the toggle
-        // is ON and read the active-block state via the data.
-        const data = await invoke('load_data');
-        const activeBlocks = (data && data.activeBlocks) || [];
-        const schedules = (data && data.schedules) || [];
-        const nowMs = Date.now();
-        const nowDate = new Date(nowMs);
-        const anyActive = activeBlocks.some(b => {
-            const start = b.startTime || Infinity;
-            const end = b.endTime;
-            const paused = b.isPaused || false;
-            const isAlways = end === null || end === undefined;
-            return start <= nowMs && (isAlways || end > nowMs) && !paused;
-        }) || schedules.some(schedule => isScheduleSegmentActiveNow(schedule, nowDate));
-
-        const isLocked = toggle.checked && anyActive;
-        toggle.disabled = isLocked;
-        const label = toggle.closest('.enforcement-switch-with-tip');
-        const tooltip = label?.querySelector('.enforcement-switch-tooltip');
-        if (tooltip) {
-            tooltip.textContent = isLocked ? tSettings('settingsEnforcementLockedTooltip') : '';
-            tooltip.classList.toggle('hidden', !isLocked);
-        }
-    } catch {
-        // Can't determine lock state — leave unlocked
-        toggle.disabled = false;
-        const label = toggle.closest('.enforcement-switch-with-tip');
-        const tooltip = label?.querySelector('.enforcement-switch-tooltip');
-        if (tooltip) {
-            tooltip.textContent = '';
-            tooltip.classList.add('hidden');
-        }
     }
 }
 

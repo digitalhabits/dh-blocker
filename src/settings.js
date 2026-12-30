@@ -6,7 +6,7 @@ import { saveData } from './persistence.js';
 import { render } from './render.js';
 import { cancelIOSRestart, handleBlocklistSelect, syncOverrideCountUi, updateOverridePreview } from './confirm-modals.js';
 import { updateBlockedApps, openExternal } from './blocking-platform.js';
-import { attachCopyChipHandlers, extensionsUrlChipHtml, restartOnboardingFromSettings, BROWSER_STORE_LINKS, MAC_BLOCKING_METHOD_KEYS, browserBlockingMethod, browserIconUrl, browserUsesAutomation, lastOnboardingState, openExtensionSetupOverlay, updateGraceSettingLock } from './enforcement.js';
+import { attachCopyChipHandlers, extensionsUrlChipHtml, restartOnboardingFromSettings, BROWSER_STORE_LINKS, MAC_BLOCKING_METHOD_KEYS, browserBlockingMethod, browserIconUrl, browserUsesAutomation, lastOnboardingState, openExtensionSetupOverlay, updateGraceSettingLock, updateAllEnforcementToggleLocks } from './enforcement.js';
 import { hasAnyBlockingStateToClear, hasAnyEnforcedBlocks, isOneOffBlockStillActive, scheduleCanStillBecomeActive, syncIOSSchedules } from './schedule-engine.js';
 import { tauriAPI, openUrl } from './tauri-api.js';
 import { tSettings, tSettingsFmt } from './i18n.js';
@@ -611,6 +611,7 @@ export function updateOverrideAllButtonVisibility() {
     if (row) row.classList.toggle('hidden', !showOverride);
     updateManageSectionVisibility();
     updateGraceSettingLock();
+    updateAllEnforcementToggleLocks();
     // Cheap, and catches app-data changes that bypass the language pass
 }
 
