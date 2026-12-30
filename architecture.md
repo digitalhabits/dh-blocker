@@ -949,6 +949,26 @@ desktop `current_blocking` state and shows nothing on iOS).
 
 ---
 
+### 12.4 Pause before opening
+
+A countdown before chosen apps open (iOS 26.5+, where a shield's button can open
+Blocker). It is not a focus space: it has its own settings, its own
+`ManagedSettingsStore` (`"openingPause"`), and nothing in the app data file.
+
+1. The chosen apps are shielded all the time. `ReddBlockShield` draws "Take a
+   breath" as the shield's second button, unless a focus space blocks the app
+   too: a block always wins.
+2. The button goes to `ReddBlockShieldAction`, which saves which app it was and
+   asks iOS to open Blocker.
+3. Blocker shows the countdown, lifts the shield from that one app, and opens it.
+   Leaving Blocker part way cancels it.
+4. `ReddBlockMonitor` puts the shield back when the allowed time is over.
+
+`OpeningPauseStore.reconcile` turns the saved state into shields, and any of
+these processes can call it. Where it cannot be sure, the app opens: a pause
+should never turn into a block. `OpeningPauseStore.swift` exists twice, in
+`gen/apple/Shared` and in the plugin, and a unit test keeps the two identical.
+
 ## 13) Data paths and persistence (v3)
 
 | Artifact | macOS | Windows | iOS |

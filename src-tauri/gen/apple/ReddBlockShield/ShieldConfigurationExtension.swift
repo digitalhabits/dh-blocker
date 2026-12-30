@@ -68,12 +68,28 @@ private enum ShieldSnapshotPresenter {
         )
     }
 
+    /// The shield of a paused app (`OpeningPauseStore`), or nil for any other.
+    private static func pauseConfiguration(_ application: Application) -> ShieldConfiguration? {
+        guard #available(iOS 26.5, *), let token = application.token, OpeningPauseStore.isPausing(token) else { return nil }
+        return ShieldConfiguration(
+            backgroundColor: pageBackground,
+            icon: UIImage(named: "Rings", in: Bundle(for: ShieldConfigurationExtension.self), compatibleWith: nil),
+            title: .init(text: OpeningPauseStore.config.displayMessage, color: titleColor),
+            // Left out, iOS writes "You cannot use … because it is restricted" here.
+            subtitle: .init(text: " ", color: subtitleColor),
+            // Walking away is the prominent choice.
+            primaryButtonLabel: .init(text: "Not now", color: brandPrimaryActionTitle),
+            primaryButtonBackgroundColor: brandPrimaryActionFill,
+            secondaryButtonLabel: .init(text: "Take a breath to open \(application.localizedDisplayName ?? "this app")", color: titleColor)
+        )
+    }
+
     static func configuration(
         shielding application: Application,
         category: ActivityCategory?
     ) -> ShieldConfiguration {
         guard let snapshot = SharedShieldSnapshotStore.load() else {
-            return fallbackConfiguration
+            return pauseConfiguration(application) ?? fallbackConfiguration
         }
         var rows: [ShieldAttribution] = []
         if let row = appAttribution(snapshot: snapshot, application: application) {
@@ -86,7 +102,8 @@ private enum ShieldSnapshotPresenter {
         // active allow list — attribute via the section-level fallback.
         guard let picked = bestAttribution(rows)
             ?? ShieldAttributionPicker.winningAllowlistFallback(snapshot: snapshot) else {
-            return fallbackConfiguration
+            // A block wins over a pause: taking a breath would not open the app.
+            return pauseConfiguration(application) ?? fallbackConfiguration
         }
         let blockedName = application.localizedDisplayName ?? "This app"
         return buildConfiguration(blockedName: blockedName, attribution: picked, isApp: true)

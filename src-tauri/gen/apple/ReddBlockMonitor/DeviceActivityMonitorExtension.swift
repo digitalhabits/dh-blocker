@@ -34,6 +34,12 @@ class ReddBlockMonitor: DeviceActivityMonitor {
         let raw = activity.rawValue
         logLine("intervalDidStart raw=\(raw)")
 
+        // The time an app was allowed after a pause is over: hold it back again.
+        if #available(iOS 26.5, *), activity == OpeningPauseStore.reshield {
+            OpeningPauseStore.reconcile()
+            return
+        }
+
         if raw.hasPrefix("redd-schedule-resume-") {
             recomputeActiveScheduleUnion()
             releaseFiredOneOff(activity)
@@ -187,6 +193,7 @@ class ReddBlockMonitor: DeviceActivityMonitor {
         
         let raw = activity.rawValue
         logLine("intervalDidEnd raw=\(raw)")
+        if #available(iOS 26.5, *), activity == OpeningPauseStore.reshield { return }
         // One-off resume/block-end: we only care about intervalDidStart; do not clear default store when interval ends
         if raw.hasPrefix("redd-schedule-resume-") || raw.hasPrefix("redd-block-resume-") || raw.hasPrefix("redd-block-end-") {
             return

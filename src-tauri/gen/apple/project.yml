@@ -96,6 +96,7 @@ targets:
       - sdk: WebKit.framework
       - target: ReddBlockMonitor
       - target: ReddBlockShield
+      - target: ReddBlockShieldAction
     preBuildScripts:
       - script: export PATH="$HOME/.cargo/bin:$PATH" && cd "${SRCROOT}/../../.." && npx tauri ios xcode-script -v --platform ${PLATFORM_DISPLAY_NAME:?} --sdk-root ${SDKROOT:?} --framework-search-paths "${FRAMEWORK_SEARCH_PATHS:?}" --header-search-paths "${HEADER_SEARCH_PATHS:?}" --gcc-preprocessor-definitions "${GCC_PREPROCESSOR_DEFINITIONS:-}" --configuration ${CONFIGURATION:?} ${FORCE_COLOR} ${ARCHS:?}
         name: Build Rust Code
@@ -159,3 +160,30 @@ targets:
     dependencies:
       - sdk: ManagedSettings.framework
       - sdk: ManagedSettingsUI.framework
+  ReddBlockShieldAction:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: ReddBlockShieldAction
+      - path: Shared
+        excludes: [ShieldUISnapshot.swift]
+    info:
+      path: ReddBlockShieldAction/Info.plist
+      properties:
+        CFBundleDisplayName: ReddBlockShieldAction
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.ManagedSettings.shield-action-service
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ShieldActionExtension
+    entitlements:
+      path: ReddBlockShieldAction/ReddBlockShieldAction.entitlements
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.reddblock.shieldaction
+        PRODUCT_NAME: ReddBlockShieldAction
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SWIFT_VERSION: "5.0"
+        GENERATE_INFOPLIST_FILE: false
+        CODE_SIGN_STYLE: Automatic
+        DEVELOPMENT_TEAM: JD647S9RT6
+    dependencies:
+      - sdk: ManagedSettings.framework
