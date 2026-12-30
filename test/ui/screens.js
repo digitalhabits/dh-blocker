@@ -153,6 +153,18 @@ export const screens = [
         },
     },
     {
+        name: 'settings-start-warnings',
+        fixture: fixtures.crowdedWeek,
+        platform: 'mac',
+        viewport: DESKTOP,
+        clip: '.settings-panel:has(#settings-start-warnings-row)',
+        prepare: async (page) => {
+            await page.click('#settings-btn');
+            await page.waitForSelector('#settings-start-warnings-row', { state: 'attached' });
+            await page.locator('#settings-start-warnings-row').scrollIntoViewIfNeeded();
+        },
+    },
+    {
         name: 'settings-windows-blocking-methods',
         fixture: fixtures.crowdedWeek,
         platform: 'windows',

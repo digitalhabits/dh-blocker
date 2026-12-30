@@ -83,6 +83,7 @@ async function main() {
                 list_installed_apps: [],
                 list_pending_blocking_warnings: [],
                 reconcile_blocking_warning_shell: null,
+                set_start_warning_texts: null,
                 sync_safari_fda_access: null,
                 'plugin:event|listen': 1,
                 'plugin:webview|set_webview_zoom': null,
