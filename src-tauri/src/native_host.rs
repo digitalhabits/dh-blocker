@@ -472,6 +472,18 @@ type BlocklistMeta = (
 /// ascending by `endsAt`. This is the single source of truth for what the
 /// extension sees on every frame.
 pub fn derive_payload(data_path: &std::path::Path) -> (Vec<String>, Vec<BlockInfo>) {
+    let now_ms = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0);
+    derive_payload_at(data_path, now_ms)
+}
+
+/// `derive_payload` for a given moment, which may lie ahead.
+pub(crate) fn derive_payload_at(
+    data_path: &std::path::Path,
+    now_ms: u64,
+) -> (Vec<String>, Vec<BlockInfo>) {
     // mtime-keyed parse cache: this runs on every watcher/enforcer tick,
     // but the file only changes on user actions. The derivation below
     // stays live (it depends on now()); only the parse is cached.
@@ -479,10 +491,6 @@ pub fn derive_payload(data_path: &std::path::Path) -> (Vec<String>, Vec<BlockInf
         Some(d) => d,
         None => return (vec![], vec![]),
     };
-    let now_ms = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_millis() as u64)
-        .unwrap_or(0);
 
     let mut data = (*data).clone();
     crate::allowlist_policy::normalise_allowlist_data(&mut data, now_ms);
@@ -883,7 +891,7 @@ fn match_schedule_now(schedule: &Value, now_ms: u64) -> Option<ScheduleMatch> {
 /// `tm_wday` and Win32 `SYSTEMTIME.wDayOfWeek` are Sun=0..Sat=6, so
 /// we shift here once at the source — *not* in `match_schedule_now`
 /// — to keep the comparison sites identical to the JS predicate.
-fn local_time_components_full(now_ms: u64) -> Option<(u8, u8, u8, u8)> {
+pub(crate) fn local_time_components_full(now_ms: u64) -> Option<(u8, u8, u8, u8)> {
     /// C-Sun=0..Sat=6 → JS-Mon=0..Sun=6.
     fn shift_weekday(c_wday: u8) -> u8 {
         if c_wday == 0 {

@@ -1,8 +1,10 @@
-// iOS start warnings: a notification 2 minutes before a focus space starts or
-// comes back from a pause. Swift plans and books them from the saved schedules
+// Start warnings: a notification 2 minutes before a focus space starts or comes
+// back from a pause. On iOS, Swift plans and books them from the saved schedules
 // (tauri-plugin-screentime StartWarnings.swift); this module sends the setting,
-// the wording and the manual resumes, and runs the onboarding screen and the
-// Settings switch. A failure here only ever means a missing warning.
+// the wording and the manual resumes, and runs the onboarding screen. On macOS
+// and Windows, Rust sends them (start_warning.rs) and needs only the wording.
+// The Settings switch is shared. A failure here only ever means a missing
+// warning.
 import { state } from './state.js';
 import { tauriAPI } from './tauri-api.js';
 import { saveData } from './persistence.js';
@@ -19,6 +21,18 @@ export function startWarningsEnabled() {
 
 export function notificationsAllowed() {
     return DELIVERABLE.includes(state.notificationPermission);
+}
+
+function startWarningTexts() {
+    return {
+        startTitleFmt: tSettings('startWarningTitleFmt'),
+        blockBodyFmt: tSettings('startWarningBlockBodyFmt'),
+        allowBodyFmt: tSettings('startWarningAllowBodyFmt'),
+        resumeTitleFmt: tSettings('startWarningResumeTitleFmt'),
+        multiTitleFmt: tSettings('startWarningMultiTitleFmt'),
+        multiBodyFmt: tSettings('startWarningMultiBodyFmt'),
+        unnamedSpace: tSettings('startWarningUnnamedSpace'),
+    };
 }
 
 /**
@@ -41,15 +55,7 @@ export function buildStartWarningsPayload(now = Date.now()) {
     return {
         enabled: startWarningsEnabled() && state.screentimeAuthorized === true,
         locale: getSettingsLanguage(),
-        strings: {
-            startTitleFmt: tSettings('startWarningTitleFmt'),
-            blockBodyFmt: tSettings('startWarningBlockBodyFmt'),
-            allowBodyFmt: tSettings('startWarningAllowBodyFmt'),
-            resumeTitleFmt: tSettings('startWarningResumeTitleFmt'),
-            multiTitleFmt: tSettings('startWarningMultiTitleFmt'),
-            multiBodyFmt: tSettings('startWarningMultiBodyFmt'),
-            unnamedSpace: tSettings('startWarningUnnamedSpace'),
-        },
+        strings: startWarningTexts(),
         manualResumes,
     };
 }
@@ -101,10 +107,11 @@ async function turnOnStartWarnings() {
 function renderStartWarningsRow() {
     const row = document.getElementById('settings-start-warnings-row');
     if (!row) return;
-    row.classList.toggle('hidden', !state.isIOS);
-    const denied = state.notificationPermission === 'denied';
+    // Desktop systems do not tell us whether they let notifications through.
+    const denied = state.isIOS && state.notificationPermission === 'denied';
     const input = document.getElementById('settings-start-warnings-input');
-    if (input) input.checked = startWarningsEnabled() && notificationsAllowed();
+    if (input) input.checked = startWarningsEnabled() && (!state.isIOS || notificationsAllowed());
+    row.classList.remove('hidden');
     document.getElementById('settings-start-warnings-switch')?.classList.toggle('hidden', denied);
     document.getElementById('settings-start-warnings-open-btn')?.classList.toggle('hidden', !denied);
     document.getElementById('settings-start-warnings-denied')?.classList.toggle('hidden', !denied);
@@ -114,7 +121,7 @@ export function setupStartWarningsToggle() {
     const input = document.getElementById('settings-start-warnings-input');
     if (!input) return;
     if (!state.isIOS) {
-        document.getElementById('settings-start-warnings-row')?.classList.add('hidden');
+        input.addEventListener('change', () => void saveStartWarningsSetting(input.checked));
         return;
     }
     ['settings-btn', 'settings-btn-stack']
@@ -166,4 +173,9 @@ export function applyStartWarningsLanguage() {
     set('settings-start-warnings-hint', 'settingsStartWarningsHint');
     set('settings-start-warnings-denied', 'settingsStartWarningsDenied');
     set('settings-start-warnings-open-btn-label', 'settingsStartWarningsOpenBtn');
+    if (state.isIOS) return;
+    // Runs at startup and whenever the language changes, with the data loaded.
+    renderStartWarningsRow();
+    tauriAPI.setStartWarningTexts(startWarningTexts())
+        .catch((e) => console.warn('[start warnings] could not send the wording:', e));
 }
