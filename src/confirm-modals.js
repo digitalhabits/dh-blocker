@@ -8,6 +8,7 @@ import { tSettings, tSettingsFmt } from './i18n.js';
 import { allowDeadline } from './allow-expiry.js';
 import { ALWAYS_ON_END_TIME, ensureIOSBlocklistSelectionReady, getBlocklistIOSPayload, getBlocklistIOSScreenTimeSelection, getBlocklistModalLockedApps, getBlocklistRegularApps, isAllowlistBlocklist, isBlockAlwaysOn, formatSpaceTitleLabel } from './blocklist-utils.js';
 import { DEFAULT_OVERRIDE_WORDS, getMaxOverrideCountForType, getMaxOverrideWords, getMinOverrideCountForType, getOverrideWordsSliderMax, getOverrideEstimatedMinutes, migrateOverrideDifficultyToWords, normalizeCustomOverrideText, normalizeOverrideCount, normalizeOverrideType } from './override-challenge.js';
+import { closeOpeningPauseSettings, isOpeningPauseOpen } from './opening-pause-settings.js';
 import { reportIOSScheduleSyncFailure, syncIOSSchedules } from './schedule-engine.js';
 import { saveData, syncBlockingState } from './persistence.js';
 import { layoutOverlappingBlocks, render, renderScheduleAlwaysOnRow, renderWeekBlocks } from './render.js';
@@ -935,7 +936,7 @@ export function syncEnterSchedulerSheetLayout() {
 export function syncSchedulerChromeVisibility() {
     const gridTopRow = document.querySelector('.grid-top-row');
     const hasLists = (state.appData.blocklists?.length || 0) > 0;
-    const show = hasLists && !!state.selectedBlocklistId;
+    const show = (hasLists && !!state.selectedBlocklistId) || isOpeningPauseOpen();
     if (gridTopRow) gridTopRow.classList.toggle('grid-top-row--blocklist-selected', show);
     bindUiZoomLayoutObserver();
     scheduleUiZoomResponsiveLayout();
@@ -962,7 +963,10 @@ export function handleBlocklistSelect(e, { openEnterUi = false } = {}) {
     const newBlocklistId = e.target.value || null;
 
     state.selectedBlocklistId = newBlocklistId;
-    if (newBlocklistId) state.userExplicitlyDeselected = false;
+    if (newBlocklistId) {
+        state.userExplicitlyDeselected = false;
+        closeOpeningPauseSettings();
+    }
 
     const timePicker = document.getElementById('time-picker-container');
     const passwordHint = document.getElementById('password-hint');

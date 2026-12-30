@@ -123,18 +123,49 @@ export function resetWebsitesImportMenuPosition(menuId = 'websites-import-menu')
     menu.style.maxHeight = '';
 }
 
-// Wire up a websites "Import" / Lists popover. The caller supplies a callback
-// that receives an array of cleaned domain strings; it's responsible for
-// de-duplicating against current modal state.
+const PRESET_TEXTS = {
+    email: 'importPresetEmail',
+    gambling: 'importPresetGambling',
+    news: 'importPresetNews',
+    porn: 'importPresetPorn',
+    'search-engines': 'importPresetSearchEngines',
+    shopping: 'importPresetShopping',
+    'social-media': 'importPresetSocialMedia',
+};
+
+function buildWebsitesImportMenu(menuId) {
+    const menu = document.createElement('div');
+    menu.id = menuId;
+    menu.className = 'websites-import-menu hidden';
+    menu.setAttribute('role', 'menu');
+    menu.innerHTML = `
+        <button type="button" class="websites-import-menu-item" data-text="importWebsitesFromFile" data-import-action="text-file" role="menuitem">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                <polyline points="14 2 14 8 20 8"></polyline>
+            </svg>
+            <span></span>
+        </button>
+        <div class="websites-import-menu-divider" role="separator"></div>
+        <div class="websites-import-menu-section-label" data-text="importWebsitesPreMadeList"></div>
+        ${Object.entries(PRESET_TEXTS).map(([preset, text]) => (
+        `<button type="button" class="websites-import-menu-item" data-preset="${preset}" data-text="${text}" role="menuitem"></button>`
+    )).join('')}`;
+    return menu;
+}
+
+// Build a websites "Import" / Lists popover and wire it to its button, which sits
+// in a `.website-field`. The caller supplies a callback that receives an array of
+// cleaned domain strings; it's responsible for de-duplicating against its state.
 export function setupWebsitesImportMenu({
     addDomainsToModal,
     importBtnId = 'modal-import-websites-btn',
     menuId = 'websites-import-menu',
-    textFileBtnId = 'websites-import-menu-text-file',
 }) {
     const importBtn = document.getElementById(importBtnId);
-    const menu = document.getElementById(menuId);
-    if (!importBtn || !menu) return;
+    if (!importBtn) return;
+    const menu = buildWebsitesImportMenu(menuId);
+    importBtn.closest('.website-field').append(menu);
 
     menu._importBtn = importBtn;
 
@@ -201,6 +232,9 @@ export function setupWebsitesImportMenu({
         resetMenuPosition();
     };
     const openMenu = () => {
+        for (const item of menu.querySelectorAll('[data-text]')) {
+            (item.querySelector('span') || item).textContent = tSettings(item.dataset.text);
+        }
         menu.classList.remove('hidden');
         importBtn.setAttribute('aria-expanded', 'true');
         requestAnimationFrame(positionMenu);
@@ -234,7 +268,7 @@ export function setupWebsitesImportMenu({
         if (!menu.classList.contains('hidden')) positionMenu();
     });
 
-    const textFileBtn = document.getElementById(textFileBtnId);
+    const textFileBtn = menu.querySelector('[data-import-action="text-file"]');
     if (textFileBtn) {
         textFileBtn.addEventListener('click', async () => {
             closeMenu();

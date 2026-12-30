@@ -315,6 +315,32 @@ export const screens = [
         viewport: DESKTOP,
     },
 
+    // "Pause before opening" on macOS and Windows: empty, filled in, and as a page of its own.
+    ...[
+        { name: 'pause-settings-empty', platform: 'mac', viewport: DESKTOP },
+        { name: 'pause-settings', platform: 'mac', viewport: DESKTOP, filled: true },
+        { name: 'pause-settings-dark', platform: 'windows', viewport: DESKTOP, theme: 'dark', filled: true },
+        { name: 'pause-settings-unsaved', platform: 'mac', viewport: { width: 740, height: 760 }, filled: true, unsaved: true },
+        { name: 'pause-settings-lists', platform: 'mac', viewport: DESKTOP, lists: true },
+        { name: 'pause-settings-narrow', platform: 'mac', viewport: { width: 480, height: 780 }, filled: true },
+        { name: 'pause-settings-danish', platform: 'mac', viewport: DESKTOP, filled: true, settings: { language: 'da' } },
+    ].map(({ filled, settings, lists, unsaved, ...screen }) => ({
+        ...screen,
+        fixture: {
+            ...fixtures.cardStates,
+            blocklists: fixtures.cardStates.blocklists.slice(0, 2),
+            settings: {
+                ...fixtures.cardStates.settings, ...settings,
+                ...(filled && { openingPause: { websites: ['instagram.com', 'reddit.com'], apps: ['WhatsApp'], seconds: 10, message: '', pauseAgainMinutes: 10 } }),
+            },
+        },
+        prepare: async (page) => {
+            await page.click('#opening-pause-row');
+            if (unsaved) await page.fill('#opening-pause-message', 'Is this what I came for?');
+            if (lists) await page.click('#opening-pause-lists');
+            await page.waitForTimeout(400);
+        },
+    })),
     // Many focus spaces must not push "Pause before opening" out of the window.
     ...[
         { name: 'home-many-mac', platform: 'mac', viewport: DESKTOP },
