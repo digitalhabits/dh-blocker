@@ -29,6 +29,11 @@ plus platform-relevant tags; strips markdown).
 - [desktop] When you choose apps, pointing at one shows where it is installed.
 - [desktop] You now get a notification 2 minutes before a scheduled Focus Space
   starts, or comes back on after a break. You can turn this off in Settings.
+- Choosing what to block or allow is clearer. The website field now has its own
+  plus and holds the ready-made lists, “Add apps” sits beside it, and what you
+  chose reads as a sentence, such as “All apps are blocked except Notes”.
+- An Allow Focus Space with no websites listed now says “All websites” instead
+  of “0 websites”.
 - [ios] The title when you edit a Focus Space now lines up with the buttons
   beside it.
 - On desktop and iPad, the Week Schedule is now folded away. Click its title

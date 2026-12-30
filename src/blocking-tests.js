@@ -3606,7 +3606,7 @@
         (function T232() {
             const saved = internals.appData;
             const now = Date.now();
-            const addControls = ['modal-website-input', 'modal-import-websites-btn', ...(internals.isIOS ? [] : ['modal-browse-apps-btn'])];
+            const addControls = ['modal-website-input', 'modal-add-website-btn', 'modal-import-websites-btn', ...(internals.isIOS ? [] : ['modal-browse-apps-btn'])];
             try {
                 for (const mode of ['allowlist', 'blocklist']) {
                     const bl = createMockBlocklist({ mode, websites: ['docs.google.com'] });

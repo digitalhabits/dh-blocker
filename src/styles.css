@@ -2462,20 +2462,6 @@ body.ios:not(.ios-phone) .start-confirm-header-room h3{
         font-size: calc(13px * var(--ipad-s));
         padding: calc(8px * var(--ipad-s)) calc(12px * var(--ipad-s));
     }
-
-    body.ios:not(.ios-phone) .modal-overlay .tags-input-container{
-        padding: calc(6px * var(--ipad-s));
-        gap: calc(6px * var(--ipad-s));
-        min-height: calc(44px * var(--ipad-s));
-        border-radius: calc(8px * var(--ipad-s));
-    }
-
-    body.ios:not(.ios-phone) .modal-overlay .tags-input-container .form-input{
-        padding: calc(4px * var(--ipad-s)) calc(6px * var(--ipad-s));
-        font-size: calc(15px * var(--ipad-s));
-        min-width: calc(120px * var(--ipad-s));
-    }
-
     body.ios:not(.ios-phone) .modal-overlay .tags-container{
         gap: calc(4px * var(--ipad-s));
     }
@@ -2490,26 +2476,6 @@ body.ios:not(.ios-phone) .start-confirm-header-room h3{
     body.ios:not(.ios-phone) .modal-overlay .tag-remove{
         font-size: calc(15px * var(--ipad-s));
     }
-
-    body.ios:not(.ios-phone) .modal-overlay .browse-btn{
-        padding: calc(6px * var(--ipad-s)) calc(8px * var(--ipad-s));
-        border-radius: calc(6px * var(--ipad-s));
-        font-size: calc(15px * var(--ipad-s));
-    }
-
-    body.ios:not(.ios-phone) .modal-overlay #focus-space-editor .tags-input-container > .input-with-button{
-        gap: calc(6px * var(--ipad-s));
-    }
-
-    body.ios:not(.ios-phone) .modal-overlay #focus-space-editor .tags-input-container .browse-btn{
-        padding: calc(10px * var(--ipad-s)) calc(12px * var(--ipad-s));
-        gap: calc(8px * var(--ipad-s));
-    }
-
-    body.ios:not(.ios-phone) .modal-overlay #focus-space-editor .tags-input-container .browse-btn-caption{
-        font-size: calc(13px * var(--ipad-s));
-    }
-
     body.ios:not(.ios-phone) .modal-overlay .color-swatches{
         gap: calc(8px * var(--ipad-s));
     }
@@ -9425,170 +9391,6 @@ body.dark-mode #migration-onboarding .migration-copy-chip.copied{
     bottom: 100%;
 }
 
-/* Tags Input */
-.tags-input-container{
-    border: 1px solid var(--input-border);
-    border-radius: 8px;
-    padding: 6px;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    min-height: 44px;
-    align-items: center;
-    cursor: text;
-    transition: all 0.2s ease;
-    background: var(--input-bg);
-    color: var(--text-primary);
-}
-
-.tags-input-container:focus-within{
-    border-color: var(--accent-color);
-    box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.1);
-}
-
-/* Inside the Edit Blocklist modal, websites/apps wells use the same inset
-   panel surface as settings (.settings-panel-bg); inner inputs stay white.
-   Unlocked chips use the picked blocklist colour via --blocklist-tint /
-   --blocklist-tag-text (JS: applyModalBlocklistTint). */
-#focus-space-editor .tags-input-container{
-    background: var(--settings-panel-bg);
-}
-
-#focus-space-editor .tags-input-container .tag:not(.locked){
-    background: var(--blocklist-tint, var(--accent-color));
-    color: var(--blocklist-tag-text, white);
-}
-
-#focus-space-editor .tags-input-container .tag:not(.locked) .tag-remove{
-    color: inherit;
-    opacity: 0.55;
-}
-
-#focus-space-editor .tags-input-container .tag:not(.locked) .tag-remove:hover{
-    opacity: 1;
-}
-
-/* Websites: tags on top, bordered input + Lists button on their own row below. */
-#focus-space-editor .tags-input-container.tags-input-stacked{
-    flex-direction: column;
-    align-items: stretch;
-    flex-wrap: nowrap;
-    gap: 8px;
-    /* No wrapper card: the chips, input and Lists button stand on their own
-       inside the section. */
-    padding: 0;
-    border: none;
-    background: transparent;
-    min-height: 0;
-    cursor: default;
-    width: 100%;
-    max-width: 100%;
-    box-sizing: border-box;
-    overflow: visible;
-}
-
-#focus-space-editor .tags-input-stacked:focus-within{
-    border-color: var(--input-border);
-    box-shadow: none;
-}
-
-#focus-space-editor .tags-input-stacked > .tags-container{
-    width: 100%;
-    flex: none;
-    cursor: text;
-}
-
-#focus-space-editor .tags-input-stacked > .tags-container:empty{
-    display: none;
-}
-
-#focus-space-editor .tags-input-stacked > .input-with-button{
-    width: 100%;
-    max-width: 100%;
-    flex: none;
-    min-width: 0;
-    box-sizing: border-box;
-    flex-direction: row;
-    align-items: stretch;
-    gap: 8px;
-}
-
-#focus-space-editor .tags-input-stacked .form-input{
-    flex: 1 1 0%;
-    min-width: 0;
-    width: auto;
-    border: 1px solid var(--input-border);
-    border-radius: 8px;
-    background: var(--input-bg);
-    padding: 8px 12px;
-    box-sizing: border-box;
-    color: var(--text-primary);
-}
-
-#focus-space-editor .tags-input-stacked .form-input::placeholder{
-    color: var(--text-muted);
-    opacity: 1;
-}
-
-#focus-space-editor .tags-input-stacked .form-input:focus{
-    border-color: var(--accent-color);
-    box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.1);
-}
-
-#focus-space-editor .tags-input-stacked .browse-btn{
-    flex: 0 0 auto;
-    align-self: stretch;
-    background: var(--button-bg);
-    border: 1px solid transparent;
-    color: white;
-    border-radius: 8px;
-    padding: 8px 12px;
-    white-space: nowrap;
-    /* A button does not inherit the page font: without this "Lists" fell
-       back to the browser's 13px system face. 14px keeps it a step under
-       Add App (15px) below. */
-    font: inherit;
-    font-size: 14px;
-    font-weight: 600;
-}
-
-body:not(.ios) #focus-space-editor .tags-input-stacked .browse-btn,
-body.ios:not(.ios-phone) #focus-space-editor .tags-input-stacked .browse-btn{
-    gap: 8px;
-}
-
-#focus-space-editor .tags-input-stacked .browse-btn:hover{
-    background: var(--button-hover);
-    color: white;
-    border-color: transparent;
-}
-
-#focus-space-editor .tags-input-stacked .browse-btn-caption{
-    display: inline;
-}
-
-body:not(.ios) #focus-space-editor .browse-btn-caption{
-    display: none;
-}
-
-body:not(.ios) #focus-space-editor .tags-input-stacked .browse-btn-caption{
-    display: inline;
-}
-
-.tags-input-container .form-input{
-    flex: 1;
-    min-width: 120px;
-    border: none;
-    padding: 4px 6px;
-    font-size: 15px;
-    background: transparent;
-    color: inherit;
-}
-
-.tags-input-container .form-input:focus{
-    box-shadow: none;
-}
-
 /* Inline validation message below input (name and website fields) */
 .input-error-msg{
     display: block;
@@ -9600,20 +9402,6 @@ body:not(.ios) #focus-space-editor .tags-input-stacked .browse-btn-caption{
 
 .input-error-msg.hidden{
     display: none;
-}
-
-.input-with-button{
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    flex: 1;
-    min-width: 120px;
-}
-
-/* Anchor for the websites Import popover menu (only this variant of
-   .input-with-button needs positioning context). */
-.websites-input-with-import{
-    position: relative;
 }
 
 .websites-import-menu{
@@ -9689,103 +9477,6 @@ body.dark-mode .websites-import-menu{
     color: var(--text-muted);
     font-weight: 600;
 }
-
-.input-with-button .form-input{
-    flex: 1;
-}
-
-.browse-btn{
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 6px 8px;
-    background: var(--button-bg);
-    border: 1px solid transparent;
-    border-radius: 6px;
-    color: white;
-    cursor: pointer;
-    transition: all 0.2s ease;
-}
-
-.browse-btn:hover{
-    background: var(--button-hover);
-    color: white;
-    border-color: transparent;
-}
-
-/* Blocklist modal: iOS apps row uses full-width browse buttons; websites stacked row is side-by-side. */
-body.ios #focus-space-editor .tags-input-container {
-    align-items: stretch;
-}
-
-body.ios #focus-space-editor .tags-input-container > .tags-container {
-    flex: 1 1 100%;
-    width: 100%;
-}
-
-/* Empty chip wells still participate in flex gap — removes the extra space above the apps/websites row until tags exist. */
-body.ios #focus-space-editor .tags-input-container > .tags-container:empty {
-    display: none;
-}
-
-body.ios #focus-space-editor .tags-input-container:not(.tags-input-stacked) > .input-with-button {
-    flex: 1 1 100%;
-    width: 100%;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
-    gap: 6px;
-}
-
-body.ios #focus-space-editor .tags-input-stacked > .input-with-button {
-    flex-direction: row;
-    align-items: stretch;
-    gap: 8px;
-}
-
-body.ios #focus-space-editor .tags-input-stacked > .input-with-button .form-input {
-    flex: 1 1 0%;
-    min-width: 0;
-    width: auto;
-}
-
-body.ios #focus-space-editor .tags-input-container:not(.tags-input-stacked) > .input-with-button .form-input {
-    width: 100%;
-    min-width: 0;
-    flex: 0 0 auto;
-    box-sizing: border-box;
-}
-
-body.ios #focus-space-editor .tags-input-container:not(.tags-input-stacked) .browse-btn {
-    width: 100%;
-    box-sizing: border-box;
-    justify-content: center;
-    gap: 8px;
-    padding: 10px 12px;
-}
-
-body.ios #focus-space-editor .tags-input-stacked .browse-btn {
-    width: auto;
-    flex: 0 0 auto;
-    flex-shrink: 0;
-}
-
-body.handset-device #focus-space-editor .tags-input-stacked .browse-btn{
-    padding: 8px 10px;
-    gap: 6px;
-}
-
-/* iPhone: app input is hidden — picker button spans the full row. */
-body.ios #focus-space-editor .tags-input-stacked .apps-picker-only .browse-btn{
-    width: 100%;
-}
-
-body.ios #focus-space-editor .tags-input-container .browse-btn-caption {
-    font-size: 13px;
-    font-weight: 500;
-}
-
 .tags-container{
     display: flex;
     flex-wrap: wrap;
@@ -10726,67 +10417,6 @@ body.handset-device #blocklist-modal.mobile-fullscreen-modal .modal-content{
     min-width: 0;
     flex: 1 1 auto;
 }
-
-.allowlist-scope-hint{
-    display: flex;
-    align-items: flex-start;
-    gap: 6px;
-    margin: 8px 0 0;
-    font-size: 12.5px;
-    line-height: 1.4;
-}
-
-.allowlist-scope-hint.hidden{
-    display: none;
-}
-
-.allowlist-scope-hint-icon{
-    flex: 0 0 auto;
-    width: 14px;
-    height: 14px;
-    margin-top: 1px;
-}
-
-.allowlist-scope-hint-text{
-    min-width: 0;
-}
-
-.allowlist-scope-hint--active{
-    color: var(--text-muted);
-}
-
-.allowlist-scope-hint--active .allowlist-scope-hint-icon{
-    color: var(--text-muted);
-    opacity: 0.9;
-}
-
-.allowlist-scope-hint--active strong{
-    color: var(--text-primary);
-    font-weight: 700;
-}
-
-.allowlist-scope-hint--empty{
-    color: #3f6f4f;
-}
-
-.allowlist-scope-hint--empty .allowlist-scope-hint-icon{
-    color: #16a34a;
-}
-
-.allowlist-scope-hint--empty strong{
-    color: #15803d;
-    font-weight: 700;
-}
-
-body.dark-mode .allowlist-scope-hint--empty{
-    color: #86efac;
-}
-
-body.dark-mode .allowlist-scope-hint--empty .allowlist-scope-hint-icon,
-body.dark-mode .allowlist-scope-hint--empty strong{
-    color: #4ade80;
-}
-
 #focus-space-editor .form-group > label{
     padding-top: 4px;
 }
@@ -16748,14 +16378,109 @@ body.ios:not(.ios-phone) .editor-segmented--compact .editor-segmented-btn{
     padding-bottom: 16px;
 }
 
-/* What to block: app chips as plain rows, then one full-width Add App button. */
-#blocklist-apps-group{
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
+/* What to block or allow. The two ways of adding sit side by side and what was
+   chosen is spelled out below them. Without room for that, Add apps wraps. */
+#editor-section-what-body{
+    flex-flow: row wrap;
+    gap: 8px;
 }
 
-#blocklist-apps-group .apps-tags:empty{
+#editor-section-what-body > .form-group{
+    display: contents;
+}
+
+#editor-section-what-body .input-error-msg,
+.chosen-line{
+    flex: 1 0 100%;
+}
+
+/* Phones never have the room, so there each part keeps its own line. */
+body:not(.handset-device) .chosen-line{
+    order: 1;
+}
+
+/* One box: the address, the ready-made lists while it is empty, and the plus
+   once something is typed. */
+.website-field{
+    position: relative;
+    display: flex;
+    align-items: center;
+    flex: 100 1 280px;
+    min-width: 0;
+    height: 42px;
+    padding-right: 5px;
+    box-sizing: border-box;
+    border: 1px solid var(--input-border);
+    border-radius: 8px;
+    background: var(--input-bg);
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.website-field:focus-within{
+    border-color: var(--accent-color);
+    box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.1);
+}
+
+.website-field > input{
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    padding: 0 2px 0 12px;
+    border: 0;
+    outline: none;
+    background: transparent;
+    color: var(--text-primary);
+    font: inherit;
+    font-size: 15px;
+    text-overflow: ellipsis;
+}
+
+.website-field > input::placeholder{
+    color: var(--text-muted);
+    font-size: 14px;
+    opacity: 1;
+}
+
+.website-field > button{
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    height: 30px;
+    border: 0;
+    border-radius: 6px;
+    cursor: pointer;
+}
+
+.website-lists-btn{
+    gap: 5px;
+    padding: 0 6px;
+    background: transparent;
+    color: var(--text-muted);
+    font: inherit;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.website-lists-btn:hover,
+.website-lists-btn[aria-expanded="true"]{
+    background: rgba(var(--ink-rgb), 0.07);
+    color: var(--text-primary);
+}
+
+.website-add-btn{
+    width: 30px;
+    padding: 0;
+    background: var(--primary-btn-bg);
+    color: var(--primary-btn-text);
+}
+
+.website-add-btn:hover{
+    background: var(--primary-btn-bg-hover);
+}
+
+.website-field > input:placeholder-shown ~ .website-add-btn,
+.website-field > input:not(:placeholder-shown) ~ .website-lists-btn{
     display: none;
 }
 
@@ -16764,11 +16489,11 @@ body.ios:not(.ios-phone) .editor-segmented--compact .editor-segmented-btn{
     align-items: center;
     justify-content: center;
     gap: 10px;
-    width: 100%;
-    min-height: 46px;
-    padding: 10px 16px;
+    flex: 1 0 auto;
+    height: 42px;
+    padding: 0 16px;
     border: none;
-    border-radius: 12px;
+    border-radius: 8px;
     background: var(--primary-btn-bg);
     color: var(--primary-btn-text);
     font: inherit;
@@ -16776,6 +16501,59 @@ body.ios:not(.ios-phone) .editor-segmented--compact .editor-segmented-btn{
     font-weight: 700;
     cursor: pointer;
     transition: background 0.15s ease;
+}
+
+/* "All apps are blocked except" and then the chips, as one line of text. */
+.chosen-line{
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px;
+}
+
+.chosen-line.hidden{
+    display: none;
+}
+
+.chosen-line .tags-container{
+    display: contents;
+}
+
+.chosen-text{
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0 3px 0 0;
+    min-height: 26px;
+    font-size: 13px;
+    color: var(--text-muted);
+}
+
+.chosen-text svg{
+    flex: none;
+}
+
+.chosen-text--all{
+    color: #15803d;
+}
+
+body.dark-mode .chosen-text--all{
+    color: #86efac;
+}
+
+/* Chips take the colour picked for the space (JS: applyModalBlocklistTint). */
+.chosen-line .tag:not(.locked){
+    background: var(--blocklist-tint, var(--accent-color));
+    color: var(--blocklist-tag-text, white);
+}
+
+.chosen-line .tag:not(.locked) .tag-remove{
+    color: inherit;
+    opacity: 0.55;
+}
+
+.chosen-line .tag:not(.locked) .tag-remove:hover{
+    opacity: 1;
 }
 
 .add-app-btn:hover{

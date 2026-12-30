@@ -11,7 +11,7 @@
 // this file imports them back; every cross-module call is made at runtime.
 import { state } from './state.js';
 import { tSettings, tSettingsFmt, weekdayAbbrevMon0List } from './i18n.js';
-import { formatEditorItemCounts } from './list-presentation.js';
+import { formatAllowSummary, formatEditorItemCounts } from './list-presentation.js';
 import { formatSpaceTitleLabel } from './blocklist-utils.js';
 import { setSpaceTitle } from './utils.js';
 import {
@@ -415,7 +415,7 @@ function currentItemCounts() {
 
 export function updateEditorSummaries() {
     const counts = currentItemCounts();
-    setSummary('what', formatEditorItemCounts(counts));
+    setSummary('what', getSelectedBlocklistModalMode() === 'allowlist' ? formatAllowSummary({ ...counts, appNames: window.getModalApps?.() || [] }) : formatEditorItemCounts(counts));
 
     const kind = getWhenToBlockKind();
     let whenText = isManualOnlyEditor()

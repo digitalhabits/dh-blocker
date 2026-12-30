@@ -1502,6 +1502,7 @@ export function applySettingsLanguage() {
         importWebsitesBtn.setAttribute('aria-label', tSettings('importWebsitesTitle'));
     }
     setText('modal-import-websites-caption', tSettings('modalPremadeListsCaption'));
+    document.getElementById('modal-add-website-btn')?.setAttribute('aria-label', tSettings('addWebsite'));
     setText('modal-browse-apps-caption', tSettings('modalBrowseAppsCaption'));
     const modalBrowseAppsBtn = document.getElementById('modal-browse-apps-btn');
     if (modalBrowseAppsBtn) {
