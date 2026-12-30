@@ -24,6 +24,8 @@ plus platform-relevant tags; strips markdown).
   screen its list opens upwards.
 - [desktop] Apps you install while Blocker is running now show up when you
   choose apps, without restarting Blocker.
+- [macos] Apple’s own apps, such as Notes, Mail and Calendar, now show up when
+  you choose apps. So do apps in subfolders of Applications.
 - [desktop] You now get a notification 2 minutes before a scheduled Focus Space
   starts, or comes back on after a break. You can turn this off in Settings.
 - [ios] The title when you edit a Focus Space now lines up with the buttons

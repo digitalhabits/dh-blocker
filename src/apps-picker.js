@@ -160,10 +160,15 @@ export async function openInstalledAppsPicker() {
         if (!name || isProtectedApp(name)) return;
         // The native dialog returns a bundle stem on macOS and an executable
         // stem on Windows. Windows shortcut labels may name different binaries.
-        const field = state.isMacOSDesktop ? 'display_name' : 'process_name';
-        const matches = apps.filter(a => sameAppPickerName(a[field], name));
-        const known = matches.length === 1 ? matches[0]
-            : browsedApps.find(a => sameAppPickerName(a.process_name, name));
+        const onlyMatch = (field) => {
+            const matches = apps.filter(a => sameAppPickerName(a[field], name));
+            return matches.length === 1 ? matches[0] : null;
+        };
+        // On macOS the list shows names in the user's language, so Notes.app may
+        // be listed as "Noter" and is then found by its executable.
+        const known = (state.isMacOSDesktop && onlyMatch('display_name'))
+            || onlyMatch('process_name')
+            || browsedApps.find(a => sameAppPickerName(a.process_name, name));
         const processName = known?.process_name ?? name;
         if (isProtectedApp(processName)) return;
         if (!known) browsedApps.push({ display_name: name, process_name: name });
