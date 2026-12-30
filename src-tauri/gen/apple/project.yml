@@ -39,6 +39,8 @@ targets:
         buildPhase: resources
         type: folder
       - path: LaunchScreen.storyboard
+      - path: ../../../src/fonts/SchibstedGrotesk-Variable-latin.woff2
+        buildPhase: resources
     info:
       path: redd-block_iOS/Info.plist
       properties:
