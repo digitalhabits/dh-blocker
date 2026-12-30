@@ -79,10 +79,66 @@ pub(crate) fn check(app: &AppHandle) {
         "start_warning: {} focus space(s) start in 2 minutes",
         new.len()
     );
+    show(app, title, body);
+}
+
+#[cfg(not(target_os = "windows"))]
+fn show(app: &AppHandle, title: String, body: String) {
     use tauri_plugin_notification::NotificationExt;
     if let Err(e) = app.notification().builder().title(title).body(body).show() {
         log::warn!("start_warning: could not show the notification: {e}");
     }
+}
+
+/// Not through the notification plugin: it always sends as the bundle
+/// identifier. In a Store package Windows accepts that and shows nothing.
+#[cfg(target_os = "windows")]
+fn show(app: &AppHandle, title: String, body: String) {
+    let app_id = sender_id(
+        package_app_id(),
+        &app.config().identifier,
+        cfg!(debug_assertions),
+    );
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut notification = notify_rust::Notification::new();
+        notification.summary(&title).body(&body);
+        if let Some(app_id) = &app_id {
+            notification.app_id(app_id);
+        }
+        if let Err(e) = notification.show() {
+            log::warn!("start_warning: could not show the notification: {e}");
+        }
+    });
+}
+
+/// The app ID Windows knows this build by. Notifications sent under any other
+/// ID are dropped without an error. `None` sends as PowerShell, because a
+/// debug build is not registered with Windows at all.
+#[cfg(target_os = "windows")]
+fn sender_id(package: Option<String>, identifier: &str, debug: bool) -> Option<String> {
+    if debug {
+        return None;
+    }
+    // The NSIS installer registers the bundle identifier on its shortcut.
+    Some(package.unwrap_or_else(|| identifier.to_string()))
+}
+
+/// The ID from the MSIX package this process runs in, if any.
+#[cfg(target_os = "windows")]
+fn package_app_id() -> Option<String> {
+    use windows::core::PWSTR;
+    use windows::Win32::Foundation::ERROR_SUCCESS;
+    use windows::Win32::Storage::Packaging::Appx::{
+        GetCurrentApplicationUserModelId, APPLICATION_USER_MODEL_ID_MAX_LENGTH,
+    };
+    let mut buffer = [0u16; APPLICATION_USER_MODEL_ID_MAX_LENGTH as usize];
+    let mut length = buffer.len() as u32;
+    // SAFETY: `length` is the size of `buffer`, which outlives the call.
+    let result =
+        unsafe { GetCurrentApplicationUserModelId(&mut length, Some(PWSTR(buffer.as_mut_ptr()))) };
+    // The returned length counts the terminating null.
+    (result == ERROR_SUCCESS)
+        .then(|| String::from_utf16_lossy(&buffer[..(length as usize).saturating_sub(1)]))
 }
 
 /// The spaces that are off now and go on 2 minutes from now.
