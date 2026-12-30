@@ -7373,7 +7373,7 @@ body.ios .ios-screentime-onboarding-content h1 {
     font-weight: 400;
     font-style: normal;
     overflow-wrap: anywhere;
-    text-wrap: pretty;
+    text-wrap: balance;
 }
 
 .migration-post-header-subtitle strong{
