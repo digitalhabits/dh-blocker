@@ -34,6 +34,8 @@ const STEPS = [
 const PAUSE_LOOP = 6.6;
 const BREATH_SECONDS = 4.8;
 const STILL_SECONDS = 4;
+/** How fast the steps play; the times in the draw functions are for 1. */
+const PACE = 0.8;
 const WORDS = ['grass', 'ocean', 'table', 'light', 'river'];
 
 const byId = (id) => document.getElementById(id);
@@ -101,6 +103,12 @@ function goTo(step) {
     current = step;
     startedAt = performance.now();
     renderStep();
+    // Start clean: without this, a step seen before fades out of its end state.
+    const art = document.querySelector('.intro-art');
+    art.classList.add('resetting');
+    steps[current].draw(0);
+    void art.offsetWidth;
+    art.classList.remove('resetting');
 }
 
 function show(scene) {
@@ -171,7 +179,7 @@ function tick() {
     const { draw, stills } = steps[current];
     const elapsed = (performance.now() - startedAt) / 1000;
     const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    draw(still ? stills[Math.floor(elapsed / STILL_SECONDS) % stills.length] : elapsed);
+    draw(still ? stills[Math.floor(elapsed / STILL_SECONDS) % stills.length] : elapsed * PACE);
     frame = requestAnimationFrame(tick);
 }
 

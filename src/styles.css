@@ -6635,6 +6635,11 @@ body:not(.ios) #eula-onboarding .onboarding-focus-card.welcome-onboarding-card{
     height: 212px;
 }
 
+.intro-art.resetting .intro-scene *,
+.intro-art.resetting .intro-scene *::before{
+    transition: none !important;
+}
+
 .intro-scene{
     position: absolute;
     inset: 0;
@@ -6844,6 +6849,8 @@ body:not(.ios) #eula-onboarding .onboarding-focus-card.welcome-onboarding-card{
 }
 
 .intro-days b{
+    position: relative;
+    z-index: 0;
     display: grid;
     place-items: center;
     width: 32px;
@@ -6852,12 +6859,27 @@ body:not(.ios) #eula-onboarding .onboarding-focus-card.welcome-onboarding-card{
     background: rgba(var(--ink-rgb), 0.08);
     color: var(--text-muted);
     font-size: 13px;
-    transition: background 0.3s, color 0.3s;
+    transition: color 0.2s;
+}
+
+/* The green grows from the middle; fading between the two colours flickered */
+.intro-days b::before{
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    border-radius: 50%;
+    background: #005d53;
+    transform: scale(0);
+    transition: transform 0.25s ease-out;
 }
 
 .intro-days b.on{
-    background: #005d53;
     color: #ffffff;
+}
+
+.intro-days b.on::before{
+    transform: none;
 }
 
 .intro-line{
