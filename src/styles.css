@@ -8780,6 +8780,14 @@ body.dark-mode #migration-phase-post .migration-card{
 
 #migration-phase-post .migration-screenshots-wrap .extension-enforcer-step{
     flex: none;
+    align-items: flex-start;
+}
+
+/* Never enlarge a picture: the small Safari menu shot blurred and grew past its
+   step, over the text below. Larger ones still shrink to fit (max-width). */
+#migration-phase-post .migration-screenshots-wrap .extension-enforcer-screenshot{
+    width: auto;
+    height: auto;
 }
 
 #migration-phase-post .migration-screenshots-wrap .extension-enforcer-screenshot-arrow{

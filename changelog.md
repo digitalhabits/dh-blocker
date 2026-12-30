@@ -62,6 +62,9 @@ plus platform-relevant tags; strips markdown).
   still a choice in Settings.
 - [ios] The Screen Time screen now says what the permission is for, and has its
   own title instead of a second “Welcome”.
+- [desktop] The help pictures for Safari, Chrome, Edge and Firefox show the
+  Focus extension under its current name.
+- [macOS] The first Safari help picture no longer covers the text below it.
 
 ## v3.14.0
 
