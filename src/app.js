@@ -993,7 +993,7 @@ export function applyMigrationOverlayStaticCopy() {
     setText('enforcement-toggle-headline-text', tSettings('migrationEnforcementHeadline'));
     void applyEnforcementDescCopy(state.lastMigrationBrowserState);
     setText('enforcement-toggle-disable-note-text', tSettings('migrationEnforcementDisableNote'));
-    void updateAllEnforcementToggleLocks();
+    updateAllEnforcementToggleLocks();
     setText('settings-enforcement-heading', tSettings('settingsEnforcementHeading'));
     const continueBtn = document.getElementById('migration-continue-btn');
     if (continueBtn && !continueBtn.disabled) {
@@ -1673,7 +1673,6 @@ export function applySettingsLanguage() {
     // both. Cheap to call unconditionally.
     refreshUninstallButtonState();
     updateOverrideAllButtonVisibility();
-    void updateAllEnforcementToggleLocks();
     setText('close-settings-btn', tSettings('settingsDone'));
     setText('grace-period-label-text', tSettings('gracePeriodLabel'));
     setText('grace-period-hint-text', tSettings('gracePeriodHint'));

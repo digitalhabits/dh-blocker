@@ -35,6 +35,8 @@ plus platform-relevant tags; strips markdown).
   of “0 websites”.
 - [ios] The title when you edit a Focus Space now lines up with the buttons
   beside it.
+- [desktop] After you stop all blocks in Settings, you can switch off “Auto-close
+  browser if blocking is bypassed” right away.
 - On desktop and iPad, the Week Schedule is now folded away. Click its title
   to open it. It stays the way you left it.
 
