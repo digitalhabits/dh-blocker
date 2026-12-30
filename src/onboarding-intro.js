@@ -57,6 +57,12 @@ function introApps() {
 const tile = ({ name, src, art, site }) =>
     `<div class="intro-app${site ? ' is-site' : ''}">${art || `<img src="${src}" alt="">`}${MARKS}<small>${name}</small></div>`;
 
+/** A picture of a front page button, with the symbol and name taken from the button itself so the two always match. */
+function homeButton(id, labelId, look) {
+    const icon = document.querySelector(`#${id} svg`)?.outerHTML ?? '';
+    return `<div class="blocklists-create-btn ${look}"><span class="blocklists-create-btn-icon">${icon}</span><span>${byId(labelId)?.textContent ?? ''}</span></div>`;
+}
+
 /** The pause has a row on the front page wherever it works (not on older iPhones). */
 function pauseIsAvailable() {
     const row = byId('opening-pause-row');
@@ -76,6 +82,11 @@ export function applyIntroLanguage() {
     }
     if (!byId('intro-apps')) return;
     byId('intro-apps').innerHTML = introApps().map(tile).join('');
+    byId('intro-mode').innerHTML = homeButton('add-blocklist-btn', 'add-blocklist-btn-label', 'blocklists-create-btn--primary')
+        + homeButton('allow-only-blocklist-btn', 'allow-only-blocklist-btn-label', 'blocklists-create-btn--secondary');
+    document.querySelectorAll('.intro-pause').forEach((el) => {
+        el.innerHTML = homeButton('opening-pause-row', 'opening-pause-title', 'blocklists-create-btn--secondary');
+    });
     byId('intro-open').innerHTML = tile(state.isIOS ? { name: 'Instagram', src: instagramUrl } : REDDIT);
     byId('intro-days').innerHTML = [...tSettings('introDays')].map((day) => `<b>${day}</b>`).join('');
     renderStep();
@@ -115,6 +126,7 @@ function drawTyping(seconds) {
 
 function drawApps(t, allow) {
     show('apps');
+    byId('intro-mode').classList.toggle('allow', allow);
     [...byId('intro-apps').children].forEach((el, i) => {
         const marked = (i % 2 === 1) === allow && t > (i > 1 ? 0.65 : 0.35);
         el.classList.toggle('is-blocked', marked && !allow);
@@ -155,7 +167,7 @@ function drawPause(elapsed) {
     };
     byId('intro-count').textContent = String(Math.ceil(10 - seconds * 10 / BREATH_SECONDS));
     document.querySelectorAll('.intro-rings i').forEach((ring, i) => {
-        const size = (64 + i * 10 + air(seconds - i * 0.12) * (26 + i * 22 + i * i * 3)) * 1.04;
+        const size = (64 + i * 10 + air(seconds - i * 0.12) * (26 + i * 22 + i * i * 3)) * 0.74;
         ring.style.width = ring.style.height = `${size}px`;
     });
 }

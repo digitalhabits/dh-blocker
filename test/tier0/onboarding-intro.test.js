@@ -19,7 +19,7 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 const load = async (settings = {}, { pause = false } = {}) => {
     document.documentElement.innerHTML = html;
-    if (pause) document.body.insertAdjacentHTML('beforeend', '<button id="opening-pause-row"></button>');
+    if (pause) document.body.insertAdjacentHTML('beforeend', '<button id="opening-pause-row"><svg></svg><span id="opening-pause-title">Pause</span></button>');
     const { state } = await import('../../src/state.js');
     state.isMacOSDesktop = true;
     state.appData = { blocklists: [], activeBlocks: [], schedules: [], settings };

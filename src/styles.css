@@ -6717,6 +6717,35 @@ body:not(.ios) #eula-onboarding .onboarding-focus-card.welcome-onboarding-card{
     white-space: nowrap;
 }
 
+/* The front page's buttons, so people know what to look for later. Outlined
+   only: a filled one would look like something to press here, as Next is. */
+.intro-art .blocklists-create-btn{
+    min-width: 128px;
+    border-color: var(--border-color);
+    background: none;
+    box-shadow: none;
+    color: var(--text-primary);
+    cursor: default;
+}
+
+.intro-art .blocklists-create-btn--primary .blocklists-create-btn-icon{
+    background: var(--primary-btn-bg);
+}
+
+#intro-mode{
+    margin-bottom: 8px;
+}
+
+#intro-mode:not(.allow) .blocklists-create-btn--secondary,
+#intro-mode.allow .blocklists-create-btn--primary{
+    display: none;
+}
+
+.intro-pause .blocklists-create-btn-icon{
+    background: var(--redd-teal-soft);
+    color: var(--redd-teal-on-soft);
+}
+
 .intro-apps{
     display: grid;
     grid-template-columns: repeat(4, 1fr);
@@ -6725,8 +6754,11 @@ body:not(.ios) #eula-onboarding .onboarding-focus-card.welcome-onboarding-card{
 }
 
 .intro-apps--one{
-    display: block;
+    /* As tall as the rings, so the button above stays put when they take over */
+    display: flex;
+    align-items: center;
     width: auto;
+    height: 124px;
 }
 
 .intro-app{
@@ -6959,8 +6991,8 @@ body:not(.ios) #eula-onboarding .onboarding-focus-card.welcome-onboarding-card{
     position: relative;
     display: grid;
     place-items: center;
-    width: 180px;
-    height: 180px;
+    width: 124px;
+    height: 124px;
 }
 
 .intro-rings i{
@@ -6982,7 +7014,7 @@ body:not(.ios) #eula-onboarding .onboarding-focus-card.welcome-onboarding-card{
     position: relative;
     color: var(--redd-teal);
     font-family: var(--font-heading);
-    font-size: 38px;
+    font-size: 30px;
     font-variant-numeric: lining-nums tabular-nums;
 }
 
