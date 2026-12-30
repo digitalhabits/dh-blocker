@@ -150,7 +150,7 @@ Important `settings` sub-state:
 - `migrationRanAtVersion` — v1.x cleanup stamp
 
 The frontend (`src/app.js`) owns UX state: rendering, challenges, pause/resume,
-onboarding (EULA → browser setup → iOS Screen Time auth), and command dispatch.
+onboarding (EULA → "What Blocker can do" → browser setup → iOS Screen Time auth), and command dispatch.
 
 **There is no separate helper-owned enforcement state in v3.** Schedule
 evaluation for website blocking happens when backends read

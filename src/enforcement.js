@@ -32,9 +32,10 @@ import { isModalVisible } from './modal-manager.js';
 import { kickClockNow } from './render.js';
 import { setLanguagePickerOpen } from './app.js';
 import { reconcileBlockingWarningShell, showExclusiveOnboardingScreen } from './blocking-platform.js';
+import { hideIntro, presentIntro } from './onboarding-intro.js';
 import {
     MIGRATION_POLL_MS, applyEnforcementDescCopy,
-    hasAcceptedEula, showMigrationOnboarding, presentWelcomeOnboarding,
+    hasAcceptedEula, showMigrationOnboarding,
     windowsBrowserSetupIsAutomatic,
 } from './onboarding.js';
 
@@ -1192,32 +1193,11 @@ export function migrationBrowserKeys(state) {
     return detectedKeys.length > 0 ? detectedKeys : ['chrome'];
 }
 
-// HTML for the extension-setup header (bold title + lighter subtitle).
-// On macOS the path is Automation for Safari/Chromium plus — only when
-// Firefox is installed — the ReDD Focus extension in Firefox, so the
-// subtitle is built from live state. Firefox on the Accessibility method
-// needs no extension, so its copy names Accessibility instead. Other
-// platforms keep the extension-everywhere copy.
-export function migrationExtHeaderCopy(state) {
+// Title and subtitle of the setup screen on macOS, where every row asks for a
+// permission in its own words. Other platforms keep the extension copy.
+export function migrationExtHeaderCopy() {
     if (!appState.isMacOSDesktop) return null;
-    const focusLogoHtml =
-        `<img src="${logoReddFocusUrl}" alt="" class="welcome-reddfocus-inline-logo" aria-hidden="true"> `;
-    const browsers = state?.browsers || appState.lastMigrationBrowserState?.browsers || {};
-    const firefoxInstalled = !!(browsers.firefox && browsers.firefox.installed);
-    const subKey = !firefoxInstalled
-        ? 'migrationExtSubMac'
-        : (browserUsesAccessibility('firefox') ? 'migrationExtSubMacFirefoxAx' : 'migrationExtSubMacFirefox');
-    return {
-        titleHtml: tSettings('migrationExtTitleMac'),
-        subtitleHtml: tSettings(subKey).replace('{FOCUS}', focusLogoHtml),
-    };
-}
-
-export function migrationMacCopyKey(state) {
-    const browsers = state?.browsers || appState.lastMigrationBrowserState?.browsers || {};
-    const firefoxInstalled = !!(browsers.firefox && browsers.firefox.installed);
-    const firefoxAx = browserUsesAccessibility('firefox');
-    return `${getSettingsLanguage()}:${firefoxInstalled ? 1 : 0}:${firefoxAx ? 'ax' : 'ext'}`;
+    return { titleHtml: tSettings('migrationExtTitleMac'), subtitleHtml: tSettings('migrationExtSubMac') };
 }
 
 export function invalidateMigrationMacCopyCache() {
@@ -1225,26 +1205,25 @@ export function invalidateMigrationMacCopyCache() {
     state.lastMigrationHowtoCopyKey = '';
 }
 
-export function syncMigrationMacHowto(state) {
-    if (!appState.isMacOSDesktop) return;
-    const focusLogoHtml =
-        `<img src="${logoReddFocusUrl}" alt="" class="welcome-reddfocus-inline-logo" aria-hidden="true"> `;
+/** macOS: Firefox still on the extension is the one case that needs steps above the rows. */
+function macNeedsFirefoxExtensionHowto(state) {
     const browsers = state?.browsers || appState.lastMigrationBrowserState?.browsers || {};
-    const firefoxInstalled = !!(browsers.firefox && browsers.firefox.installed);
-    const li1 = document.getElementById('migration-howto-li1');
+    return !!browsers.firefox?.installed && !browserUsesAccessibility('firefox');
+}
+
+export function syncMigrationMacHowto() {
+    if (!appState.isMacOSDesktop) return;
+    const copyKey = getSettingsLanguage();
     const li2 = document.getElementById('migration-howto-li2');
-    const li3 = document.getElementById('migration-howto-li3');
-    const copyKey = migrationMacCopyKey(state);
-    if (copyKey !== appState.lastMigrationHowtoCopyKey) {
-        if (li1) li1.innerHTML = tSettings('migrationExtStep1Mac');
-        if (li2) {
-            li2.innerHTML = tSettings('migrationExtStep2MacFirefox').replace('{FOCUS}', focusLogoHtml);
-        }
+    if (li2 && copyKey !== appState.lastMigrationHowtoCopyKey) {
+        const focusLogoHtml =
+            `<img src="${logoReddFocusUrl}" alt="" class="welcome-reddfocus-inline-logo" aria-hidden="true"> `;
+        li2.innerHTML = tSettings('migrationExtStep2MacFirefox').replace('{FOCUS}', focusLogoHtml);
         appState.lastMigrationHowtoCopyKey = copyKey;
     }
-    // Step 2 is the Firefox extension install, which Accessibility skips.
-    if (li2) li2.classList.toggle('hidden', !firefoxInstalled || browserUsesAccessibility('firefox'));
-    if (li3) li3.classList.add('hidden');
+    document.getElementById('migration-howto-li1')?.classList.add('hidden');
+    li2?.classList.remove('hidden');
+    document.getElementById('migration-howto-li3')?.classList.add('hidden');
 }
 
 export function isMigrationFreshPostPhase() {
@@ -1256,6 +1235,19 @@ export function migrationSetupAllCompliant(state) {
     const keys = migrationBrowserKeys(state);
     if (keys.length === 0) return false;
     return keys.every(k => effectiveBrowserComplianceStatus(k, browsers) === 'compliant');
+}
+
+/**
+ * True once a browser is known to be set up. Unlike `migrationSetupAllCompliant`,
+ * a closed browser we cannot check does not count.
+ */
+export function anyBrowserAllowed(state) {
+    const browsers = state?.browsers || {};
+    return migrationBrowserKeys(state).some((key) => {
+        if (browserUsesAutomation(key)) return automationBrowserRowMode(key, browsers[key]) === 'granted';
+        if (browserUsesAccessibility(key)) return lastAccessibilityTrusted === true;
+        return browserComplianceStatus(key, browsers[key]) === 'compliant';
+    });
 }
 
 export function isMacFreshMigrationPost() {
@@ -1271,7 +1263,8 @@ export function syncMigrationPostHeader(state) {
 
     const freshPost = isMigrationFreshPostPhase();
     const allReady = migrationSetupAllCompliant(state);
-    const showReadyBanner = freshPost && allReady;
+    // On macOS the green rows say it already.
+    const showReadyBanner = freshPost && allReady && !appState.isMacOSDesktop;
 
     if (readyBanner) {
         readyBanner.classList.toggle('hidden', !showReadyBanner);
@@ -1281,7 +1274,15 @@ export function syncMigrationPostHeader(state) {
     }
 
     const skipBtn = document.getElementById('migration-skip-btn');
-    if (skipBtn) skipBtn.classList.toggle('hidden', allReady);
+    if (appState.isMacOSDesktop) {
+        // One way on at a time: Skip until a browser is allowed, then Continue.
+        const allowed = anyBrowserAllowed(state);
+        skipBtn?.classList.toggle('hidden', allowed);
+        document.getElementById('migration-done-btn')?.classList.toggle('hidden', !allowed);
+        document.querySelector('.migration-post-actions')?.classList.toggle('skip-only', !allowed);
+    } else if (skipBtn) {
+        skipBtn.classList.toggle('hidden', allReady);
+    }
 
     if (!isMacFreshMigrationPost()) {
         header.classList.add('hidden');
@@ -1290,12 +1291,12 @@ export function syncMigrationPostHeader(state) {
     }
 
     header.classList.remove('hidden');
-    const copy = migrationExtHeaderCopy(state);
+    const copy = migrationExtHeaderCopy();
     if (copy) {
         const shieldLogo = document.getElementById('migration-post-header-shield-logo');
         const titleEl = document.getElementById('migration-post-header-title');
         const subEl = document.getElementById('migration-post-header-subtitle');
-        const copyKey = migrationMacCopyKey(state);
+        const copyKey = getSettingsLanguage();
         if (copyKey !== appState.lastMigrationHeaderCopyKey) {
             if (shieldLogo) shieldLogo.src = logoReddShieldUrl;
             if (titleEl) titleEl.textContent = copy.titleHtml;
@@ -1316,7 +1317,7 @@ export function migrationExtLinesHtml(state) {
         if (isMacFreshMigrationPost()) {
             return '';
         }
-        const copy = migrationExtHeaderCopy(state);
+        const copy = migrationExtHeaderCopy();
         if (copy) {
             return `<span style="font-weight:400;font-size:1.25em">${copy.titleHtml}</span><br>${copy.subtitleHtml}`;
         }
@@ -1396,7 +1397,7 @@ export function buildAccessibilityBrowserRow(key, entry, browsers) {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'migration-primary-btn';
-    btn.textContent = tSettings('firefoxAxSettingsGrantBtn');
+    btn.textContent = tSettingsFmt('migrationGrantAutomation', { browser: entry.label });
     btn.addEventListener('click', async () => {
         btn.disabled = true;
         // Resolves once the switch is flipped (or the wait gives up).
@@ -1406,11 +1407,6 @@ export function buildAccessibilityBrowserRow(key, entry, browsers) {
     });
     actionsRow.appendChild(btn);
     row.appendChild(actionsRow);
-
-    const delayNote = document.createElement('div');
-    delayNote.className = 'migration-browser-hint migration-delay-note';
-    delayNote.textContent = tSettings('migrationDelayDetectionNote');
-    row.appendChild(delayNote);
     return row;
 }
 
@@ -1420,7 +1416,7 @@ export function buildAccessibilityBrowserRow(key, entry, browsers) {
 //                        was granted — may stay while the browser is closed)
 //   awaiting-open     -> grey row: browser not running and we cannot confirm
 //                        a grant (unknown / denied / never probed)
-//   needs-grant       -> browser open, not granted yet: "Grant access" prompt
+//   needs-grant       -> browser open, not granted yet: "Allow in …" prompt
 //   denied            -> browser open, revoked: deep-link to System Settings
 export function automationBrowserRowMode(key, browserScan) {
     const perm = lastAutomationPermissionByKey[key] || 'unknown';
@@ -1476,13 +1472,7 @@ export function buildAutomationBrowserRow(key, entry, browserScan) {
             : tSettingsFmt('migrationAutomationGrantHint', { browser: entry.label }));
     row.appendChild(hint);
 
-    if (awaitingOpen) {
-        const delayNote = document.createElement('div');
-        delayNote.className = 'migration-browser-hint migration-delay-note';
-        delayNote.textContent = tSettings('migrationDelayDetectionNote');
-        row.appendChild(delayNote);
-        return row;
-    }
+    if (awaitingOpen) return row;
 
     const actionsRow = document.createElement('div');
     actionsRow.className = 'migration-actions-row';
@@ -1535,12 +1525,7 @@ export function buildAutomationBrowserRow(key, entry, browserScan) {
         showMeBtn.setAttribute('aria-expanded', 'false');
         showMeBtn.innerHTML = `<span>${tSettings('migrationShowMeHow')}</span><svg class="migration-show-me-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 6 15 12 9 18"></polyline></svg>`;
         actionsRow.appendChild(showMeBtn);
-
-        const delayNote = document.createElement('div');
-        delayNote.className = 'migration-browser-hint migration-delay-note';
-        delayNote.textContent = tSettings('migrationDelayDetectionNote');
         row.appendChild(actionsRow);
-        row.appendChild(delayNote);
 
         const expandKey = `${key}-automation`;
         const screenshotsWrap = document.createElement('div');
@@ -1627,7 +1612,8 @@ export function updateMigrationBrowserChecklist(state) {
         && keys.every(k => effectiveBrowserComplianceStatus(k, browsers) === 'compliant');
     // On the setup overlay, keep the howto visible until Automation status is
     // ready — otherwise closed browsers look compliant and the box flashes in late.
-    const showHowto = appState.migrationOnboardingActive
+    const showHowto = appState.isMacOSDesktop && !macNeedsFirefoxExtensionHowto(state) ? false
+        : appState.migrationOnboardingActive
         ? !((appState.isWindowsDesktop || automationPermissionStatusReady) && allCompliant)
         : keys.some(k => effectiveBrowserComplianceStatus(k, browsers) !== 'compliant');
     if (howto) howto.classList.toggle('hidden', !showHowto);
@@ -2028,7 +2014,7 @@ export function renderBrowserInstallButtons(state, { force = false } = {}) {
     // Keep the header subtitle in sync with the live scan (the macOS
     // copy depends on whether Firefox is installed).
     syncMigrationPostHeader(state);
-    if (appState.isMacOSDesktop) syncMigrationMacHowto(state);
+    if (appState.isMacOSDesktop) syncMigrationMacHowto();
     const extLines = document.getElementById('migration-checklist-ext-lines');
     if (extLines) extLines.innerHTML = migrationExtLinesHtml(state);
     const sig = migrationBrowserRenderSignature(state);
@@ -2346,20 +2332,21 @@ export async function openExtensionSetupOverlay() {
     }
 }
 
-/** Settings → Onboarding: after welcome, restore main UI (no EULA / setup overlay). */
+/** Settings → Onboarding: after the intro, restore main UI (no EULA / setup overlay). */
 export function finishOnboardingReplayToMainUi() {
     state.forceShowEulaThisSession = false;
     state.migrationOnboardingActive = false;
     state.firstRunExtensionSetupPending = false;
-    document.getElementById('welcome-onboarding')?.classList.add('hidden');
+    hideIntro();
     document.getElementById('main-content')?.classList.remove('hidden');
 }
 
+/** Only the tour: no agreement, no permissions, and nothing is saved. */
 export async function restartOnboardingFromSettings() {
-    if (state.isIOS) return;
     document.getElementById('settings-modal')?.classList.add('hidden');
     setLanguagePickerOpen(false);
-    await presentWelcomeOnboarding(finishOnboardingReplayToMainUi);
+    await presentIntro({ closable: true });
+    finishOnboardingReplayToMainUi();
 }
 
 // Re-poll extension compliance so the slim banner reflects reality

@@ -81,7 +81,6 @@ export const state = {
     lastMigrationBrowserRenderSignature: '',
     lastMigrationHeaderCopyKey: '',
     lastMigrationHowtoCopyKey: '',
-    extensionSetupPausedForBackNavigation: false,
     forceShowEulaThisSession: false,
 };
 

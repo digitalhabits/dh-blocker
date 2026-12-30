@@ -196,6 +196,42 @@
 
         <div id="eula-onboarding" class="onboarding-screen hidden">
             <div class="eula-onboarding-inner">
+                <div class="welcome-onboarding-language-row">
+                    <div class="language-picker" id="welcome-language-picker">
+                        <button type="button" class="language-picker-trigger" id="welcome-language-picker-trigger"
+                            aria-expanded="false" aria-haspopup="listbox"
+                            aria-controls="welcome-language-picker-dropdown">
+                            <span class="language-picker-flag-wrap" id="welcome-language-picker-trigger-flag"
+                                aria-hidden="true"></span>
+                            <span class="language-picker-code" id="welcome-language-picker-trigger-code">English</span>
+                            <svg class="language-picker-chevron" width="16" height="16" viewBox="0 0 24 24"
+                                fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"
+                                stroke-linejoin="round" aria-hidden="true">
+                                <path d="M7 10l5-4.5 5 4.5"></path>
+                                <path d="M7 14l5 4.5 5-4.5"></path>
+                            </svg>
+                        </button>
+                        <div class="language-picker-dropdown hidden" id="welcome-language-picker-dropdown" role="listbox"
+                            aria-labelledby="welcome-language-picker-trigger">
+                            <div class="language-picker-section">
+                                <div class="language-picker-section-label" id="welcome-language-picker-current-label">Current
+                                    language</div>
+                                <div class="language-picker-option language-picker-option--current"
+                                    id="welcome-language-picker-current" role="presentation">
+                                    <span class="language-picker-flag-wrap" id="welcome-language-picker-current-flag"
+                                        aria-hidden="true"></span>
+                                    <span class="language-picker-name" id="welcome-language-picker-current-name">English</span>
+                                </div>
+                            </div>
+                            <div class="language-picker-divider"></div>
+                            <div class="language-picker-section">
+                                <div class="language-picker-section-label" id="welcome-language-picker-switch-label">Switch to
+                                </div>
+                                <div id="welcome-language-picker-options"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
                 <header class="eula-onboarding-desktop-header welcome-onboarding-header">
                     <div class="welcome-onboarding-title-row">
                         <img id="eula-onboarding-shield-logo"
@@ -235,11 +271,6 @@
                                     id="eula-agree-line-inner"></span></span>
                         </label>
                         <div class="eula-onboarding-actions">
-                            <button id="eula-back-btn"
-                                    class="eula-back-btn"
-                                    type="button">
-                                Back
-                            </button>
                             <button id="eula-continue-btn"
                                     class="modal-btn primary-btn onboarding-primary-btn eula-continue-btn"
                                     type="button"
@@ -256,161 +287,46 @@
             </div>
         </div>
 
-        <!-- Friendly project intro shown once per machine, before the
-             EULA. Gated by `appData.settings.welcomeOnboardingShown`. -->
+        <!-- "What Blocker can do": shown once, right after the agreement
+             (onboarding-intro.js). -->
         <div id="welcome-onboarding" class="onboarding-screen hidden">
-            <div class="welcome-onboarding-layout">
-                <div class="welcome-onboarding-language-row">
-                    <div class="language-picker" id="welcome-language-picker">
-                        <button type="button" class="language-picker-trigger" id="welcome-language-picker-trigger"
-                            aria-expanded="false" aria-haspopup="listbox"
-                            aria-controls="welcome-language-picker-dropdown">
-                            <span class="language-picker-flag-wrap" id="welcome-language-picker-trigger-flag"
-                                aria-hidden="true"></span>
-                            <span class="language-picker-code" id="welcome-language-picker-trigger-code">English</span>
-                            <svg class="language-picker-chevron" width="16" height="16" viewBox="0 0 24 24"
-                                fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"
-                                stroke-linejoin="round" aria-hidden="true">
-                                <path d="M7 10l5-4.5 5 4.5"></path>
-                                <path d="M7 14l5 4.5 5-4.5"></path>
-                            </svg>
-                        </button>
-                        <div class="language-picker-dropdown hidden" id="welcome-language-picker-dropdown" role="listbox"
-                            aria-labelledby="welcome-language-picker-trigger">
-                            <div class="language-picker-section">
-                                <div class="language-picker-section-label" id="welcome-language-picker-current-label">Current
-                                    language</div>
-                                <div class="language-picker-option language-picker-option--current"
-                                    id="welcome-language-picker-current" role="presentation">
-                                    <span class="language-picker-flag-wrap" id="welcome-language-picker-current-flag"
-                                        aria-hidden="true"></span>
-                                    <span class="language-picker-name" id="welcome-language-picker-current-name">English</span>
+            <div class="intro-layout">
+                <h1 id="welcome-onboarding-title"></h1>
+                <div class="intro-card">
+                    <div class="intro-art" aria-hidden="true">
+                        <div class="intro-scene" data-scene="apps"><div id="intro-mode"></div><div id="intro-apps" class="intro-apps"></div></div>
+                        <div class="intro-scene" data-scene="when">
+                            <div id="intro-days" class="intro-days"></div>
+                            <div class="intro-line">9:00 – 12:00</div>
+                        </div>
+                        <div class="intro-scene" data-scene="hard">
+                            <div class="intro-line" id="intro-words"></div>
+                            <div class="intro-swap">
+                                <div class="intro-slider">
+                                    <div class="intro-track"><i id="intro-fill"></i><u id="intro-knob"></u></div>
+                                    <div class="intro-ends"><span id="intro-easy"></span><span id="intro-difficult"></span></div>
+                                </div>
+                                <div class="intro-typing">
+                                    <div id="intro-reference" class="intro-reference"></div>
+                                    <div class="intro-box"><span id="intro-typed"></span><em></em><i id="intro-progress"></i></div>
                                 </div>
                             </div>
-                            <div class="language-picker-divider"></div>
-                            <div class="language-picker-section">
-                                <div class="language-picker-section-label" id="welcome-language-picker-switch-label">Switch to
-                                </div>
-                                <div id="welcome-language-picker-options"></div>
+                        </div>
+                        <div class="intro-scene" data-scene="pause">
+                            <div id="intro-pause"></div>
+                            <div class="intro-moments">
+                                <div id="intro-open" class="intro-apps intro-apps--one"></div>
+                                <div class="intro-rings"><i></i><i></i><i></i><span id="intro-count"></span></div>
                             </div>
                         </div>
                     </div>
-                </div>
-
-                <header class="welcome-onboarding-header">
-                    <div class="welcome-onboarding-title-row">
-                        <img id="welcome-onboarding-shield-logo"
-                             class="welcome-shield-logo"
-                             src=""
-                             alt=""
-                             aria-hidden="true">
-                        <div class="welcome-onboarding-title-text">
-                            <h1 id="welcome-onboarding-title">Welcome to Digital Habits: Blocker</h1>
-                            <p id="welcome-onboarding-subtitle" class="welcome-onboarding-subtitle">Create a space for calm focus, by blocking the apps and websites that pull you away.</p>
-                        </div>
+                    <p id="intro-caption" class="intro-caption" aria-live="polite"></p>
+                    <div class="intro-nav">
+                        <button id="intro-back-btn" class="intro-back" type="button"></button>
+                        <span id="intro-dots" class="intro-dots" role="img"></span>
+                        <button id="welcome-onboarding-continue-btn" class="modal-btn primary-btn intro-next" type="button"></button>
                     </div>
-                </header>
-
-                <div class="welcome-onboarding-card">
-                    <section class="welcome-how-it-works" aria-labelledby="welcome-how-heading">
-                        <h2 id="welcome-how-heading" class="welcome-how-heading">STEPS TO GET STARTED (we'll guide you through it 😊)</h2>
-                        <ol class="welcome-steps">
-                            <li id="welcome-step-mac" class="welcome-step">
-                                <span class="welcome-step-num" aria-hidden="true">1</span>
-                                <div class="welcome-step-content">
-                                    <p id="welcome-step-1-title" class="welcome-step-title"></p>
-                                    <p id="welcome-step-1-body" class="welcome-step-text"></p>
-                                </div>
-                            </li>
-                            <li id="welcome-step-firefox" class="welcome-step">
-                                <span class="welcome-step-num" aria-hidden="true">2</span>
-                                <div class="welcome-step-content">
-                                    <p id="welcome-step-2-title" class="welcome-step-title"></p>
-                                    <p id="welcome-step-2-body" class="welcome-step-text"></p>
-                                </div>
-                            </li>
-                            <li class="welcome-step">
-                                <span class="welcome-step-num" aria-hidden="true">3</span>
-                                <div class="welcome-step-content">
-                                    <p id="welcome-step-3-title" class="welcome-step-title"></p>
-                                    <p id="welcome-step-3-body" class="welcome-step-text"></p>
-                                </div>
-                            </li>
-                        </ol>
-
-                        <div class="welcome-demo-section">
-                            <button id="welcome-demo-toggle"
-                                    class="welcome-demo-toggle"
-                                    type="button"
-                                    aria-expanded="false"
-                                    aria-controls="welcome-demo-panel">
-                                <span class="welcome-demo-toggle-play" aria-hidden="true">
-                                    <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                                        <path d="M8 5v14l11-7z"></path>
-                                    </svg>
-                                </span>
-                                <span id="welcome-demo-toggle-label" class="welcome-demo-toggle-label"></span>
-                                <svg class="welcome-demo-toggle-chevron" width="14" height="14" viewBox="0 0 24 24"
-                                     fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"
-                                     stroke-linejoin="round" aria-hidden="true">
-                                    <polyline points="6 9 12 15 18 9"></polyline>
-                                </svg>
-                            </button>
-                            <div id="welcome-demo-panel" class="welcome-demo-panel hidden">
-                                <div id="welcome-demo-video-wrap" class="welcome-demo-video-wrap">
-                                    <video id="welcome-demo-video"
-                                           class="welcome-demo-video"
-                                           playsinline
-                                           preload="metadata"></video>
-                                    <button id="welcome-demo-play-btn"
-                                            class="welcome-demo-play-btn"
-                                            type="button"
-                                            aria-label="Play demo video">
-                                        <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                                            <path d="M8 5v14l11-7z"></path>
-                                        </svg>
-                                    </button>
-                                    <button id="welcome-demo-fullscreen-btn"
-                                            class="welcome-demo-fullscreen-btn"
-                                            type="button"
-                                            aria-label="Enter fullscreen">
-                                        <svg class="welcome-demo-fullscreen-enter-icon" width="16" height="16" viewBox="0 0 24 24" fill="none"
-                                             stroke="currentColor" stroke-width="2" stroke-linecap="round"
-                                             stroke-linejoin="round" aria-hidden="true">
-                                            <path d="M8 3H5a2 2 0 0 0-2 2v3"></path>
-                                            <path d="M21 8V5a2 2 0 0 0-2-2h-3"></path>
-                                            <path d="M3 16v3a2 2 0 0 0 2 2h3"></path>
-                                            <path d="M16 21h3a2 2 0 0 0 2-2v-3"></path>
-                                        </svg>
-                                    </button>
-                                    <button id="welcome-demo-close-btn"
-                                            class="welcome-demo-close-btn"
-                                            type="button"
-                                            hidden>
-                                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none"
-                                             stroke="currentColor" stroke-width="2.5" stroke-linecap="round"
-                                             stroke-linejoin="round" aria-hidden="true">
-                                            <line x1="18" y1="6" x2="6" y2="18"></line>
-                                            <line x1="6" y1="6" x2="18" y2="18"></line>
-                                        </svg>
-                                        <span id="welcome-demo-close-label">Close</span>
-                                    </button>
-                                    <p id="welcome-demo-video-caption" class="welcome-demo-video-caption"></p>
-                                </div>
-                            </div>
-                        </div>
-                    </section>
-
-                    <button id="welcome-onboarding-continue-btn"
-                            class="modal-btn primary-btn onboarding-primary-btn welcome-continue-btn"
-                            type="button">
-                        Get started
-                    </button>
                 </div>
-
-                <footer class="welcome-onboarding-footer">
-                    <p id="welcome-onboarding-footer-1" class="welcome-footer-line"></p>
-                </footer>
             </div>
         </div>
 
@@ -628,6 +544,7 @@
                 <div class="onboarding-focus-card">
                     <p id="ios-screentime-onboarding-body" class="onboarding-primary-copy"></p>
                     <button id="ios-screentime-grant-btn" class="modal-btn primary-btn onboarding-primary-btn" type="button"></button>
+                    <button id="ios-screentime-back-btn" class="migration-skip-btn" type="button"></button>
                 </div>
                 <p id="ios-screentime-onboarding-note" class="onboarding-footnote"></p>
             </div>
@@ -1941,10 +1858,10 @@
                         </div>
                     </section>
 
-                    <section id="settings-help-section" class="settings-section settings-help-section desktop-only" aria-labelledby="settings-help-label">
-                        <h4 id="settings-help-label" class="settings-section-heading">Something not working?</h4>
+                    <section id="settings-help-section" class="settings-section settings-help-section" aria-labelledby="settings-help-label">
+                        <h4 id="settings-help-label" class="settings-section-heading desktop-only">Something not working?</h4>
                         <div class="settings-help-actions">
-                            <button id="settings-setup-btn" class="settings-help-btn" type="button">
+                            <button id="settings-setup-btn" class="settings-help-btn desktop-only" type="button">
                                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                                     stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                     <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"></path>
@@ -1962,7 +1879,7 @@
                                 </svg>
                                 <span id="settings-onboarding-btn-label">Onboarding</span>
                             </button>
-                            <button id="diagnostics-btn" class="settings-help-btn" type="button">
+                            <button id="diagnostics-btn" class="settings-help-btn desktop-only" type="button">
                                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                                     stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                     <path

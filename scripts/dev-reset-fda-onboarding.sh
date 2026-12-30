@@ -172,8 +172,8 @@ cat <<EOF
        pnpm tauri dev
 
   Expected:
-    - Welcome (explains ReDD Focus + FDA on Mac) → EULA (always in
-      `pnpm dev`; persisted acceptance reset with --eula) →
+    - EULA (always in `pnpm dev`; persisted acceptance reset with
+      --eula) → "What Blocker can do" →
       FDA overlay (Mac only, required — no skip).
     - Zero cross-app prompts until FDA is granted.
     - After FDA grant, ReDD Focus is installed in browsers; extension

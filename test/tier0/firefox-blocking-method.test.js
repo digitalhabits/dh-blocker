@@ -130,15 +130,18 @@ describe('Firefox setup status on the Accessibility method', () => {
         expect(e.effectiveBrowserComplianceStatus('firefox', browsers)).toBe('needs-enable');
     });
 
-    test('the setup subtitle does not send Accessibility users to the extension', async () => {
-        const ax = await loadWithGrant(true);
-        const axCopy = ax.migrationExtHeaderCopy({ browsers });
-        expect(axCopy.subtitleHtml).not.toContain('Focus extension');
-        expect(axCopy.subtitleHtml).toContain('Accessibility');
-
-        vi.resetModules();
-        const ext = await loadWithGrant(true, {});
-        expect(ext.migrationExtHeaderCopy({ browsers }).subtitleHtml).toContain('Focus extension');
+    test('setup shows the extension steps only while Firefox uses the extension', async () => {
+        const howtoHidden = async (methods) => {
+            vi.resetModules();
+            document.body.innerHTML = '<div id="migration-howto"></div>';
+            const e = await loadWithGrant(false, methods);
+            const { state } = await import('../../src/state.js');
+            state.migrationOnboardingActive = true;
+            e.updateMigrationBrowserChecklist({ browsers });
+            return document.getElementById('migration-howto').classList.contains('hidden');
+        };
+        expect(await howtoHidden({ firefox: 'accessibility' })).toBe(true);
+        expect(await howtoHidden({})).toBe(false);
     });
 });
 
