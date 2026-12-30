@@ -22,6 +22,8 @@ plus platform-relevant tags; strips markdown).
   you can use, such as “All websites and Claude”. It is only as wide as its
   text, you can drag it by any part of the bar, and near the bottom of the
   screen its list opens upwards.
+- [desktop] That window now shows apps by the names you picked them by. If
+  another Focus Space blocks something, it names that space.
 - [desktop] Apps you install while Blocker is running now show up when you
   choose apps, without restarting Blocker.
 - [macos] Apple’s own apps, such as Notes, Mail and Calendar, now show up when
