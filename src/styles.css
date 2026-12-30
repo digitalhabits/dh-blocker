@@ -3426,6 +3426,20 @@ body.dark-mode .blocklists-create-btn--secondary .blocklists-create-btn-icon{
     display: none;
 }
 
+/* On a phone the page scrolls, not the list, so the row stays at the bottom of the
+   screen instead, unless the screen is too short to spare the room. The ring covers
+   the cards passing right around it. */
+@media (min-height: 700px) {
+    body.handset-device .opening-pause-row{
+        position: sticky;
+        bottom: 8px;
+        z-index: 2;
+        /* --element-bg is see-through in dark mode. */
+        background: linear-gradient(var(--element-bg), var(--element-bg)) var(--container-bg);
+        box-shadow: 0 0 0 10px var(--container-bg);
+    }
+}
+
 .opening-pause-icon{
     display: grid;
     place-items: center;
@@ -5499,23 +5513,40 @@ body.dark-mode .schedule-pending-discard:hover{
     padding: 10px 4px 4px;
 }
 
-/* The cap keeps the week schedule in view. Folded away, it needs no room. */
-.main-content:has(> .week-calendar-section.collapsed) .blocklists-container{
-    max-height: none;
+/* The cap keeps the week schedule in view. Folded away, it needs no room, so the
+   list can fill the window. It still scrolls by itself, so that what is below it,
+   such as "Pause before opening", is never pushed out of sight. */
+body:not(.handset-device) .main-content:has(> .week-calendar-section.collapsed){
+    --window-height: 100vh;
+    /* Everything above and below the list. */
+    --around-blocklists: 256px;
 }
 
-/* Two-column selected layout: stretch the list stack to the start-a-block
-   panel's row height (grid defaults to align-items:start), keep create
-   buttons fixed, and let the card list fill + scroll the rest. */
+body:not(.handset-device) .main-content:has(> .week-calendar-section.collapsed):has(.opening-pause-row:not(.hidden)){
+    --around-blocklists: 336px;
+}
+
+/* iPad scales .app-container instead of the web view, and is roomier. */
+body.ios:not(.handset-device) .main-content:has(> .week-calendar-section.collapsed){
+    --window-height: calc((100vh - env(safe-area-inset-top, 20px) - env(safe-area-inset-bottom, 0px)) / var(--ui-zoom, 1) - 24px);
+}
+
+body:not(.handset-device) .main-content:has(> .week-calendar-section.collapsed) .blocklists-container{
+    max-height: max(320px, calc(var(--window-height) - var(--around-blocklists)));
+}
+
+/* Two-column selected layout with the week schedule open: stretch the list stack
+   to the start-a-block panel's row height (grid defaults to align-items:start),
+   keep create buttons fixed, and let the card list fill + scroll the rest. */
   @media (min-width: 719px) {
-    body:not(.ios-phone):not(.handset-device):not(.ui-zoom-tier-stack) .grid-top-row--blocklist-selected .blocklists-list-stack{
+    body:not(.ios-phone):not(.handset-device):not(.ui-zoom-tier-stack) .main-content:has(> .week-calendar-section:not(.collapsed)) .grid-top-row--blocklist-selected .blocklists-list-stack{
         align-self: stretch;
         min-height: var(--blocklists-scroll-max-height);
         /* Same bottom gap as .time-picker-container. */
         margin-bottom: 8px;
     }
 
-    body:not(.ios-phone):not(.handset-device):not(.ui-zoom-tier-stack) .grid-top-row--blocklist-selected .blocklists-container{
+    body:not(.ios-phone):not(.handset-device):not(.ui-zoom-tier-stack) .main-content:has(> .week-calendar-section:not(.collapsed)) .grid-top-row--blocklist-selected .blocklists-container{
         flex: 1 1 auto;
         min-height: 0;
         /* Classic flex scroll child: height:0 + flex:1 fills leftover stack space. */

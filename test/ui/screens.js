@@ -315,6 +315,34 @@ export const screens = [
         viewport: DESKTOP,
     },
 
+    // Many focus spaces must not push "Pause before opening" out of the window.
+    ...[
+        { name: 'home-many-mac', platform: 'mac', viewport: DESKTOP },
+        { name: 'home-many-mac-editing', platform: 'mac', viewport: DESKTOP, edit: true },
+        { name: 'home-many-iphone', platform: 'iphone', viewport: IPHONE },
+        { name: 'home-many-iphone-dark', platform: 'iphone', viewport: IPHONE, theme: 'dark' },
+        { name: 'home-many-ipad', platform: 'ipad', viewport: IPAD },
+        { name: 'home-many-ipad-portrait', platform: 'ipad', viewport: { width: 820, height: 1180 }, edit: true },
+    ].map(({ edit, ...screen }) => ({
+        ...screen,
+        fixture: {
+            ...fixtures.cardStates,
+            blocklists: [...fixtures.cardStates.blocklists, ...Array.from({ length: 10 }, (_, n) => (
+                { ...fixtures.cardStates.blocklists.at(-1), id: `many-${n}`, name: `Focus space ${n + 1}` }))],
+        },
+        prepare: async (page) => {
+            await page.evaluate(() => {
+                document.getElementById('opening-pause-row').classList.remove('hidden');
+                document.getElementById('opening-pause-title').textContent = 'Pause before opening';
+                document.getElementById('opening-pause-detail').textContent = '3 apps · 10 seconds';
+            });
+            if (edit) await page.locator('.blocklist-card .blocklist-title-text').first().click();
+            await page.waitForTimeout(400);
+            const row = await page.locator('#opening-pause-row').boundingBox();
+            if (row.y + row.height > screen.viewport.height) throw new Error(`The pause row is out of sight: ${JSON.stringify(row)}`);
+        },
+    })),
+
     // ---- The week calendar on its own --------------------------------------
     {
         name: 'week-crowded',
