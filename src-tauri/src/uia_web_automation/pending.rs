@@ -69,11 +69,17 @@ impl Pending {
     /// Called only after navigation succeeds. A restore remains pending until
     /// this same window is seen off the block page.
     pub fn navigated(&mut self, key: &str, target: &str, page: &str) {
-        self.shown.insert(key.to_owned(), target.to_owned());
-        if block_page::goes_back(target) {
+        let shown = self.shown.insert(key.to_owned(), target.to_owned());
+        if block_page::goes_back(target) || !block_page::is_block_page_url(target, page) {
             self.restoring.insert(key.to_owned());
-        } else if block_page::is_block_page_url(target, page) {
-            self.redirected(key);
+        } else {
+            // From the countdown to the block page, or back: still one parked tab.
+            let parked = shown
+                .and_then(|text| block_page::address_bar_text_to_url(&text))
+                .is_some_and(|url| block_page::is_block_page_url(&url, page));
+            if !parked {
+                self.redirected(key);
+            }
         }
     }
 
@@ -141,6 +147,7 @@ mod tests {
             source: "manual",
             ends_at: None,
             started_at: None,
+            pause: None,
         }]
     }
 

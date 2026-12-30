@@ -47,6 +47,8 @@ impl AutomationIo for FakeIo {
         self.blocks.clone()
     }
 
+    fn let_finished_through(&mut self, _tabs: &[Tab], _page: &str, _blocks: &mut [BlockInfo]) {}
+
     fn read_completed_at(&self, tick_start: Instant) -> Instant {
         tick_start
     }
@@ -127,6 +129,7 @@ fn block(id: &str, mode: &str, domains: &[&str], started_at: u64, ends_at: u64) 
         source: "activeBlock",
         ends_at: Some(ends_at),
         started_at: Some(started_at),
+        pause: None,
     }
 }
 
@@ -828,6 +831,7 @@ fn build_blocked_url_includes_mode_metadata() {
         source: "activeBlock",
         ends_at: Some(999),
         started_at: Some(100),
+        pause: None,
     }];
 
     let built = build_blocked_url(base, original, &blocks);

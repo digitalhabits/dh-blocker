@@ -45,7 +45,8 @@ use redirect_retries::RedirectRetries;
 
 use crate::block_page::{goes_back, is_block_page_url, plan_actions, Tab, TabAction};
 pub use crate::block_page::{url_is_blocked, web_enforcement_active};
-use crate::native_host::{self, BlockInfo};
+use crate::native_host::BlockInfo;
+use crate::opening_pause;
 
 /// How often we sweep running browsers. 1s keeps redirects feeling
 /// near-instant (type a blocked URL, get bounced within a tick) without
@@ -458,6 +459,7 @@ fn tick(
 /// retry behavior without starting browsers or touching the data file.
 trait AutomationIo {
     fn active_blocks(&mut self) -> Option<Vec<BlockInfo>>;
+    fn let_finished_through(&mut self, tabs: &[Tab], page: &str, blocks: &mut [BlockInfo]);
     fn read_completed_at(&self, tick_start: Instant) -> Instant;
     fn events_active(&self) -> bool;
     fn frontmost_bundle_id(&self) -> Option<String>;
@@ -486,8 +488,14 @@ struct ProductionAutomationIo<'a> {
 impl AutomationIo for ProductionAutomationIo<'_> {
     fn active_blocks(&mut self) -> Option<Vec<BlockInfo>> {
         let path = crate::commands::canonical_data_path(self.app)?;
-        let (_domains, blocks) = native_host::derive_payload(&path);
-        Some(blocks)
+        Some(opening_pause::website_blocks(&path))
+    }
+
+    fn let_finished_through(&mut self, tabs: &[Tab], page: &str, blocks: &mut [BlockInfo]) {
+        if let Some(path) = crate::commands::canonical_data_path(self.app) {
+            let urls = tabs.iter().map(|tab| tab.url.as_str());
+            opening_pause::let_finished_through(&path, urls, page, blocks);
+        }
     }
 
     fn read_completed_at(&self, _tick_start: Instant) -> Instant {
@@ -543,7 +551,7 @@ fn tick_with_io<I: AutomationIo>(
     scan: &mut ScanState,
     now: Instant,
 ) {
-    let Some(blocks) = io.active_blocks() else {
+    let Some(mut blocks) = io.active_blocks() else {
         return;
     };
     let blocking_active = web_enforcement_active(&blocks);
@@ -635,6 +643,7 @@ fn tick_with_io<I: AutomationIo>(
         match io.read_tabs(browser) {
             Ok(tabs) => {
                 io.set_permission(shared, browser, PermState::Granted, Duration::ZERO, now);
+                io.let_finished_through(&tabs, block_page_url, &mut blocks);
                 let mut actions = plan_actions(&tabs, &blocks, block_page_url);
                 let retries = scan.retries.entry(browser).or_default();
                 retries.observe(

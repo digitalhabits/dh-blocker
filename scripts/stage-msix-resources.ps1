@@ -40,9 +40,9 @@ $files = @($resources.PSObject.Properties | ForEach-Object {
 })
 
 # Tauri's Windows resource_dir() is the executable's directory. The HTML
-# loads blocked.js and reddblock-icon.svg by relative URL. Keep all three at
+# loads the scripts and reddblock-icon.svg by relative URL. Keep them all at
 # the package root's blocked/, not under an optional release/resources/.
-foreach ($required in @('blocked/blocked.html', 'blocked/blocked.js', 'blocked/reddblock-icon.svg')) {
+foreach ($required in @('blocked/blocked.html', 'blocked/blocked.js', 'blocked/pause.js', 'blocked/reddblock-icon.svg')) {
     if ($required -cnotin $files.Relative) {
         throw "bundle.resources must stage $required beside redd-block.exe"
     }

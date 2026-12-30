@@ -25,7 +25,7 @@ try {
     # No release/resources directory exists: exercise the exact staging script
     # called by build-msix.ps1, using the real resource map and source assets.
     & $StageScript -ProjectRoot $Fixture -StagingDir $Stage
-    foreach ($file in @('blocked.html', 'blocked.js', 'reddblock-icon.svg')) {
+    foreach ($file in @('blocked.html', 'blocked.js', 'pause.js', 'reddblock-icon.svg')) {
         $source = Join-Path $Fixture "src-tauri/blocked/$file"
         $dest = Join-Path $Stage "blocked/$file"
         if (-not (Test-Path -LiteralPath $dest -PathType Leaf)) { throw "Missing runtime resource: $dest" }

@@ -31,6 +31,11 @@
     document.body.classList.add("popup-mode");
   }
 
+  if (params.get("mode") === "pause" && window.showPause) {
+    window.showPause(params);
+    return;
+  }
+
   const originalUrl = params.get("u") || "";
   // Set on the cover over a blocked full-screen app (src/allow_shield.rs).
   const app = params.get("app");

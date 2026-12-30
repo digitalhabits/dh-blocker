@@ -398,6 +398,7 @@ fn current_payload_serializes_empty_legacy_blocklist_with_additive_allowlist_blo
         source: "activeBlock",
         ends_at: Some(999),
         started_at: Some(111),
+        pause: None,
     }];
 
     let payload = serde_json::to_value(Msg {

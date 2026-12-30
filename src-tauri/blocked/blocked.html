@@ -220,6 +220,89 @@
         .detail-row { font-size: 13px; }
       }
 
+      body.pause-mode main,
+      body.pause-mode footer { display: none; }
+
+      body.pause-mode { padding: 24px 28px; }
+
+      #pause {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 20px;
+        width: 100%;
+        max-width: 640px;
+        text-align: center;
+        font-size: 17px;
+      }
+
+      #pause h1 {
+        margin: 0;
+        font-size: 38px;
+        line-height: 1.12;
+        letter-spacing: -0.02em;
+        overflow-wrap: anywhere;
+      }
+
+      .pause-breath {
+        position: relative;
+        /* The rest needs about 290px, also in the smallest window over an app. */
+        width: min(400px, 90vw, 56vh, max(96px, 100vh - 290px));
+        aspect-ratio: 1;
+      }
+
+      #pause-rings { display: block; width: 100%; height: 100%; overflow: visible; }
+
+      #pause-rings circle {
+        fill: url(#pause-glass);
+        stroke: var(--pill-fallback);
+        stroke-opacity: 0.32;
+      }
+
+      #pause-count {
+        position: absolute;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        font-family: var(--font-heading);
+        font-size: 40px;
+        font-variant-numeric: tabular-nums;
+        color: var(--pill-fallback);
+      }
+
+      #pause-check { display: none; }
+      body.pause-declined #pause-count { display: none; }
+      body.pause-declined #pause-check {
+        position: absolute;
+        inset: 0;
+        display: block;
+        width: 44px;
+        margin: auto;
+        fill: none;
+        stroke: var(--pill-fallback);
+        stroke-width: 2.4;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+
+      #pause { outline: none; }
+      #pause h1, #pause p { text-wrap: balance; }
+      #pause p { margin: 0; min-height: 1.4em; }
+      #pause a { color: var(--pill-fallback); font-weight: 600; }
+
+      #pause button {
+        width: 100%;
+        max-width: 420px;
+        min-height: 50px;
+        border: 0;
+        border-radius: 999px;
+        background: #005d53;
+        color: #fff;
+        font: 600 17px var(--font-body);
+        cursor: pointer;
+      }
+      #pause button:hover { background: #004d45; }
+
       body.popup-mode {
         min-height: auto;
         display: block;
@@ -281,6 +364,26 @@
     </style>
   </head>
   <body>
+    <!-- "Pause before opening": shown instead of the rest by pause.js. -->
+    <div id="pause" tabindex="-1" hidden>
+      <h1 id="pause-message"></h1>
+      <div class="pause-breath">
+        <svg id="pause-rings" viewBox="-200 -200 400 400" aria-hidden="true">
+          <defs>
+            <radialGradient id="pause-glass" cx="50%" cy="50%" r="50%">
+              <stop offset="35%" stop-color="#a7ded2" stop-opacity="0.1" />
+              <stop offset="100%" stop-color="#a7ded2" stop-opacity="0.42" />
+            </radialGradient>
+          </defs>
+          <circle r="64" /><circle r="74" opacity="0.67" /><circle r="84" opacity="0.33" />
+        </svg>
+        <span id="pause-count" role="timer"></span>
+        <svg id="pause-check" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>
+      </div>
+      <p id="pause-after"></p>
+      <button type="button" id="pause-not-now"></button>
+    </div>
+
     <main>
       <img class="app-icon" src="./reddblock-icon.svg" alt="" aria-hidden="true">
 
@@ -325,6 +428,7 @@
       are blocked outright, which would leave the pill/countdown/source
       rows silently empty.
     -->
+    <script src="pause.js"></script>
     <script src="blocked.js"></script>
   </body>
 </html>

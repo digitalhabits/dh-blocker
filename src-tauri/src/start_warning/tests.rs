@@ -95,6 +95,7 @@ fn space(name: Option<&str>, emoji: Option<&str>, mode: &str) -> BlockInfo {
         source: "schedule",
         ends_at: None,
         started_at: None,
+        pause: None,
     }
 }
 
