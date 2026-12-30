@@ -32,9 +32,10 @@ import { isModalVisible } from './modal-manager.js';
 import { kickClockNow } from './render.js';
 import { setLanguagePickerOpen } from './app.js';
 import { reconcileBlockingWarningShell, showExclusiveOnboardingScreen } from './blocking-platform.js';
+import { hideIntro, presentIntro } from './onboarding-intro.js';
 import {
     MIGRATION_POLL_MS, applyEnforcementDescCopy,
-    hasAcceptedEula, showMigrationOnboarding, presentWelcomeOnboarding,
+    hasAcceptedEula, showMigrationOnboarding,
     windowsBrowserSetupIsAutomatic,
 } from './onboarding.js';
 
@@ -2331,12 +2332,12 @@ export async function openExtensionSetupOverlay() {
     }
 }
 
-/** Settings → Onboarding: after welcome, restore main UI (no EULA / setup overlay). */
+/** Settings → Onboarding: after the intro, restore main UI (no EULA / setup overlay). */
 export function finishOnboardingReplayToMainUi() {
     state.forceShowEulaThisSession = false;
     state.migrationOnboardingActive = false;
     state.firstRunExtensionSetupPending = false;
-    document.getElementById('welcome-onboarding')?.classList.add('hidden');
+    hideIntro();
     document.getElementById('main-content')?.classList.remove('hidden');
 }
 
@@ -2344,7 +2345,8 @@ export async function restartOnboardingFromSettings() {
     if (state.isIOS) return;
     document.getElementById('settings-modal')?.classList.add('hidden');
     setLanguagePickerOpen(false);
-    await presentWelcomeOnboarding(finishOnboardingReplayToMainUi);
+    await presentIntro();
+    finishOnboardingReplayToMainUi();
 }
 
 // Re-poll extension compliance so the slim banner reflects reality

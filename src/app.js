@@ -2,9 +2,7 @@ import { ask, message } from '@tauri-apps/plugin-dialog';
 // Tauri API imports - proper ES modules from @tauri-apps/api
 import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import logoReddFocusUrl from './images/logo-reddfocus.svg';
 import logoReddShieldUrl from './images/logo-redd-shield.svg';
-import appleLogoUrl from './images/apple-logo.svg';
 // Compatibility layer wrapping Tauri APIs — extracted to tauri-api.js
 import { tauriAPI } from './tauri-api.js';
 import { state } from './state.js';
@@ -17,7 +15,8 @@ import { applyFocusSpaceEditorLanguage, confirmDiscardEditorEdits, editorHasUnsa
 import { loadData, saveData, syncBlockingState } from './persistence.js';
 import { isBackgroundClick } from './background-click.js';
 import { updateBlockedApps, acceptEula, checkScreentimeAuth, detectPlatform, ensureInstalledAppsCache, initializeIOSBlockingState, renderAppBlockingClosedownBanner, renderAppBlockingWarningOverlay, requestScreentimeAuth, runExpiryOnce, setupAppBlockingWarningOverlay, setupHandsetModalScreens, setupMaximizeButtonSync, setupMobileExternalLinkOpens, syncMaximizeButtonFromWindow, updateOnboardingVisibility } from './blocking-platform.js';
-import { applyEnforcementDescCopy, applyMacAutomationIntroCopy, ensureExtensionSetupOnboardingShown, hasAcceptedEula, resetDevOnlyEulaAcceptance, returnToWelcomeFromEula, runDesktopOnboarding, runInitialOnboardingSequence, setupMacAutomationIntroModal, syncMigrationPostBackButtonVisibility, syncSetupBannerHeadline, welcomeFirefoxInstalled } from './onboarding.js';
+import { applyEnforcementDescCopy, applyMacAutomationIntroCopy, hasAcceptedEula, presentIntroOnce, resetDevOnlyEulaAcceptance, runDesktopOnboarding, runInitialOnboardingSequence, setupMacAutomationIntroModal, syncMigrationPostBackButtonVisibility, syncSetupBannerHeadline } from './onboarding.js';
+import { applyIntroLanguage } from './onboarding-intro.js';
 import {
     ALL_BLOCKING_METHOD_KEYS,
     browserBlockingMethod,
@@ -132,7 +131,6 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     setupEventListeners();
     setupAppBlockingWarningOverlay();
-    initWelcomeDemoControls();
     setupTheme();
     setupUiZoomShortcuts();
     setupHelpMenuLinks();
@@ -346,16 +344,10 @@ function setupEventListeners() {
     });
     eulaContinueBtn?.addEventListener('click', async () => {
         if (!eulaCheckbox?.checked || !eulaContinueBtn) return;
-        if (state.firstRunExtensionSetupPending && hasAcceptedEula()) {
-            state.extensionSetupPausedForBackNavigation = false;
-            document.getElementById('eula-onboarding')?.classList.add('hidden');
-            void ensureExtensionSetupOnboardingShown();
-            return;
-        }
         eulaContinueBtn.disabled = true;
         eulaContinueBtn.textContent = tSettings('eulaContinueBusy');
         try {
-            await acceptEula();
+            await acceptEula({ beforeSetup: presentIntroOnce });
         } catch (err) {
             console.error('Failed to accept EULA:', err);
             alert(tSettings('eulaAcceptSaveFailedAlert'));
@@ -365,10 +357,6 @@ function setupEventListeners() {
         }
         eulaContinueBtn.textContent = tSettings('eulaContinueBtn');
         startStoreReviewPrompt();
-    });
-
-    document.getElementById('eula-back-btn')?.addEventListener('click', () => {
-        returnToWelcomeFromEula();
     });
 
     document.getElementById('ios-screentime-grant-btn')?.addEventListener('click', async () => {
@@ -1052,12 +1040,6 @@ export function applyEulaOnboardingLanguage() {
 
     const continueBtn = document.getElementById('eula-continue-btn');
     if (continueBtn) continueBtn.textContent = tSettings('eulaContinueBtn');
-
-    const backBtn = document.getElementById('eula-back-btn');
-    if (backBtn) {
-        backBtn.textContent = tSettings('eulaBackBtn');
-        backBtn.classList.toggle('hidden', state.isIOS);
-    }
 }
 
 /** iOS Screen Time permission onboarding — localized from current UI language. */
@@ -1104,267 +1086,6 @@ export function applyRebrandOnboardingLanguage() {
 
     const continueBtn = document.getElementById('rebrand-onboarding-continue-btn');
     if (continueBtn) continueBtn.textContent = tSettings('rebrandNoticeContinueBtn');
-}
-
-export function applyWelcomeOnboardingLanguage() {
-    const shieldLogo = document.getElementById('welcome-onboarding-shield-logo');
-    if (shieldLogo) {
-        shieldLogo.src = logoReddShieldUrl;
-        shieldLogo.alt = '';
-    }
-
-    const heading = document.getElementById('welcome-onboarding-title');
-    if (heading) heading.innerHTML = tSettings('welcomeOnboardingTitle');
-
-    const subtitle = document.getElementById('welcome-onboarding-subtitle');
-    if (subtitle) subtitle.textContent = tSettings('welcomeOnboardingSubtitle');
-
-    const howHeading = document.getElementById('welcome-how-heading');
-    if (howHeading) howHeading.textContent = tSettings('welcomeHowHeading');
-
-    const focusLogoHtml =
-        `<img src="${logoReddFocusUrl}" alt="" class="welcome-reddfocus-inline-logo" aria-hidden="true"> `;
-    const appleLogoHtml =
-        `<img src="${appleLogoUrl}" alt="" class="welcome-apple-inline-logo" aria-hidden="true"> `;
-
-    const stepMac = document.getElementById('welcome-step-mac');
-    const stepFirefox = document.getElementById('welcome-step-firefox');
-
-    const step1Title = document.getElementById('welcome-step-1-title');
-    const step1Body = document.getElementById('welcome-step-1-body');
-    const step2Title = document.getElementById('welcome-step-2-title');
-    const step2Body = document.getElementById('welcome-step-2-body');
-
-    if (state.isMacOSDesktop) {
-        stepMac?.classList.remove('hidden');
-        stepFirefox?.classList.toggle('hidden', !welcomeFirefoxInstalled);
-
-        if (step1Title) {
-            step1Title.innerHTML = tSettings('welcomeStep1TitleAutomationHtml').replace('{APPLE}', appleLogoHtml);
-        }
-        if (step1Body) step1Body.innerHTML = tSettings('welcomeStep1BodyAutomationHtml');
-
-        if (welcomeFirefoxInstalled) {
-            if (step2Title) {
-                step2Title.innerHTML = tSettings('welcomeStep2TitleFirefoxHtml')
-                    .replace('{APPLE}', appleLogoHtml)
-                    .replace('{LOGO}', focusLogoHtml);
-            }
-            if (step2Body) {
-                step2Body.innerHTML = tSettings('welcomeStep2BodyFirefoxHtml');
-            }
-        }
-    } else {
-        stepMac?.classList.add('hidden');
-        stepFirefox?.classList.remove('hidden');
-
-        let step2TitleKey = 'welcomeStep2TitleHtml';
-        let step2BodyKey = 'welcomeStep2BodyHtml';
-        if (state.isIOS) {
-            step2TitleKey = 'welcomeStep2TitleIosHtml';
-            step2BodyKey = 'welcomeStep2BodyIosHtml';
-        }
-
-        if (step2Title) step2Title.innerHTML = tSettings(step2TitleKey);
-        if (step2Body) {
-            step2Body.innerHTML = tSettings(step2BodyKey).replace('{LOGO}', focusLogoHtml);
-        }
-    }
-
-    const step3Title = document.getElementById('welcome-step-3-title');
-    if (step3Title) step3Title.textContent = tSettings('welcomeStep3TitleHtml');
-    const step3Body = document.getElementById('welcome-step-3-body');
-    if (step3Body) step3Body.innerHTML = tSettings('welcomeStep3BodyHtml');
-
-    document.querySelectorAll('#welcome-onboarding .welcome-step:not(.hidden) .welcome-step-num').forEach((num, i) => {
-        num.textContent = String(i + 1);
-    });
-
-    const demoToggleLabel = document.getElementById('welcome-demo-toggle-label');
-    if (demoToggleLabel) demoToggleLabel.textContent = tSettings('welcomeDemoToggleLabel');
-
-    const demoCaption = document.getElementById('welcome-demo-video-caption');
-    if (demoCaption) demoCaption.textContent = tSettings('welcomeDemoVideoCaption');
-
-    syncWelcomeDemoPlayLabel();
-
-    const closeLabel = document.getElementById('welcome-demo-close-label');
-    if (closeLabel) closeLabel.textContent = tSettings('welcomeDemoCloseLabel');
-    const closeBtn = document.getElementById('welcome-demo-close-btn');
-    if (closeBtn) closeBtn.setAttribute('aria-label', tSettings('welcomeDemoCloseLabel'));
-
-    syncWelcomeDemoFullscreenLabel();
-
-    const demoVideo = document.getElementById('welcome-demo-video');
-    if (demoVideo && !demoVideo.src) {
-        import('./reddblock-video.mp4').then(({ default: welcomeDemoVideoUrl }) => {
-            if (!demoVideo.src) demoVideo.src = welcomeDemoVideoUrl;
-        });
-    }
-
-    const continueBtn = document.getElementById('welcome-onboarding-continue-btn');
-    if (continueBtn) continueBtn.textContent = tSettings('welcomeOnboardingContinueBtn');
-
-    const footer1 = document.getElementById('welcome-onboarding-footer-1');
-    if (footer1) footer1.innerHTML = tSettings('welcomeFooter1Html');
-
-}
-
-function isWelcomeDemoVideoExpanded() {
-    return document.getElementById('welcome-demo-video-wrap')?.classList.contains('welcome-demo-video-wrap--expanded') ?? false;
-}
-
-function setWelcomeDemoVideoExpanded(expanded) {
-    const wrap = document.getElementById('welcome-demo-video-wrap');
-    const fullscreenBtn = document.getElementById('welcome-demo-fullscreen-btn');
-    const closeBtn = document.getElementById('welcome-demo-close-btn');
-    if (!wrap) return;
-    wrap.classList.toggle('welcome-demo-video-wrap--expanded', expanded);
-    fullscreenBtn?.toggleAttribute('hidden', expanded);
-    closeBtn?.toggleAttribute('hidden', !expanded);
-    syncWelcomeDemoFullscreenLabel();
-}
-
-function syncWelcomeDemoFullscreenLabel() {
-    const fullscreenBtn = document.getElementById('welcome-demo-fullscreen-btn');
-    if (!fullscreenBtn) return;
-    fullscreenBtn.setAttribute(
-        'aria-label',
-        tSettings(isWelcomeDemoVideoExpanded() ? 'welcomeDemoFullscreenExitAriaLabel' : 'welcomeDemoFullscreenEnterAriaLabel'),
-    );
-}
-
-function syncWelcomeDemoPlayLabel() {
-    const playBtn = document.getElementById('welcome-demo-play-btn');
-    const video = document.getElementById('welcome-demo-video');
-    if (!playBtn || !video) return;
-    const labelKey = video.paused
-        ? (video.currentTime > 0 ? 'welcomeDemoResumeAriaLabel' : 'welcomeDemoPlayAriaLabel')
-        : 'welcomeDemoPauseAriaLabel';
-    playBtn.setAttribute('aria-label', tSettings(labelKey));
-}
-
-function syncWelcomeDemoVideoCaption() {
-    const caption = document.getElementById('welcome-demo-video-caption');
-    const video = document.getElementById('welcome-demo-video');
-    if (!caption || !video) return;
-    caption.classList.toggle('hidden', !video.paused);
-}
-
-function toggleWelcomeDemoPlayback(video) {
-    if (video.paused) {
-        video.play().catch(() => {});
-    } else {
-        video.pause();
-    }
-}
-
-export function resetWelcomeDemoPanel() {
-    const toggle = document.getElementById('welcome-demo-toggle');
-    const panel = document.getElementById('welcome-demo-panel');
-    const video = document.getElementById('welcome-demo-video');
-    const playBtn = document.getElementById('welcome-demo-play-btn');
-    setWelcomeDemoVideoExpanded(false);
-    if (toggle) {
-        toggle.classList.remove('open');
-        toggle.setAttribute('aria-expanded', 'false');
-    }
-    if (panel) panel.classList.add('hidden');
-    if (video) {
-        video.pause();
-        video.currentTime = 0;
-    }
-    if (playBtn) playBtn.classList.remove('hidden');
-    syncWelcomeDemoVideoCaption();
-}
-
-function initWelcomeDemoControls() {
-    const toggle = document.getElementById('welcome-demo-toggle');
-    const panel = document.getElementById('welcome-demo-panel');
-    const videoWrap = document.getElementById('welcome-demo-video-wrap');
-    const video = document.getElementById('welcome-demo-video');
-    const playBtn = document.getElementById('welcome-demo-play-btn');
-    const fullscreenBtn = document.getElementById('welcome-demo-fullscreen-btn');
-    const closeBtn = document.getElementById('welcome-demo-close-btn');
-    if (!toggle || !panel || !video || !playBtn) return;
-
-    toggle.addEventListener('click', () => {
-        const isOpen = toggle.classList.toggle('open');
-        toggle.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
-        panel.classList.toggle('hidden', !isOpen);
-        if (!isOpen) {
-            setWelcomeDemoVideoExpanded(false);
-            video.pause();
-            video.currentTime = 0;
-            playBtn.classList.remove('hidden');
-        }
-    });
-
-    playBtn.addEventListener('click', (event) => {
-        event.stopPropagation();
-        toggleWelcomeDemoPlayback(video);
-    });
-
-    fullscreenBtn?.addEventListener('click', (event) => {
-        event.stopPropagation();
-        setWelcomeDemoVideoExpanded(true);
-    });
-
-    closeBtn?.addEventListener('click', (event) => {
-        event.stopPropagation();
-        setWelcomeDemoVideoExpanded(false);
-    });
-
-    let demoClickTimer = null;
-    video.addEventListener('click', () => {
-        if (demoClickTimer) clearTimeout(demoClickTimer);
-        demoClickTimer = setTimeout(() => {
-            demoClickTimer = null;
-            toggleWelcomeDemoPlayback(video);
-        }, 220);
-    });
-
-    video.addEventListener('dblclick', (event) => {
-        event.preventDefault();
-        if (demoClickTimer) {
-            clearTimeout(demoClickTimer);
-            demoClickTimer = null;
-        }
-        if (isWelcomeDemoVideoExpanded()) {
-            setWelcomeDemoVideoExpanded(false);
-        } else {
-            setWelcomeDemoVideoExpanded(true);
-        }
-    });
-
-    window.addEventListener('keydown', (event) => {
-        if (event.key === 'Escape' && isWelcomeDemoVideoExpanded()) {
-            event.preventDefault();
-            setWelcomeDemoVideoExpanded(false);
-        }
-    }, true);
-
-    videoWrap?.addEventListener('click', (event) => {
-        if (!isWelcomeDemoVideoExpanded() || event.target !== videoWrap) return;
-        setWelcomeDemoVideoExpanded(false);
-    });
-
-    video.addEventListener('play', () => {
-        playBtn.classList.add('hidden');
-        syncWelcomeDemoPlayLabel();
-        syncWelcomeDemoVideoCaption();
-    });
-    video.addEventListener('pause', () => {
-        if (video.currentTime < video.duration) playBtn.classList.remove('hidden');
-        syncWelcomeDemoPlayLabel();
-        syncWelcomeDemoVideoCaption();
-    });
-    video.addEventListener('ended', () => {
-        playBtn.classList.remove('hidden');
-        video.currentTime = 0;
-        syncWelcomeDemoPlayLabel();
-        syncWelcomeDemoVideoCaption();
-    });
 }
 
 function formatCurrentVersionText(version) {
@@ -1683,7 +1404,7 @@ export function applySettingsLanguage() {
 
     applyMigrationOverlayStaticCopy();
     applyEulaOnboardingLanguage();
-    applyWelcomeOnboardingLanguage();
+    applyIntroLanguage();
     applyRebrandOnboardingLanguage();
     applySafariFdaOnboardingLanguage();
     applyIosScreentimeOnboardingLanguage();

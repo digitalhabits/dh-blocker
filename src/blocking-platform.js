@@ -19,6 +19,7 @@ import { applyScheduleStartOverlayPresentation, getScheduleStartOverlayForWarnin
 
 
 import { CURRENT_EULA_REVISION, getAcceptedEulaRevision, hasAcceptedEula, isFirstRunOnboardingInProgress } from './onboarding.js';
+import { hideIntro } from './onboarding-intro.js';
 import { runPostAcceptanceStartup } from './app.js';
 import { isIOSLeftEdgeBackSwipe } from './ios-gesture.js';
 
@@ -785,7 +786,8 @@ export function showExclusiveOnboardingScreen(activeId) {
     });
 }
 
-export async function acceptEula() {
+/** `beforeSetup` runs once the agreement is saved and before anything asks for permissions. */
+export async function acceptEula({ beforeSetup } = {}) {
     if (!state.appData.settings) {
         state.appData.settings = {};
     }
@@ -796,15 +798,27 @@ export async function acceptEula() {
         state.appData.settings.eulaAcceptedAt = Date.now();
         await saveData();
     }
+    await beforeSetup?.();
     if (state.isIOS) {
+        hideIntro();
         await checkScreentimeAuth();
     } else {
         if (!state.appData.settings.onboardingComplete) {
             state.firstRunExtensionSetupPending = true;
+        } else {
+            hideIntro();
         }
         updateOnboardingVisibility();
     }
-    await runPostAcceptanceStartup();
+    try {
+        await runPostAcceptanceStartup();
+    } finally {
+        // Browser setup replaces the intro. If it never opened, don't stay on it.
+        if (!state.isIOS && activeExclusiveOnboardingScreenId() === 'welcome-onboarding') {
+            hideIntro();
+            updateOnboardingVisibility();
+        }
+    }
 }
 
 export function getExternalLinkTarget(href) {
