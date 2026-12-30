@@ -16315,10 +16315,9 @@ body.dark-mode .app-blocking-warning-card{
 }
 
 .app-picker-path{
-    /* Always two lines high, so a long path does not move the list. */
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
+    /* Always two lines high, so a long path does not move the list. No
+       -webkit-line-clamp: with it, WebKit cuts a path off where the one
+       before it ended. */
     flex: none;
     height: 32px;
     margin: 8px 2px 0;
