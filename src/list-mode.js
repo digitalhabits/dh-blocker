@@ -96,9 +96,8 @@ export function updateBlocklistModalModeLabels(mode) {
         const el = document.getElementById(id);
         if (el) el.textContent = text;
     };
-    // Only the "What" heading flips. "When to block" holds in both modes: an
-    // allow-only space still blocks at those times — everything but its list.
     assignText('editor-section-what-title', tSettings(isAllow ? 'whatToAllow' : 'whatToBlock'));
+    assignText('editor-section-when-title', tSettings(isAllow ? 'whenItRuns' : 'whenToBlock'));
     assignText('blocklist-websites-label', tSettings(isAllow ? 'websitesAllow' : 'websites'));
     assignText('blocklist-apps-label', tSettings(isAllow ? 'appsAllow' : 'apps'));
     assignText(

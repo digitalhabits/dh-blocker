@@ -629,8 +629,7 @@ export function applyFocusSpaceEditorLanguage() {
         if (el) el.textContent = text;
     };
     setText('blocklist-name-label', tSettings('focusSpaceName'));
-    // 'editor-section-what-title' is mode-aware: updateBlocklistModalModeLabels sets it.
-    setText('editor-section-when-title', tSettings('whenToBlock'));
+    // The What and When titles are mode-aware: updateBlocklistModalModeLabels sets them.
     setText('editor-section-stop-title', tSettings('toStopEarly'));
     setText('editor-section-advanced-title', tSettings('advancedOptions'));
     setText('when-kind-daily', tSettings('whenDaily'));
