@@ -50,12 +50,13 @@ export async function openInstalledAppsPicker() {
     searchInput.value = '';
     listEl.innerHTML = '<div class="app-picker-loading">Scanning installed apps...</div>';
 
+    const hadList = !!state.installedAppsCache;
     await ensureInstalledAppsCache();
     if (!state.installedAppsCache) {
         listEl.innerHTML = '<div class="app-picker-empty">Could not scan installed apps. Use "Browse manually..." below.</div>';
     }
 
-    const apps = state.installedAppsCache || [];
+    let apps = state.installedAppsCache || [];
     const getModalApps = () => {
         if (Array.isArray(window.modalApps)) return window.modalApps;
         if (typeof window.getModalApps === 'function') {
@@ -202,7 +203,9 @@ export async function openInstalledAppsPicker() {
     searchInput.addEventListener('keydown', onSearchKeydown);
 
     // Clean up and close
+    let isOpen = true;
     function closePickerModal() {
+        isOpen = false;
         modal.classList.add('hidden');
         searchInput.removeEventListener('input', onSearch);
         searchInput.removeEventListener('keydown', onSearchKeydown);
@@ -257,6 +260,17 @@ export async function openInstalledAppsPicker() {
                 updateAddButton();
             }
         };
+    }
+
+    // The list may date from when Blocker started, days ago. Show it at once and
+    // look again behind it, so an app installed since then turns up too.
+    if (hadList) {
+        void ensureInstalledAppsCache({ refresh: true }).then(() => {
+            const latest = state.installedAppsCache || [];
+            if (!isOpen || JSON.stringify(latest) === JSON.stringify(apps)) return;
+            apps = latest;
+            renderAppList(searchInput.value);
+        });
     }
 
     // Focus search input
