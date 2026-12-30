@@ -26,6 +26,8 @@ plus platform-relevant tags; strips markdown).
   choose apps, without restarting Blocker.
 - [desktop] You now get a notification 2 minutes before a scheduled Focus Space
   starts, or comes back on after a break. You can turn this off in Settings.
+- [ios] The title when you edit a Focus Space now lines up with the buttons
+  beside it.
 - On desktop and iPad, the Week Schedule is now folded away. Click its title
   to open it. It stays the way you left it.
 
