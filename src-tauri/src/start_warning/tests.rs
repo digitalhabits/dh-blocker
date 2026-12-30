@@ -121,3 +121,13 @@ fn the_wording_follows_the_kind_of_start() {
         "Your focus space starts"
     );
 }
+
+#[cfg(target_os = "windows")]
+#[test]
+fn sends_under_the_id_windows_knows_the_build_by() {
+    let store = || Some("Family_abc!App".to_string());
+    let id = "com.reddblock";
+    assert_eq!(sender_id(store(), id, false), store());
+    assert_eq!(sender_id(None, id, false).as_deref(), Some(id));
+    assert_eq!(sender_id(None, id, true), None);
+}
