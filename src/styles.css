@@ -8659,6 +8659,23 @@ body.dark-mode #migration-onboarding .migration-post-actions .migration-skip-btn
     gap: 12px;
 }
 
+/* macOS shows Back plus one way on: Skip, or Continue in the same place */
+.migration-post-actions.skip-only{
+    gap: 0;
+}
+
+.migration-post-actions.skip-only .migration-post-action-row{
+    flex: 0 0 auto;
+}
+
+.migration-post-actions.skip-only .eula-back-btn{
+    margin-right: 12px;
+}
+
+#migration-onboarding .migration-post-actions.skip-only .migration-skip-btn{
+    order: 0;
+}
+
 .migration-post-action-row .eula-back-btn,
 .migration-post-action-row .migration-done-btn{
     border-radius: var(--radius-sm);

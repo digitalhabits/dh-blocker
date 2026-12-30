@@ -291,7 +291,9 @@ export function applyEnforcementDescCopy() {
     // Enforcement does nothing once every Windows browser is on Automation. The saved choice is kept.
     const unused = windowsBrowserSetupIsAutomatic(lastOnboardingState?.browsers);
     for (const id of ['enforcement-toggle-section', 'settings-enforcement-row']) {
-        document.getElementById(id)?.classList.toggle('hidden', unused);
+        // macOS setup only asks for permissions; this choice is in Settings.
+        const notHere = state.isMacOSDesktop && id === 'enforcement-toggle-section';
+        document.getElementById(id)?.classList.toggle('hidden', unused || notHere);
     }
     syncEnforcementToggleSectionVisual();
 }

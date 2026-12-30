@@ -979,14 +979,14 @@ export function applyMigrationOverlayStaticCopy() {
     setHtml('migration-checklist-ext-lines', migrationExtLinesHtml(state.lastMigrationBrowserState));
     setText('migration-howto-title', tSettings('migrationHowtoHeading'));
     if (state.isMacOSDesktop) {
-        syncMigrationMacHowto(state.lastMigrationBrowserState);
+        syncMigrationMacHowto();
     } else {
         setHtml('migration-howto-li1', tSettings('migrationHowtoLi1Html'));
         document.getElementById('migration-howto-li2')?.classList.add('hidden');
         document.getElementById('migration-howto-li3')?.classList.remove('hidden');
         setHtml('migration-howto-li3', tSettings('migrationHowtoLi3Html'));
     }
-    setText('migration-done-btn', tSettings('migrationDone'));
+    setText('migration-done-btn', tSettings(state.isMacOSDesktop ? 'eulaContinueBtn' : 'migrationDone'));
     setText('migration-skip-btn', tSettings('migrationSkip'));
     setText('migration-back-btn', tSettings('eulaBackBtn'));
     syncMigrationPostBackButtonVisibility();

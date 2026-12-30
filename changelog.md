@@ -52,8 +52,10 @@ plus platform-relevant tags; strips markdown).
 
 - A small link at the bottom of the main page, “Support the Centre for Digital
   Habits”, opens digitalhabits.org/support in your browser.
-- [macos] The browser setup screen now says more clearly what Blocker needs
-  permission for, and that it only blocks the websites you choose.
+- [macos] The browser setup screen is simpler. It says more clearly what Blocker
+  needs permission for, and that it only blocks the websites you choose. You can
+  continue as soon as one browser is allowed. Closing browsers automatically is
+  still a choice in Settings.
 - [ios] The Screen Time screen now says what the permission is for, and has its
   own title instead of a second “Welcome”.
 
