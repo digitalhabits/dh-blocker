@@ -6741,7 +6741,7 @@ body:not(.ios) #eula-onboarding .onboarding-focus-card.welcome-onboarding-card{
     display: none;
 }
 
-.intro-pause .blocklists-create-btn-icon{
+#intro-pause .blocklists-create-btn-icon{
     background: var(--redd-teal-soft);
     color: var(--redd-teal-on-soft);
 }
@@ -6751,14 +6751,6 @@ body:not(.ios) #eula-onboarding .onboarding-focus-card.welcome-onboarding-card{
     grid-template-columns: repeat(4, 1fr);
     width: 100%;
     max-width: 360px;
-}
-
-.intro-apps--one{
-    /* As tall as the rings, so the button above stays put when they take over */
-    display: flex;
-    align-items: center;
-    width: auto;
-    height: 124px;
 }
 
 .intro-app{
@@ -6987,12 +6979,32 @@ body:not(.ios) #eula-onboarding .onboarding-focus-card.welcome-onboarding-card{
     background: var(--redd-teal);
 }
 
-.intro-rings{
+.intro-moments{
     position: relative;
-    display: grid;
-    place-items: center;
     width: 124px;
     height: 124px;
+}
+
+/* The app that opens, then the countdown, under a button that stays put */
+.intro-moments > .intro-apps,
+.intro-moments > .intro-rings{
+    position: absolute;
+    inset: 0;
+    display: grid;
+    grid-template-columns: none;
+    place-items: center;
+    transition: opacity 0.2s 0.12s;
+}
+
+.intro-moments > .intro-rings,
+.intro-moments.breathing > .intro-apps{
+    opacity: 0;
+    transition: opacity 0.12s;
+}
+
+.intro-moments.breathing > .intro-rings{
+    opacity: 1;
+    transition: opacity 0.2s 0.12s;
 }
 
 .intro-rings i{

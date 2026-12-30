@@ -84,9 +84,7 @@ export function applyIntroLanguage() {
     byId('intro-apps').innerHTML = introApps().map(tile).join('');
     byId('intro-mode').innerHTML = homeButton('add-blocklist-btn', 'add-blocklist-btn-label', 'blocklists-create-btn--primary')
         + homeButton('allow-only-blocklist-btn', 'allow-only-blocklist-btn-label', 'blocklists-create-btn--secondary');
-    document.querySelectorAll('.intro-pause').forEach((el) => {
-        el.innerHTML = homeButton('opening-pause-row', 'opening-pause-title', 'blocklists-create-btn--secondary');
-    });
+    byId('intro-pause').innerHTML = homeButton('opening-pause-row', 'opening-pause-title', 'blocklists-create-btn--secondary');
     byId('intro-open').innerHTML = tile(state.isIOS ? { name: 'Instagram', src: instagramUrl } : REDDIT);
     byId('intro-days').innerHTML = [...tSettings('introDays')].map((day) => `<b>${day}</b>`).join('');
     renderStep();
@@ -153,12 +151,9 @@ function drawHard(t) {
 
 function drawPause(elapsed) {
     const t = elapsed % PAUSE_LOOP;
-    if (t < 1.2) {
-        show('open');
-        byId('intro-open').firstElementChild.classList.toggle('tapped', t > 0.5 && t < 1);
-        return;
-    }
-    show('breathe');
+    show('pause');
+    byId('intro-open').firstElementChild.classList.toggle('tapped', t > 0.5 && t < 1);
+    document.querySelector('.intro-moments').classList.toggle('breathing', t >= 1.2);
     const seconds = Math.min(BREATH_SECONDS, Math.max(0, t - 1.3));
     const air = (elapsed) => {
         const x = Math.max(0, elapsed) / BREATH_SECONDS;
