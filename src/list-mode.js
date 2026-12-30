@@ -1,10 +1,11 @@
 // Blocklist vs allowlist mode helpers for the focus-space edit modal.
 // Extracted from app.js during allowlist-refactoring phase 2.
-import { tSettings, tSettingsFmt } from './i18n.js';
+import { tSettings } from './i18n.js';
 import { isAllowlistBlocklist } from './blocklist-utils.js';
+import { escapeHtml } from './utils.js';
 
-const ALLOWLIST_SCOPE_LOCK_ICON = `<svg class="allowlist-scope-hint-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>`;
-const ALLOWLIST_SCOPE_CHECK_ICON = `<svg class="allowlist-scope-hint-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M8.5 12.5l2.5 2.5 4.5-5"></path></svg>`;
+const LOCK_ICON = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>`;
+const CHECK_ICON = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M8.5 12.5l2.5 2.5 4.5-5"></path></svg>`;
 
 /** Create/edit modal mode — set by entry point (New space vs Allow only) or existing list. */
 let selectedBlocklistModalMode = 'blocklist';
@@ -50,44 +51,22 @@ export function setBlocklistModalMode(mode) {
 }
 
 /**
- * Under websites/apps inputs: explain allow-mode empty vs restricted scope.
- * Hidden for blocklists. Counts should match listed items (Screen Time apps included).
+ * The words in front of the chips, which finish the sentence: "All apps are
+ * blocked except [Notes]". In allow mode an empty list means the opposite of
+ * what it looks like, so it says that everything stays available.
  */
-export function updateAllowlistScopeHints(websiteCount = 0, appCount = 0) {
+export function updateChosenLines(websiteCount = 0, appCount = 0) {
     const isAllow = getSelectedBlocklistModalMode() === 'allowlist';
-    const sites = Math.max(0, Number(websiteCount) || 0);
-    const apps = Math.max(0, Number(appCount) || 0);
-
-    const update = (id, count, emptyKey, activeKey) => {
-        const el = document.getElementById(id);
-        if (!el) return;
-        el.classList.toggle('hidden', !isAllow);
-        if (!isAllow) {
-            el.innerHTML = '';
-            return;
-        }
-        const empty = count <= 0;
-        el.classList.toggle('allowlist-scope-hint--empty', empty);
-        el.classList.toggle('allowlist-scope-hint--active', !empty);
-        // "except this one" / "except these 3"
-        const text = empty
-            ? tSettings(emptyKey)
-            : tSettingsFmt(count === 1 ? `${activeKey.replace(/Html$/, '')}OneHtml` : activeKey, { count });
-        el.innerHTML = `${empty ? ALLOWLIST_SCOPE_CHECK_ICON : ALLOWLIST_SCOPE_LOCK_ICON}<span class="allowlist-scope-hint-text">${text}</span>`;
-    };
-
-    update(
-        'blocklist-websites-allow-hint',
-        sites,
-        'allowlistScopeWebsitesEmptyHtml',
-        'allowlistScopeWebsitesActiveHtml',
-    );
-    update(
-        'blocklist-apps-allow-hint',
-        apps,
-        'allowlistScopeAppsEmptyHtml',
-        'allowlistScopeAppsActiveHtml',
-    );
+    for (const [id, kind, count] of [['websites', 'Websites', websiteCount], ['apps', 'Apps', appCount]]) {
+        const el = document.getElementById(`chosen-${id}-text`);
+        if (!el) continue;
+        const allowsAll = isAllow && count === 0;
+        const meaning = !isAllow ? 'Block' : allowsAll ? 'AllowAll' : 'AllowOnly';
+        const icon = !isAllow ? '' : allowsAll ? CHECK_ICON : LOCK_ICON;
+        el.innerHTML = `${icon}${escapeHtml(tSettings(`chosen${meaning}${kind}`))}`;
+        el.classList.toggle('chosen-text--all', allowsAll);
+        el.parentElement.classList.toggle('hidden', !isAllow && count === 0);
+    }
 }
 
 export function updateBlocklistModalModeLabels(mode) {
@@ -133,9 +112,9 @@ export function updateBlocklistModalModeLabels(mode) {
     }
     if (typeof window.getModalAllowlistScopeCounts === 'function') {
         const counts = window.getModalAllowlistScopeCounts();
-        updateAllowlistScopeHints(counts?.websites ?? 0, counts?.apps ?? 0);
+        updateChosenLines(counts?.websites ?? 0, counts?.apps ?? 0);
     } else {
-        updateAllowlistScopeHints(0, 0);
+        updateChosenLines(0, 0);
     }
     const websiteInput = document.getElementById('modal-website-input');
     if (websiteInput) {
@@ -151,7 +130,7 @@ export function updateBlocklistModalModeLabels(mode) {
 export function syncModalWebsitePlaceholder() {
     const el = document.getElementById('modal-website-input');
     if (!el || el.classList.contains('input-error')) return;
-    el.placeholder = tSettings('placeholderWebsiteExample');
+    el.placeholder = tSettings(getSelectedBlocklistModalMode() === 'allowlist' ? 'placeholderWebsiteAllow' : 'placeholderWebsiteBlock');
 }
 
 /** Blocklist modal: always show the example placeholder in the apps input row. */
