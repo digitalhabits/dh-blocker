@@ -1601,6 +1601,7 @@ export function applySettingsLanguage() {
     setText('settings-modal-title', tSettings('settingsTitle'));
     setText('settings-general-heading', tSettings('settingsGeneralHeading'));
     setText('settings-manage-heading', tSettings('settingsManageHeading'));
+    setText('settings-admin-heading', tSettings('settingsAdminHeading'));
     setText('settings-theme-label', tSettings('lightDarkMode'));
     setText('settings-zoom-label', tSettings('zoomLevel'));
     setText('settings-language-label', tSettings('language'));

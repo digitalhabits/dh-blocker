@@ -1795,65 +1795,6 @@
                                 </div>
                             </div>
 
-                            <div class="settings-row">
-                                <div class="settings-row-copy">
-                                    <span id="settings-blocklists-io-label" class="settings-row-label">Blocklists &amp; schedules</span>
-                                    <span id="settings-blocklists-io-hint" class="settings-row-hint">Save a backup or restore from a file.</span>
-                                </div>
-                                <div class="settings-row-control settings-blocklists-io-btns">
-                                    <button id="settings-export-blocklists-btn" class="settings-blocklists-io-btn" type="button">
-                                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                                            stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                                            <polyline points="7 10 12 15 17 10"></polyline>
-                                            <line x1="12" y1="15" x2="12" y2="3"></line>
-                                        </svg>
-                                        <span id="settings-export-blocklists-btn-label">Export</span>
-                                    </button>
-                                    <button id="settings-import-blocklists-btn" class="settings-blocklists-io-btn" type="button">
-                                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                                            stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                                            <polyline points="17 8 12 3 7 8"></polyline>
-                                            <line x1="12" y1="3" x2="12" y2="15"></line>
-                                        </svg>
-                                        <span id="settings-import-blocklists-btn-label">Import</span>
-                                    </button>
-                                </div>
-                            </div>
-
-                            <div id="settings-usage-ping-row" class="settings-row">
-                                <div class="settings-row-copy">
-                                    <div class="settings-row-label-line">
-                                        <span class="settings-row-icon" aria-hidden="true">
-                                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                                                stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                                <path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"></path>
-                                            </svg>
-                                        </span>
-                                        <span id="settings-usage-ping-label" class="settings-row-label">Send anonymous usage count</span>
-                                        <div class="settings-info-hover-wrap">
-                                            <button id="settings-usage-ping-info-btn" type="button" class="info-toggle-btn settings-info-btn"
-                                                aria-describedby="settings-usage-ping-hint">
-                                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                                                    stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                                    <circle cx="12" cy="12" r="10"></circle>
-                                                    <path d="M12 16v-4"></path>
-                                                    <path d="M12 8h.01"></path>
-                                                </svg>
-                                            </button>
-                                            <div id="settings-usage-ping-hint" class="settings-info-tooltip" role="tooltip">Once a day, with an ID that changes every month. Nothing about your blocks, sites or apps.</div>
-                                        </div>
-                                    </div>
-                                </div>
-                                <div class="settings-row-control">
-                                    <label class="enforcement-switch" for="settings-usage-ping-input">
-                                        <input type="checkbox" id="settings-usage-ping-input" checked />
-                                        <span class="enforcement-slider"></span>
-                                    </label>
-                                </div>
-                            </div>
-
                             <div id="settings-allow-indicator-row" class="settings-row desktop-only">
                                 <div class="settings-row-copy">
                                     <span id="settings-allow-indicator-label" class="settings-row-label">Show what is allowed while focusing</span>
@@ -1907,7 +1848,7 @@
                         </div>
                     </section>
 
-                    <section id="settings-manage-section" class="settings-section hidden" aria-labelledby="settings-manage-heading">
+                    <section class="settings-section" aria-labelledby="settings-manage-heading">
                         <h4 id="settings-manage-heading" class="settings-section-heading">Manage</h4>
                         <div class="settings-panel">
                         <div class="settings-panel-rows">
@@ -1959,6 +1900,33 @@
                                         <span id="settings-windows-uninstall-btn-label">Open settings</span>
                                     </button>
                                     <span id="windows-uninstall-app-hint" class="enforcement-switch-tooltip hidden" role="tooltip"></span>
+                                </div>
+                            </div>
+
+                            <div id="settings-backup-row" class="settings-row">
+                                <div class="settings-row-copy">
+                                    <span id="settings-blocklists-io-label" class="settings-row-label">Blocklists &amp; schedules</span>
+                                    <span id="settings-blocklists-io-hint" class="settings-row-hint">Save a backup or restore from a file.</span>
+                                </div>
+                                <div class="settings-row-control settings-blocklists-io-btns">
+                                    <button id="settings-export-blocklists-btn" class="settings-blocklists-io-btn" type="button">
+                                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                            stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                                            <polyline points="7 10 12 15 17 10"></polyline>
+                                            <line x1="12" y1="15" x2="12" y2="3"></line>
+                                        </svg>
+                                        <span id="settings-export-blocklists-btn-label">Export</span>
+                                    </button>
+                                    <button id="settings-import-blocklists-btn" class="settings-blocklists-io-btn" type="button">
+                                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                            stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                                            <polyline points="17 8 12 3 7 8"></polyline>
+                                            <line x1="12" y1="3" x2="12" y2="15"></line>
+                                        </svg>
+                                        <span id="settings-import-blocklists-btn-label">Import</span>
+                                    </button>
                                 </div>
                             </div>
                         </div>
@@ -2159,6 +2127,45 @@
                                 </div>
                             </div>
                         </div>
+                        </div>
+                        </div>
+                    </section>
+
+                    <section class="settings-section" aria-labelledby="settings-admin-heading">
+                        <h4 id="settings-admin-heading" class="settings-section-heading">Admin</h4>
+                        <div class="settings-panel">
+                        <div class="settings-panel-rows">
+                            <div id="settings-usage-ping-row" class="settings-row">
+                                <div class="settings-row-copy">
+                                    <div class="settings-row-label-line">
+                                        <span class="settings-row-icon" aria-hidden="true">
+                                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                                stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                <path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"></path>
+                                            </svg>
+                                        </span>
+                                        <span id="settings-usage-ping-label" class="settings-row-label">Send anonymous usage count</span>
+                                        <div class="settings-info-hover-wrap">
+                                            <button id="settings-usage-ping-info-btn" type="button" class="info-toggle-btn settings-info-btn"
+                                                aria-describedby="settings-usage-ping-hint">
+                                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                                    stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                    <circle cx="12" cy="12" r="10"></circle>
+                                                    <path d="M12 16v-4"></path>
+                                                    <path d="M12 8h.01"></path>
+                                                </svg>
+                                            </button>
+                                            <div id="settings-usage-ping-hint" class="settings-info-tooltip" role="tooltip">Once a day, with an ID that changes every month. Nothing about your blocks, sites or apps.</div>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="settings-row-control">
+                                    <label class="enforcement-switch" for="settings-usage-ping-input">
+                                        <input type="checkbox" id="settings-usage-ping-input" checked />
+                                        <span class="enforcement-slider"></span>
+                                    </label>
+                                </div>
+                            </div>
                         </div>
                         </div>
                     </section>
