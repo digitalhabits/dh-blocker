@@ -555,7 +555,7 @@ fn exe_file_name_matches_label(label: &str, proc_exe: Option<&std::path::Path>) 
 /// "sublime_text") while allow-mode checks pass `NSRunningApplication`'s
 /// localized display name — match against the executable basename and the
 /// `/<label>.app/` bundle segment as well as `proc_name`.
-fn process_matches_app_label(
+pub(crate) fn process_matches_app_label(
     label: &str,
     proc_name: &str,
     proc_exe: Option<&std::path::Path>,
@@ -599,6 +599,17 @@ fn process_is_allowed(
         .any(|label| process_matches_app_label(label, proc_name, proc_exe))
 }
 
+/// Whether an executable, or an `.app` itself, lies inside a second `.app`.
+#[cfg(target_os = "macos")]
+fn is_inside_another_app(exe: &std::path::Path) -> bool {
+    let bundles = exe.iter().filter(|part| {
+        std::path::Path::new(part)
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("app"))
+    });
+    bundles.count() > 1
+}
+
 /// What the hide sweep acts on. Allow mode hides everything outside its list;
 /// `hidden` names apps to hide on their own.
 #[derive(Clone, Copy)]
@@ -629,6 +640,19 @@ impl<'a> HideRule<'a> {
         self.hidden
             .iter()
             .any(|label| process_matches_blocked(label, proc_name, proc_exe))
+    }
+
+    /// Like `names`, for an app without a Dock icon, which is asked to quit
+    /// rather than hidden. A helper inside a blocked app's bundle matches that
+    /// app by its path, but it is part of the app and goes out of sight with
+    /// it. Quitting it would break an app that is only meant to be hidden, so
+    /// it counts only when the block names the helper itself.
+    #[cfg(target_os = "macos")]
+    fn names_menu_bar_app(&self, proc_name: &str, proc_exe: Option<&std::path::Path>) -> bool {
+        self.names(
+            proc_name,
+            proc_exe.filter(|exe| !is_inside_another_app(exe)),
+        )
     }
 
     /// A named app is hidden even where allow mode would let it through.
@@ -1565,7 +1589,7 @@ fn sweep_allowlist(
 
     let mut hid_frontmost = false;
     #[cfg(target_os = "macos")]
-    let mut fullscreen_frontmost: Option<(u32, String, bool)> = None;
+    let mut fullscreen_frontmost = None;
     // Listed once per sweep, and only if something needs minimising.
     #[cfg(target_os = "windows")]
     let mut sweep_windows: Option<Vec<UserFacingWindow>> = None;
@@ -1584,7 +1608,7 @@ fn sweep_allowlist(
         } else {
             // An app that lives in the menu bar: only when it is named, and
             // then it is asked to quit (below).
-            rule.names(&proc_name, app_exe.as_deref())
+            rule.names_menu_bar_app(&proc_name, app_exe.as_deref())
         };
         #[cfg(target_os = "windows")]
         let eligible = allowlist_entry_still_user_facing(pid, allowlist_window_pids);
@@ -1623,7 +1647,8 @@ fn sweep_allowlist(
             if keep_or_start_cover(full_screen, crate::allow_shield::is_covering(pid.as_u32())) {
                 let named = rule.names(&proc_name, proc_exe.as_deref())
                     || rule.names(&proc_name, app_exe.as_deref());
-                fullscreen_frontmost = Some((pid.as_u32(), display_name.clone(), named));
+                fullscreen_frontmost =
+                    Some((pid.as_u32(), display_name, named, app_exe.or(proc_exe)));
             }
             if full_screen {
                 hide_allowlist_app(pid, &proc_name);
@@ -1660,9 +1685,14 @@ fn sweep_allowlist(
     let display = |pid: &u32| fullscreen_displays.get(pid).copied().flatten();
     #[cfg(target_os = "macos")]
     match fullscreen_frontmost {
-        Some((pid, name, named)) => {
-            crate::allow_shield::note_fullscreen_non_allowed(app, pid, &name, named, display(&pid))
-        }
+        Some((pid, name, named, exe)) => crate::allow_shield::note_fullscreen_non_allowed(
+            app,
+            pid,
+            &name,
+            named,
+            exe.as_deref(),
+            display(&pid),
+        ),
         None => crate::allow_shield::clear(app),
     }
 }

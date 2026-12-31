@@ -535,7 +535,7 @@ On macOS the watcher hides a blocked app at once, in the same sweep as allow
 mode (see below), and never quits it. There is no start warning: nothing is lost. Unsaved work survives, sound keeps playing, and the
 app comes back once no space blocks it. macOS cannot hide an app that lives
 only in the menu bar: when a block names one, it is asked to quit once and is
-never forced.
+never forced. Helpers inside a blocked app's bundle are left alone.
 
 On Windows a blocked app can still end up closed, so when a block starts, each
 running one waits for “Let’s go!” and gets 30 s to save work. Apps opened
