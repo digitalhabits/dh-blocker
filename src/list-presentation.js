@@ -44,12 +44,34 @@ export function websiteWord(count) {
 
 /** Editor "What to block" summary, e.g. "1 website · 0 apps" — singular when there is one. */
 export function formatEditorItemCounts({ websites = 0, apps = 0 } = {}) {
-    const part = (count, oneKey, manyKey) => (count === 1
-        ? tSettings(oneKey)
-        : tSettingsFmt(manyKey, { count: String(count) }));
     return tSettingsFmt('whatToBlockSummaryFmt', {
-        websites: part(websites, 'countWebsiteOne', 'countWebsitesFmt'),
-        apps: part(apps, 'countAppOne', 'countAppsFmt'),
+        websites: countText(websites, 'countWebsiteOne', 'countWebsitesFmt'),
+        apps: countText(apps, 'countAppOne', 'countAppsFmt'),
+    });
+}
+
+function countText(count, oneKey, manyKey) {
+    return count === 1 ? tSettings(oneKey) : tSettingsFmt(manyKey, { count: String(count) });
+}
+
+// Names on macOS and program names on Windows.
+const BROWSER_NAMES = ['google chrome', 'chrome', 'safari', 'microsoft edge', 'msedge', 'firefox', 'brave browser', 'brave', 'opera', 'arc', 'vivaldi', 'chromium'];
+
+/**
+ * "All websites · 2 apps" for an allow-only space. Nothing listed means
+ * everything is allowed, so a count of 0 would say the opposite. Without a
+ * browser among the apps, no website opens. (iOS sends no app names, and an
+ * iPhone always has Safari.)
+ */
+export function formatAllowSummary({ websites = 0, apps = 0, appNames = [] } = {}) {
+    const names = appNames.flatMap((name) => [name, displayNameForBlockedApp(name)]);
+    const noBrowser = names.length > 0 && !names.some((name) => BROWSER_NAMES.includes(String(name).toLowerCase()));
+    let appText = apps ? countText(apps, 'countAppOne', 'countAppsFmt') : tSettings('allowSummaryAllApps');
+    if (noBrowser) appText = tSettingsFmt('allowSummaryNoBrowserFmt', { apps: appText });
+    if (noBrowser && !websites) return appText;
+    return tSettingsFmt('whatToBlockSummaryFmt', {
+        websites: websites ? countText(websites, 'countWebsiteOne', 'countWebsitesFmt') : tSettings('allowSummaryAllWebsites'),
+        apps: appText,
     });
 }
 

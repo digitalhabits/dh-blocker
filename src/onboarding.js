@@ -3,7 +3,7 @@
 import { state, appState } from './state.js';
 import { invoke } from '@tauri-apps/api/core';
 import { tSettings } from './i18n.js';
-import { AUTOMATION_ONLY, SHOWS_REBRAND_NOTICE } from '@app-edition';
+import { SHOWS_REBRAND_NOTICE } from '@app-edition';
 import { hasSeenAnyOnboarding, saveData } from './persistence.js';
 import {
     AUTOMATION_BROWSER_KEYS, BROWSER_STORE_LINKS, bannerHeadlineKey, browserIconUrl,
@@ -14,10 +14,10 @@ import {
     syncEnforcementToggleSectionVisual, syncMigrationPostHeader, updateBehaviourChangeBanner, wireEnforcementToggle,
 } from './enforcement.js';
 import {
-    applyEulaOnboardingLanguage, applyMigrationOverlayStaticCopy, applyRebrandOnboardingLanguage,
-    applyWelcomeOnboardingLanguage, resetWelcomeDemoPanel,
+    applyMigrationOverlayStaticCopy, applyRebrandOnboardingLanguage,
 } from './app.js';
 import { showExclusiveOnboardingScreen, updateOnboardingVisibility } from './blocking-platform.js';
+import { hideIntro, presentIntro } from './onboarding-intro.js';
 
 export const CURRENT_EULA_REVISION = 1;
 
@@ -96,11 +96,10 @@ export function hasAcceptedEula() {
     return !state.forceShowEulaThisSession && getAcceptedEulaRevision() === CURRENT_EULA_REVISION;
 }
 
-// ---- Welcome screen --------------------------------------------------------
+// ---- "What Blocker can do" --------------------------------------------------
 //
-// Friendly one-screen intro shown once per machine, before the EULA.
-// Sets context (open-source, who built it) before legal acceptance
-// and the macOS Automation / Firefox extension setup overview.
+// Shown once, right after someone accepts the agreement for the first time
+// (onboarding-intro.js), and again from Settings.
 //
 // Persistence: `state.appData.settings.welcomeOnboardingShown` (boolean).
 // Wiped by `scripts/dev-reset-fda-onboarding.sh` (incl. --nuke; it also
@@ -133,10 +132,6 @@ export async function runInitialOnboardingSequence() {
             // it, so completing onboarding later never retriggers it.
             await persistRebrandNoticeShown();
         }
-    }
-    if (!state.isIOS && !hasWelcomeOnboardingBeenShown()) {
-        await presentWelcomeOnboarding();
-        await persistWelcomeOnboardingShown();
     }
     updateOnboardingVisibility();
 }
@@ -195,30 +190,11 @@ export async function presentRebrandNotice() {
     });
 }
 
-export function presentWelcomeOnboarding(onContinue) {
-    return (async () => {
-        const overlay = document.getElementById('welcome-onboarding');
-        const btn = document.getElementById('welcome-onboarding-continue-btn');
-        if (!overlay || !btn) {
-            return;
-        }
-
-        showExclusiveOnboardingScreen('welcome-onboarding');
-        document.getElementById('main-content')?.classList.add('hidden');
-        resetWelcomeDemoPanel();
-        welcomeFirefoxInstalled = await detectWelcomeFirefoxInstalled();
-        applyWelcomeOnboardingLanguage();
-
-        await new Promise((resolve) => {
-            const onClick = () => {
-                btn.removeEventListener('click', onClick);
-                overlay.classList.add('hidden');
-                onContinue?.();
-                resolve();
-            };
-            btn.addEventListener('click', onClick);
-        });
-    })();
+/** For acceptEula: the intro, unless this person has seen it. */
+export async function presentIntroOnce() {
+    if (hasWelcomeOnboardingBeenShown()) return;
+    await presentIntro();
+    await persistWelcomeOnboardingShown();
 }
 
 export function syncSetupBannerHeadline() {
@@ -233,69 +209,9 @@ export function syncSetupBannerHeadline() {
     headlineEl.textContent = tSettings(bannerHeadlineKey(browsers, detectedKeys));
 }
 
-export function showEulaOnboardingScreen() {
-    showExclusiveOnboardingScreen('eula-onboarding');
-    document.getElementById('main-content')?.classList.add('hidden');
-    applyEulaOnboardingLanguage();
-    const eulaContinueBtn = document.getElementById('eula-continue-btn');
-    const eulaCheckbox = document.getElementById('eula-agree-checkbox');
-    if (eulaCheckbox && hasAcceptedEula()) {
-        eulaCheckbox.checked = true;
-    }
-    if (eulaContinueBtn) {
-        eulaContinueBtn.disabled = !eulaCheckbox?.checked;
-        eulaContinueBtn.textContent = tSettings('eulaContinueBtn');
-    }
-}
-
 export function isFirstRunOnboardingInProgress() {
     if (!hasAcceptedEula()) return false;
     return state.firstRunExtensionSetupPending && !state.migrationOnboardingDismissed;
-}
-
-export function continueFirstRunOnboardingFromWelcome() {
-    if (!hasAcceptedEula()) {
-        updateOnboardingVisibility();
-        return;
-    }
-    if (isFirstRunOnboardingInProgress()) {
-        showEulaOnboardingScreen();
-        return;
-    }
-    updateOnboardingVisibility();
-}
-
-/** macOS welcome screen: whether Firefox.app is on disk (step 2 gate). */
-export let welcomeFirefoxInstalled = false;
-
-export async function detectWelcomeFirefoxInstalled() {
-    if (!state.isMacOSDesktop) return false;
-    try {
-        return !!(await invoke('is_firefox_installed'));
-    } catch (e) {
-        console.warn('[welcome-onboarding] is_firefox_installed failed:', e);
-        return false;
-    }
-}
-
-/** Cached for enforcement copy when the browser scan is not available yet. */
-let enforcementCopyFirefoxInstalled = false;
-
-export function firefoxInstalledFromState(state) {
-    const b = state?.browsers?.firefox ?? appState.lastMigrationBrowserState?.browsers?.firefox;
-    if (!b) return null;
-    return !!b.installed;
-}
-
-export async function resolveEnforcementCopyFirefoxInstalled(state) {
-    if (!appState.isMacOSDesktop) return false;
-    const fromState = firefoxInstalledFromState(state);
-    if (fromState !== null) {
-        enforcementCopyFirefoxInstalled = fromState;
-        return fromState;
-    }
-    enforcementCopyFirefoxInstalled = await detectWelcomeFirefoxInstalled();
-    return enforcementCopyFirefoxInstalled;
 }
 
 /** Windows with some browsers on Automation, which enforcement skips. */
@@ -305,34 +221,16 @@ function enforcementExtensionOnlyNote() {
         ? ` ${tSettings('enforcementExtensionOnlyNote')}` : '';
 }
 
-export function migrationEnforcementDescHtml(firefoxInstalled = enforcementCopyFirefoxInstalled) {
-    if (!state.isMacOSDesktop) {
-        return tSettings('migrationEnforcementDescExtension') + enforcementExtensionOnlyNote();
-    }
-    return tSettings(firefoxInstalled
-        ? 'migrationEnforcementDescMacFirefox'
-        : 'migrationEnforcementDescMacAutomation');
-}
-
-export function settingsEnforcementHintHtml(firefoxInstalled = enforcementCopyFirefoxInstalled) {
-    // Classroom never uses the extension, so only the Automation wording applies.
-    if (AUTOMATION_ONLY) return tSettings('settingsEnforcementRowHintMacAutomation');
-    if (!state.isMacOSDesktop) {
-        return tSettings('settingsEnforcementRowHintExtension') + enforcementExtensionOnlyNote();
-    }
-    return tSettings(firefoxInstalled
-        ? 'settingsEnforcementRowHintMacFirefox'
-        : 'settingsEnforcementRowHintMacAutomation');
-}
-
-export async function applyEnforcementDescCopy(state) {
-    await resolveEnforcementCopyFirefoxInstalled(state);
-    setHtmlById('enforcement-toggle-desc-text', migrationEnforcementDescHtml());
-    setHtmlById('settings-enforcement-toggle-desc-text', settingsEnforcementHintHtml());
+export function applyEnforcementDescCopy() {
+    const note = enforcementExtensionOnlyNote();
+    setHtmlById('enforcement-toggle-desc-text', tSettings('migrationEnforcementDesc') + note);
+    setHtmlById('settings-enforcement-toggle-desc-text', tSettings('settingsEnforcementRowHint') + note);
     // Enforcement does nothing once every Windows browser is on Automation. The saved choice is kept.
     const unused = windowsBrowserSetupIsAutomatic(lastOnboardingState?.browsers);
     for (const id of ['enforcement-toggle-section', 'settings-enforcement-row']) {
-        document.getElementById(id)?.classList.toggle('hidden', unused);
+        // macOS setup only asks for permissions; this choice is in Settings.
+        const notHere = state.isMacOSDesktop && id === 'enforcement-toggle-section';
+        document.getElementById(id)?.classList.toggle('hidden', unused || notHere);
     }
     syncEnforcementToggleSectionVisual();
 }
@@ -340,10 +238,6 @@ export async function applyEnforcementDescCopy(state) {
 export function setHtmlById(id, html) {
     const el = document.getElementById(id);
     if (el) el.innerHTML = html;
-}
-
-export function returnToWelcomeFromEula() {
-    presentWelcomeOnboarding(continueFirstRunOnboardingFromWelcome);
 }
 
 // ---- Desktop onboarding (v1.1+) --------------------------------------------
@@ -373,7 +267,7 @@ export function returnToWelcomeFromEula() {
 // While the screen is open, the enforcer is paused (set in
 // commands::enforcement::auto_start when migration was pending at
 // launch). We resume it explicitly when the user dismisses post.
-/** True while the welcome → EULA → extension-setup chain is in progress. */
+/** True while the agreement → intro → extension-setup chain is in progress. */
 // While the migration post-phase is on screen, the user is bouncing
 // between this window and Safari (or Chrome/Firefox/etc.) toggling
 // extension settings. The window-`focus` listener below already
@@ -754,15 +648,16 @@ export function syncMigrationPostBackButtonVisibility() {
 
 export async function returnFromExtensionSetupOnboarding() {
     if (!state.firstRunExtensionSetupPending) return;
-    state.extensionSetupPausedForBackNavigation = true;
     pauseMigrationOnboardingForBackNavigation();
-    showEulaOnboardingScreen();
+    await presentIntro({ last: true });
+    await ensureExtensionSetupOnboardingShown();
 }
 
 export function hideMigrationOnboarding() {
     const screen = document.getElementById('migration-onboarding');
     const main = document.getElementById('main-content');
     if (screen) screen.classList.add('hidden');
+    hideIntro();
     if (main) main.classList.remove('hidden');
     state.migrationOnboardingActive = false;
     state.migrationOnboardingDismissed = true;

@@ -222,6 +222,7 @@ pub fn register(app: &tauri::App) {
         let handle = app.handle().clone();
         std::thread::spawn(move || loop {
             sync_blocked_apps_from_disk(&handle);
+            crate::start_warning::check(&handle);
             std::thread::sleep(Duration::from_secs(2));
         });
     }

@@ -196,6 +196,42 @@
 
         <div id="eula-onboarding" class="onboarding-screen hidden">
             <div class="eula-onboarding-inner">
+                <div class="welcome-onboarding-language-row">
+                    <div class="language-picker" id="welcome-language-picker">
+                        <button type="button" class="language-picker-trigger" id="welcome-language-picker-trigger"
+                            aria-expanded="false" aria-haspopup="listbox"
+                            aria-controls="welcome-language-picker-dropdown">
+                            <span class="language-picker-flag-wrap" id="welcome-language-picker-trigger-flag"
+                                aria-hidden="true"></span>
+                            <span class="language-picker-code" id="welcome-language-picker-trigger-code">English</span>
+                            <svg class="language-picker-chevron" width="16" height="16" viewBox="0 0 24 24"
+                                fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"
+                                stroke-linejoin="round" aria-hidden="true">
+                                <path d="M7 10l5-4.5 5 4.5"></path>
+                                <path d="M7 14l5 4.5 5-4.5"></path>
+                            </svg>
+                        </button>
+                        <div class="language-picker-dropdown hidden" id="welcome-language-picker-dropdown" role="listbox"
+                            aria-labelledby="welcome-language-picker-trigger">
+                            <div class="language-picker-section">
+                                <div class="language-picker-section-label" id="welcome-language-picker-current-label">Current
+                                    language</div>
+                                <div class="language-picker-option language-picker-option--current"
+                                    id="welcome-language-picker-current" role="presentation">
+                                    <span class="language-picker-flag-wrap" id="welcome-language-picker-current-flag"
+                                        aria-hidden="true"></span>
+                                    <span class="language-picker-name" id="welcome-language-picker-current-name">English</span>
+                                </div>
+                            </div>
+                            <div class="language-picker-divider"></div>
+                            <div class="language-picker-section">
+                                <div class="language-picker-section-label" id="welcome-language-picker-switch-label">Switch to
+                                </div>
+                                <div id="welcome-language-picker-options"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
                 <header class="eula-onboarding-desktop-header welcome-onboarding-header">
                     <div class="welcome-onboarding-title-row">
                         <img id="eula-onboarding-shield-logo"
@@ -235,11 +271,6 @@
                                     id="eula-agree-line-inner"></span></span>
                         </label>
                         <div class="eula-onboarding-actions">
-                            <button id="eula-back-btn"
-                                    class="eula-back-btn"
-                                    type="button">
-                                Back
-                            </button>
                             <button id="eula-continue-btn"
                                     class="modal-btn primary-btn onboarding-primary-btn eula-continue-btn"
                                     type="button"
@@ -256,161 +287,46 @@
             </div>
         </div>
 
-        <!-- Friendly project intro shown once per machine, before the
-             EULA. Gated by `appData.settings.welcomeOnboardingShown`. -->
+        <!-- "What Blocker can do": shown once, right after the agreement
+             (onboarding-intro.js). -->
         <div id="welcome-onboarding" class="onboarding-screen hidden">
-            <div class="welcome-onboarding-layout">
-                <div class="welcome-onboarding-language-row">
-                    <div class="language-picker" id="welcome-language-picker">
-                        <button type="button" class="language-picker-trigger" id="welcome-language-picker-trigger"
-                            aria-expanded="false" aria-haspopup="listbox"
-                            aria-controls="welcome-language-picker-dropdown">
-                            <span class="language-picker-flag-wrap" id="welcome-language-picker-trigger-flag"
-                                aria-hidden="true"></span>
-                            <span class="language-picker-code" id="welcome-language-picker-trigger-code">English</span>
-                            <svg class="language-picker-chevron" width="16" height="16" viewBox="0 0 24 24"
-                                fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"
-                                stroke-linejoin="round" aria-hidden="true">
-                                <path d="M7 10l5-4.5 5 4.5"></path>
-                                <path d="M7 14l5 4.5 5-4.5"></path>
-                            </svg>
-                        </button>
-                        <div class="language-picker-dropdown hidden" id="welcome-language-picker-dropdown" role="listbox"
-                            aria-labelledby="welcome-language-picker-trigger">
-                            <div class="language-picker-section">
-                                <div class="language-picker-section-label" id="welcome-language-picker-current-label">Current
-                                    language</div>
-                                <div class="language-picker-option language-picker-option--current"
-                                    id="welcome-language-picker-current" role="presentation">
-                                    <span class="language-picker-flag-wrap" id="welcome-language-picker-current-flag"
-                                        aria-hidden="true"></span>
-                                    <span class="language-picker-name" id="welcome-language-picker-current-name">English</span>
+            <div class="intro-layout">
+                <h1 id="welcome-onboarding-title"></h1>
+                <div class="intro-card">
+                    <div class="intro-art" aria-hidden="true">
+                        <div class="intro-scene" data-scene="apps"><div id="intro-mode"></div><div id="intro-apps" class="intro-apps"></div></div>
+                        <div class="intro-scene" data-scene="when">
+                            <div id="intro-days" class="intro-days"></div>
+                            <div class="intro-line">9:00 – 12:00</div>
+                        </div>
+                        <div class="intro-scene" data-scene="hard">
+                            <div class="intro-line" id="intro-words"></div>
+                            <div class="intro-swap">
+                                <div class="intro-slider">
+                                    <div class="intro-track"><i id="intro-fill"></i><u id="intro-knob"></u></div>
+                                    <div class="intro-ends"><span id="intro-easy"></span><span id="intro-difficult"></span></div>
+                                </div>
+                                <div class="intro-typing">
+                                    <div id="intro-reference" class="intro-reference"></div>
+                                    <div class="intro-box"><span id="intro-typed"></span><em></em><i id="intro-progress"></i></div>
                                 </div>
                             </div>
-                            <div class="language-picker-divider"></div>
-                            <div class="language-picker-section">
-                                <div class="language-picker-section-label" id="welcome-language-picker-switch-label">Switch to
-                                </div>
-                                <div id="welcome-language-picker-options"></div>
+                        </div>
+                        <div class="intro-scene" data-scene="pause">
+                            <div id="intro-pause"></div>
+                            <div class="intro-moments">
+                                <div id="intro-open" class="intro-apps intro-apps--one"></div>
+                                <div class="intro-rings"><i></i><i></i><i></i><span id="intro-count"></span></div>
                             </div>
                         </div>
                     </div>
-                </div>
-
-                <header class="welcome-onboarding-header">
-                    <div class="welcome-onboarding-title-row">
-                        <img id="welcome-onboarding-shield-logo"
-                             class="welcome-shield-logo"
-                             src=""
-                             alt=""
-                             aria-hidden="true">
-                        <div class="welcome-onboarding-title-text">
-                            <h1 id="welcome-onboarding-title">Welcome to Digital Habits: Blocker</h1>
-                            <p id="welcome-onboarding-subtitle" class="welcome-onboarding-subtitle">Create a space for calm focus, by blocking the apps and websites that pull you away.</p>
-                        </div>
+                    <p id="intro-caption" class="intro-caption" aria-live="polite"></p>
+                    <div class="intro-nav">
+                        <button id="intro-back-btn" class="intro-back" type="button"></button>
+                        <span id="intro-dots" class="intro-dots" role="img"></span>
+                        <button id="welcome-onboarding-continue-btn" class="modal-btn primary-btn intro-next" type="button"></button>
                     </div>
-                </header>
-
-                <div class="welcome-onboarding-card">
-                    <section class="welcome-how-it-works" aria-labelledby="welcome-how-heading">
-                        <h2 id="welcome-how-heading" class="welcome-how-heading">STEPS TO GET STARTED (we'll guide you through it 😊)</h2>
-                        <ol class="welcome-steps">
-                            <li id="welcome-step-mac" class="welcome-step">
-                                <span class="welcome-step-num" aria-hidden="true">1</span>
-                                <div class="welcome-step-content">
-                                    <p id="welcome-step-1-title" class="welcome-step-title"></p>
-                                    <p id="welcome-step-1-body" class="welcome-step-text"></p>
-                                </div>
-                            </li>
-                            <li id="welcome-step-firefox" class="welcome-step">
-                                <span class="welcome-step-num" aria-hidden="true">2</span>
-                                <div class="welcome-step-content">
-                                    <p id="welcome-step-2-title" class="welcome-step-title"></p>
-                                    <p id="welcome-step-2-body" class="welcome-step-text"></p>
-                                </div>
-                            </li>
-                            <li class="welcome-step">
-                                <span class="welcome-step-num" aria-hidden="true">3</span>
-                                <div class="welcome-step-content">
-                                    <p id="welcome-step-3-title" class="welcome-step-title"></p>
-                                    <p id="welcome-step-3-body" class="welcome-step-text"></p>
-                                </div>
-                            </li>
-                        </ol>
-
-                        <div class="welcome-demo-section">
-                            <button id="welcome-demo-toggle"
-                                    class="welcome-demo-toggle"
-                                    type="button"
-                                    aria-expanded="false"
-                                    aria-controls="welcome-demo-panel">
-                                <span class="welcome-demo-toggle-play" aria-hidden="true">
-                                    <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                                        <path d="M8 5v14l11-7z"></path>
-                                    </svg>
-                                </span>
-                                <span id="welcome-demo-toggle-label" class="welcome-demo-toggle-label"></span>
-                                <svg class="welcome-demo-toggle-chevron" width="14" height="14" viewBox="0 0 24 24"
-                                     fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"
-                                     stroke-linejoin="round" aria-hidden="true">
-                                    <polyline points="6 9 12 15 18 9"></polyline>
-                                </svg>
-                            </button>
-                            <div id="welcome-demo-panel" class="welcome-demo-panel hidden">
-                                <div id="welcome-demo-video-wrap" class="welcome-demo-video-wrap">
-                                    <video id="welcome-demo-video"
-                                           class="welcome-demo-video"
-                                           playsinline
-                                           preload="metadata"></video>
-                                    <button id="welcome-demo-play-btn"
-                                            class="welcome-demo-play-btn"
-                                            type="button"
-                                            aria-label="Play demo video">
-                                        <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                                            <path d="M8 5v14l11-7z"></path>
-                                        </svg>
-                                    </button>
-                                    <button id="welcome-demo-fullscreen-btn"
-                                            class="welcome-demo-fullscreen-btn"
-                                            type="button"
-                                            aria-label="Enter fullscreen">
-                                        <svg class="welcome-demo-fullscreen-enter-icon" width="16" height="16" viewBox="0 0 24 24" fill="none"
-                                             stroke="currentColor" stroke-width="2" stroke-linecap="round"
-                                             stroke-linejoin="round" aria-hidden="true">
-                                            <path d="M8 3H5a2 2 0 0 0-2 2v3"></path>
-                                            <path d="M21 8V5a2 2 0 0 0-2-2h-3"></path>
-                                            <path d="M3 16v3a2 2 0 0 0 2 2h3"></path>
-                                            <path d="M16 21h3a2 2 0 0 0 2-2v-3"></path>
-                                        </svg>
-                                    </button>
-                                    <button id="welcome-demo-close-btn"
-                                            class="welcome-demo-close-btn"
-                                            type="button"
-                                            hidden>
-                                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none"
-                                             stroke="currentColor" stroke-width="2.5" stroke-linecap="round"
-                                             stroke-linejoin="round" aria-hidden="true">
-                                            <line x1="18" y1="6" x2="6" y2="18"></line>
-                                            <line x1="6" y1="6" x2="18" y2="18"></line>
-                                        </svg>
-                                        <span id="welcome-demo-close-label">Close</span>
-                                    </button>
-                                    <p id="welcome-demo-video-caption" class="welcome-demo-video-caption"></p>
-                                </div>
-                            </div>
-                        </div>
-                    </section>
-
-                    <button id="welcome-onboarding-continue-btn"
-                            class="modal-btn primary-btn onboarding-primary-btn welcome-continue-btn"
-                            type="button">
-                        Get started
-                    </button>
                 </div>
-
-                <footer class="welcome-onboarding-footer">
-                    <p id="welcome-onboarding-footer-1" class="welcome-footer-line"></p>
-                </footer>
             </div>
         </div>
 
@@ -578,7 +494,7 @@
                                         </svg>
                                         <span id="enforcement-toggle-headline-text">Browser enforcement</span>
                                     </strong>
-                                    <span id="enforcement-toggle-desc-text" class="enforcement-toggle-desc">To hold yourself accountable, your <strong>browser is automatically closed</strong> if you turn off Automation during blocking.</span>
+                                    <span id="enforcement-toggle-desc-text" class="enforcement-toggle-desc">To hold yourself accountable, your <strong>browser is automatically closed</strong> if you turn off the permission or extension that Blocker needs, during a block.</span>
                                 </div>
                                 <label class="enforcement-switch" for="enforcement-toggle-input">
                                     <input type="checkbox" id="enforcement-toggle-input" class="enforcement-toggle-input" />
@@ -628,6 +544,7 @@
                 <div class="onboarding-focus-card">
                     <p id="ios-screentime-onboarding-body" class="onboarding-primary-copy"></p>
                     <button id="ios-screentime-grant-btn" class="modal-btn primary-btn onboarding-primary-btn" type="button"></button>
+                    <button id="ios-screentime-back-btn" class="migration-skip-btn" type="button"></button>
                 </div>
                 <p id="ios-screentime-onboarding-note" class="onboarding-footnote"></p>
             </div>
@@ -705,77 +622,84 @@
     </button>
     <div class="editor-section-body hidden" id="editor-section-what-body">
 <div class="form-group" id="blocklist-websites-group">
-                    <div class="tags-input-container tags-input-stacked">
-                        <div id="modal-websites-tags" class="tags-container"></div>
-                        <div class="input-with-button websites-input-with-import">
-                            <input type="text" id="modal-website-input" placeholder="e.g., facebook.com"
-                                class="form-input" autocomplete="off" autocorrect="off" autocapitalize="off"
-                                spellcheck="false" writingsuggestions="false">
-                            <button type="button" id="modal-import-websites-btn" class="browse-btn"
-                                title="Import websites" aria-haspopup="menu" aria-expanded="false">
-                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                                    stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                    <line x1="8" y1="6" x2="21" y2="6"></line>
-                                    <line x1="8" y1="12" x2="21" y2="12"></line>
-                                    <line x1="8" y1="18" x2="21" y2="18"></line>
-                                    <line x1="3" y1="6" x2="3.01" y2="6"></line>
-                                    <line x1="3" y1="12" x2="3.01" y2="12"></line>
-                                    <line x1="3" y1="18" x2="3.01" y2="18"></line>
-                                </svg>
-                                <span class="browse-btn-caption" id="modal-import-websites-caption"></span>
-                            </button>
-                            <div class="websites-import-menu hidden" id="websites-import-menu" role="menu">
-                                <button type="button" class="websites-import-menu-item"
-                                    id="websites-import-menu-text-file" data-import-action="text-file" role="menuitem">
-                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                                        stroke-linecap="round" stroke-linejoin="round">
-                                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
-                                        <polyline points="14 2 14 8 20 8"></polyline>
-                                    </svg>
-                                    <span id="websites-import-menu-text-file-label">From text file…</span>
-                                </button>
-                                <div class="websites-import-menu-divider" role="separator"></div>
-                                <div class="websites-import-menu-section-label" id="websites-import-menu-section-label">
-                                    Pre-made lists</div>
-                                <button type="button" class="websites-import-menu-item" id="websites-import-menu-email"
-                                    data-preset="email" role="menuitem">Email</button>
-                                <button type="button" class="websites-import-menu-item"
-                                    id="websites-import-menu-gambling" data-preset="gambling"
-                                    role="menuitem">Gambling</button>
-                                <button type="button" class="websites-import-menu-item" id="websites-import-menu-news"
-                                    data-preset="news" role="menuitem">News</button>
-                                <button type="button" class="websites-import-menu-item" id="websites-import-menu-porn"
-                                    data-preset="porn" role="menuitem">Porn</button>
-                                <button type="button" class="websites-import-menu-item"
-                                    id="websites-import-menu-search-engines" data-preset="search-engines"
-                                    role="menuitem">Search engines</button>
-                                <button type="button" class="websites-import-menu-item"
-                                    id="websites-import-menu-shopping" data-preset="shopping"
-                                    role="menuitem">Shopping</button>
-                                <button type="button" class="websites-import-menu-item"
-                                    id="websites-import-menu-social-media" data-preset="social-media"
-                                    role="menuitem">Social media</button>
-                            </div>
-                        </div>
+                    <div class="website-field">
+                        <input type="text" id="modal-website-input" placeholder="Add website, e.g. youtube.com"
+                            autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
+                            writingsuggestions="false">
+                        <button type="button" id="modal-import-websites-btn" class="website-lists-btn"
+                            title="Import websites" aria-haspopup="menu" aria-expanded="false">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                            stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <line x1="8" y1="6" x2="21" y2="6"></line>
+                            <line x1="8" y1="12" x2="21" y2="12"></line>
+                            <line x1="8" y1="18" x2="21" y2="18"></line>
+                            <line x1="3" y1="6" x2="3.01" y2="6"></line>
+                            <line x1="3" y1="12" x2="3.01" y2="12"></line>
+                            <line x1="3" y1="18" x2="3.01" y2="18"></line>
+                        </svg>
+                            <span id="modal-import-websites-caption"></span>
+                        </button>
+                        <button type="button" id="modal-add-website-btn" class="website-add-btn" tabindex="-1" aria-label="Add website">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                                <path d="M12 5v14M5 12h14"></path>
+                            </svg>
+                        </button>
+                    <div class="websites-import-menu hidden" id="websites-import-menu" role="menu">
+                        <button type="button" class="websites-import-menu-item"
+                            id="websites-import-menu-text-file" data-import-action="text-file" role="menuitem">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                                stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                                <polyline points="14 2 14 8 20 8"></polyline>
+                            </svg>
+                            <span id="websites-import-menu-text-file-label">From text file…</span>
+                        </button>
+                        <div class="websites-import-menu-divider" role="separator"></div>
+                        <div class="websites-import-menu-section-label" id="websites-import-menu-section-label">
+                            Pre-made lists</div>
+                        <button type="button" class="websites-import-menu-item" id="websites-import-menu-email"
+                            data-preset="email" role="menuitem">Email</button>
+                        <button type="button" class="websites-import-menu-item"
+                            id="websites-import-menu-gambling" data-preset="gambling"
+                            role="menuitem">Gambling</button>
+                        <button type="button" class="websites-import-menu-item" id="websites-import-menu-news"
+                            data-preset="news" role="menuitem">News</button>
+                        <button type="button" class="websites-import-menu-item" id="websites-import-menu-porn"
+                            data-preset="porn" role="menuitem">Porn</button>
+                        <button type="button" class="websites-import-menu-item"
+                            id="websites-import-menu-search-engines" data-preset="search-engines"
+                            role="menuitem">Search engines</button>
+                        <button type="button" class="websites-import-menu-item"
+                            id="websites-import-menu-shopping" data-preset="shopping"
+                            role="menuitem">Shopping</button>
+                        <button type="button" class="websites-import-menu-item"
+                            id="websites-import-menu-social-media" data-preset="social-media"
+                            role="menuitem">Social media</button>
                     </div>
-                    <p id="blocklist-websites-allow-hint" class="allowlist-scope-hint hidden" aria-live="polite"></p>
-                    <span id="website-input-error" class="input-error-msg hidden">Please enter a valid domain (e.g.
-                        reddit.com)</span>
+                    </div>
+                    <span id="website-input-error" class="input-error-msg hidden">Please enter a valid domain (e.g. reddit.com)</span>
+                    <div class="chosen-line">
+                        <p id="chosen-websites-text" class="chosen-text" aria-live="polite"></p>
+                        <div id="modal-websites-tags" class="tags-container"></div>
+                    </div>
                 </div>
 <div class="form-group" id="blocklist-apps-group">
-                    <div id="modal-apps-tags" class="tags-container apps-tags"></div>
                     <input type="text" id="modal-app-input" placeholder="e.g., Safari" class="form-input hidden"
                         autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
                         writingsuggestions="false" aria-hidden="true" tabindex="-1">
-                    <button type="button" id="modal-browse-apps-btn" class="add-app-btn" title="Add App">
+                    <button type="button" id="modal-browse-apps-btn" class="add-app-btn" title="Add apps">
                         <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                             <circle cx="5" cy="5" r="2"></circle><circle cx="12" cy="5" r="2"></circle><circle cx="19" cy="5" r="2"></circle>
                             <circle cx="5" cy="12" r="2"></circle><circle cx="12" cy="12" r="2"></circle><circle cx="19" cy="12" r="2"></circle>
                             <circle cx="5" cy="19" r="2"></circle><circle cx="12" cy="19" r="2"></circle><circle cx="19" cy="19" r="2"></circle>
                         </svg>
-                        <span id="modal-browse-apps-caption">Add App</span>
+                        <span id="modal-browse-apps-caption">Add apps</span>
                     </button>
-                    <p id="blocklist-apps-allow-hint" class="allowlist-scope-hint hidden" aria-live="polite"></p>
+                    <div class="chosen-line">
+                        <p id="chosen-apps-text" class="chosen-text" aria-live="polite"></p>
+                        <div id="modal-apps-tags" class="tags-container"></div>
+                    </div>
                 </div>
     </div>
 </div>
@@ -1071,13 +995,23 @@
             </div>
 
             <!-- Bottom Row: Week Calendar (spans full width) -->
-            <div class="week-calendar-section">
+            <div class="week-calendar-section collapsed">
                 <!-- Header: SCHEDULE title (left) + chips (far right). The chips are
                      visibility-toggle chips per blocklist + always-on chips for blocks
                      that aren't drawn in the timeline below. Both groups flow inline using
                      display: contents on their wrappers. -->
                 <div class="section-header schedule-header-row">
-                    <h2 id="main-schedule-title">Week Schedule</h2>
+                    <h2>
+                        <button type="button" class="week-schedule-toggle" id="week-schedule-toggle"
+                            aria-expanded="false" aria-controls="week-calendar-container">
+                            <span id="main-schedule-title">Week Schedule</span>
+                            <svg class="week-schedule-chevron" width="14" height="14" viewBox="0 0 24 24"
+                                fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"
+                                stroke-linejoin="round" aria-hidden="true">
+                                <polyline points="6 9 12 15 18 9"></polyline>
+                            </svg>
+                        </button>
+                    </h2>
                     <div class="schedule-status-row" id="schedule-status-row">
                         <div class="schedule-visibility-chips hidden" id="schedule-visibility-chips"></div>
                         <div class="schedule-always-on-row hidden" id="schedule-always-on-row">
@@ -1117,6 +1051,13 @@
                     Click any block to edit
                 </div>
             </div>
+
+            <a class="support-link" href="https://digitalhabits.org/support" target="_blank" rel="noopener noreferrer">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M12 20.3 4.2 12.6a5 5 0 0 1 7.1-7.1l.7.7.7-.7a5 5 0 0 1 7.1 7.1z"></path>
+                </svg>
+                <span id="support-link-label">Support the Centre for Digital Habits</span>
+            </a>
         </div>
 
         <!-- Enter scheduler (iPhone always; desktop when single-column ≤768px) -->
@@ -1170,6 +1111,7 @@
                 <div id="app-picker-list" class="app-picker-list">
                     <div class="app-picker-loading">Scanning installed apps...</div>
                 </div>
+                <p id="app-picker-path" class="app-picker-path"></p>
                 <div class="app-picker-footer">
                     <button type="button" id="app-picker-browse-btn" class="app-picker-browse-link">
                         Browse manually...
@@ -1778,65 +1720,6 @@
                                 </div>
                             </div>
 
-                            <div class="settings-row">
-                                <div class="settings-row-copy">
-                                    <span id="settings-blocklists-io-label" class="settings-row-label">Blocklists &amp; schedules</span>
-                                    <span id="settings-blocklists-io-hint" class="settings-row-hint">Save a backup or restore from a file.</span>
-                                </div>
-                                <div class="settings-row-control settings-blocklists-io-btns">
-                                    <button id="settings-export-blocklists-btn" class="settings-blocklists-io-btn" type="button">
-                                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                                            stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                                            <polyline points="7 10 12 15 17 10"></polyline>
-                                            <line x1="12" y1="15" x2="12" y2="3"></line>
-                                        </svg>
-                                        <span id="settings-export-blocklists-btn-label">Export</span>
-                                    </button>
-                                    <button id="settings-import-blocklists-btn" class="settings-blocklists-io-btn" type="button">
-                                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                                            stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                                            <polyline points="17 8 12 3 7 8"></polyline>
-                                            <line x1="12" y1="3" x2="12" y2="15"></line>
-                                        </svg>
-                                        <span id="settings-import-blocklists-btn-label">Import</span>
-                                    </button>
-                                </div>
-                            </div>
-
-                            <div id="settings-usage-ping-row" class="settings-row">
-                                <div class="settings-row-copy">
-                                    <div class="settings-row-label-line">
-                                        <span class="settings-row-icon" aria-hidden="true">
-                                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                                                stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                                <path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"></path>
-                                            </svg>
-                                        </span>
-                                        <span id="settings-usage-ping-label" class="settings-row-label">Send anonymous usage count</span>
-                                        <div class="settings-info-hover-wrap">
-                                            <button id="settings-usage-ping-info-btn" type="button" class="info-toggle-btn settings-info-btn"
-                                                aria-describedby="settings-usage-ping-hint">
-                                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                                                    stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                                    <circle cx="12" cy="12" r="10"></circle>
-                                                    <path d="M12 16v-4"></path>
-                                                    <path d="M12 8h.01"></path>
-                                                </svg>
-                                            </button>
-                                            <div id="settings-usage-ping-hint" class="settings-info-tooltip" role="tooltip">Once a day, with an ID that changes every month. Nothing about your blocks, sites or apps.</div>
-                                        </div>
-                                    </div>
-                                </div>
-                                <div class="settings-row-control">
-                                    <label class="enforcement-switch" for="settings-usage-ping-input">
-                                        <input type="checkbox" id="settings-usage-ping-input" checked />
-                                        <span class="enforcement-slider"></span>
-                                    </label>
-                                </div>
-                            </div>
-
                             <div id="settings-allow-indicator-row" class="settings-row desktop-only">
                                 <div class="settings-row-copy">
                                     <span id="settings-allow-indicator-label" class="settings-row-label">Show what is allowed while focusing</span>
@@ -1890,7 +1773,7 @@
                         </div>
                     </section>
 
-                    <section id="settings-manage-section" class="settings-section hidden" aria-labelledby="settings-manage-heading">
+                    <section class="settings-section" aria-labelledby="settings-manage-heading">
                         <h4 id="settings-manage-heading" class="settings-section-heading">Manage</h4>
                         <div class="settings-panel">
                         <div class="settings-panel-rows">
@@ -1944,14 +1827,41 @@
                                     <span id="windows-uninstall-app-hint" class="enforcement-switch-tooltip hidden" role="tooltip"></span>
                                 </div>
                             </div>
+
+                            <div id="settings-backup-row" class="settings-row">
+                                <div class="settings-row-copy">
+                                    <span id="settings-blocklists-io-label" class="settings-row-label">Blocklists &amp; schedules</span>
+                                    <span id="settings-blocklists-io-hint" class="settings-row-hint">Save a backup or restore from a file.</span>
+                                </div>
+                                <div class="settings-row-control settings-blocklists-io-btns">
+                                    <button id="settings-export-blocklists-btn" class="settings-blocklists-io-btn" type="button">
+                                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                            stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                                            <polyline points="7 10 12 15 17 10"></polyline>
+                                            <line x1="12" y1="15" x2="12" y2="3"></line>
+                                        </svg>
+                                        <span id="settings-export-blocklists-btn-label">Export</span>
+                                    </button>
+                                    <button id="settings-import-blocklists-btn" class="settings-blocklists-io-btn" type="button">
+                                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                            stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                                            <polyline points="17 8 12 3 7 8"></polyline>
+                                            <line x1="12" y1="3" x2="12" y2="15"></line>
+                                        </svg>
+                                        <span id="settings-import-blocklists-btn-label">Import</span>
+                                    </button>
+                                </div>
+                            </div>
                         </div>
                         </div>
                     </section>
 
-                    <section id="settings-help-section" class="settings-section settings-help-section desktop-only" aria-labelledby="settings-help-label">
-                        <h4 id="settings-help-label" class="settings-section-heading">Something not working?</h4>
+                    <section id="settings-help-section" class="settings-section settings-help-section" aria-labelledby="settings-help-label">
+                        <h4 id="settings-help-label" class="settings-section-heading desktop-only">Something not working?</h4>
                         <div class="settings-help-actions">
-                            <button id="settings-setup-btn" class="settings-help-btn" type="button">
+                            <button id="settings-setup-btn" class="settings-help-btn desktop-only" type="button">
                                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                                     stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                     <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"></path>
@@ -1969,7 +1879,7 @@
                                 </svg>
                                 <span id="settings-onboarding-btn-label">Onboarding</span>
                             </button>
-                            <button id="diagnostics-btn" class="settings-help-btn" type="button">
+                            <button id="diagnostics-btn" class="settings-help-btn desktop-only" type="button">
                                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                                     stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                     <path
@@ -2008,7 +1918,7 @@
                             <div id="settings-enforcement-row" class="settings-row">
                                 <div class="settings-row-copy">
                                     <span id="settings-enforcement-row-label" class="settings-row-label">Auto-close browser if blocking is bypassed</span>
-                                    <span id="settings-enforcement-toggle-desc-text" class="settings-row-hint">If Automation is switched off mid-block.</span>
+                                    <span id="settings-enforcement-toggle-desc-text" class="settings-row-hint">If you turn off the permission or extension that Blocker needs, during a block.</span>
                                 </div>
                                 <div class="settings-row-control">
                                     <label class="enforcement-switch enforcement-switch-with-tip" for="settings-enforcement-toggle-input">
@@ -2142,6 +2052,45 @@
                                 </div>
                             </div>
                         </div>
+                        </div>
+                        </div>
+                    </section>
+
+                    <section class="settings-section" aria-labelledby="settings-admin-heading">
+                        <h4 id="settings-admin-heading" class="settings-section-heading">Admin</h4>
+                        <div class="settings-panel">
+                        <div class="settings-panel-rows">
+                            <div id="settings-usage-ping-row" class="settings-row">
+                                <div class="settings-row-copy">
+                                    <div class="settings-row-label-line">
+                                        <span class="settings-row-icon" aria-hidden="true">
+                                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                                stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                <path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"></path>
+                                            </svg>
+                                        </span>
+                                        <span id="settings-usage-ping-label" class="settings-row-label">Send anonymous usage count</span>
+                                        <div class="settings-info-hover-wrap">
+                                            <button id="settings-usage-ping-info-btn" type="button" class="info-toggle-btn settings-info-btn"
+                                                aria-describedby="settings-usage-ping-hint">
+                                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                                    stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                    <circle cx="12" cy="12" r="10"></circle>
+                                                    <path d="M12 16v-4"></path>
+                                                    <path d="M12 8h.01"></path>
+                                                </svg>
+                                            </button>
+                                            <div id="settings-usage-ping-hint" class="settings-info-tooltip" role="tooltip">Once a day, with an ID that changes every month. Nothing about your blocks, sites or apps.</div>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="settings-row-control">
+                                    <label class="enforcement-switch" for="settings-usage-ping-input">
+                                        <input type="checkbox" id="settings-usage-ping-input" checked />
+                                        <span class="enforcement-slider"></span>
+                                    </label>
+                                </div>
+                            </div>
                         </div>
                         </div>
                     </section>
@@ -2365,12 +2314,6 @@
                     <p id="app-blocking-warning-note" class="app-blocking-warning-note hidden"></p>
                 </div>
             </div>
-        </div>
-
-        <!-- Footer -->
-        <div class="footer">
-            <span class="footer-text"><span id="footer-made-with">Made with</span> <span class="heart">♥</span> <span
-                    id="footer-by">by</span> <a id="footer-org-link" href="https://digitalhabits.org" target="_blank" rel="noopener noreferrer">digitalhabits.org</a></span>
         </div>
     </div>
 

@@ -70,6 +70,7 @@ export const tauriAPI = {
         invoke('plugin:screentime|cancel_resume', { blockId, isSchedule }),
     screentimeSetBlockEndState: (payload) =>
         invoke('plugin:screentime|set_block_end_state', payload),
+    setStartWarningTexts: (texts) => invoke('set_start_warning_texts', { texts }),
     screentimeSetStartWarnings: (payload) => invoke('plugin:screentime|set_start_warnings', { payload }),
     screentimeCheckNotificationPermission: () => invoke('plugin:screentime|check_notification_permission'),
     screentimeRequestNotificationPermission: () => invoke('plugin:screentime|request_notification_permission'),

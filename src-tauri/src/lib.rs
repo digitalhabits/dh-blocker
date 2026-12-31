@@ -151,6 +151,8 @@ pub mod app_group;
 pub mod app_watcher;
 #[cfg(not(target_os = "ios"))]
 pub mod enforcer;
+#[cfg(not(target_os = "ios"))]
+mod start_warning;
 #[cfg(target_os = "windows")]
 pub mod window_events;
 #[cfg(target_os = "macos")]
@@ -996,6 +998,7 @@ fn all_commands() -> impl Fn(tauri::ipc::Invoke) -> bool {
         commands::open_app_picker,
         commands::list_installed_apps,
         commands::set_blocked_apps,
+        start_warning::set_start_warning_texts,
         commands::clear_blocked_apps,
         allow_shield::get_allow_shield_state,
         allow_shield::return_to_desktop_from_shield,
@@ -1084,6 +1087,7 @@ fn all_commands() -> impl Fn(tauri::ipc::Invoke) -> bool {
         commands::open_app_picker,
         commands::list_installed_apps,
         commands::set_blocked_apps,
+        start_warning::set_start_warning_texts,
         commands::clear_blocked_apps,
         commands::app_blocking_bring_forward_then_quit_again,
         commands::lets_go_acknowledge,

@@ -150,7 +150,7 @@ Important `settings` sub-state:
 - `migrationRanAtVersion` — v1.x cleanup stamp
 
 The frontend (`src/app.js`) owns UX state: rendering, challenges, pause/resume,
-onboarding (EULA → browser setup → iOS Screen Time auth), and command dispatch.
+onboarding (EULA → "What Blocker can do" → browser setup → iOS Screen Time auth), and command dispatch.
 
 **There is no separate helper-owned enforcement state in v3.** Schedule
 evaluation for website blocking happens when backends read
@@ -702,6 +702,15 @@ segments until it ends. Paused cards show their return time and Resume now.
 There is no end-time editor; changing challenge settings never reschedules a
 confirmed pause. Turning a space back on never requires a challenge. iOS resume
 registration must succeed before a timed pause commits; failure retains blocking.
+
+### 9.3.1 Start warnings
+
+A notification 2 minutes before a space starts or comes back on after a pause.
+On macOS and Windows `start_warning.rs` compares what is on now with what is on
+2 minutes from now (`derive_payload_at`), in the 2 s app-list loop, so it does
+not depend on the WebView. The frontend only supplies the wording. iOS books its
+notifications ahead in `StartWarnings.swift`. The Settings switch
+(`startWarningsEnabled`) is shared.
 
 ### 9.4 Merge semantics
 

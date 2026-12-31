@@ -6,7 +6,7 @@ import { saveData } from './persistence.js';
 import { render } from './render.js';
 import { cancelIOSRestart, handleBlocklistSelect, syncOverrideCountUi, updateOverridePreview } from './confirm-modals.js';
 import { updateBlockedApps, openExternal } from './blocking-platform.js';
-import { attachCopyChipHandlers, extensionsUrlChipHtml, restartOnboardingFromSettings, BROWSER_STORE_LINKS, MAC_BLOCKING_METHOD_KEYS, browserBlockingMethod, browserIconUrl, browserUsesAutomation, lastOnboardingState, openExtensionSetupOverlay, updateGraceSettingLock } from './enforcement.js';
+import { attachCopyChipHandlers, extensionsUrlChipHtml, restartOnboardingFromSettings, BROWSER_STORE_LINKS, MAC_BLOCKING_METHOD_KEYS, browserBlockingMethod, browserIconUrl, browserUsesAutomation, lastOnboardingState, openExtensionSetupOverlay, updateGraceSettingLock, updateAllEnforcementToggleLocks } from './enforcement.js';
 import { hasAnyBlockingStateToClear, hasAnyEnforcedBlocks, isOneOffBlockStillActive, scheduleCanStillBecomeActive, syncIOSSchedules } from './schedule-engine.js';
 import { tauriAPI, openUrl } from './tauri-api.js';
 import { tSettings, tSettingsFmt } from './i18n.js';
@@ -594,24 +594,14 @@ export function setupSettingsHelpButtons() {
     }
 }
 
-// Manage section: macOS and Windows always show Uninstall guidance; Stop All when relevant.
-export function updateManageSectionVisibility() {
-    const section = document.getElementById('settings-manage-section');
-    if (!section) return;
-    const isMac = document.body.classList.contains('mac');
-    const isWindows = document.body.classList.contains('windows');
-    const showOverride = hasAnyBlockingStateToClear();
-    section.classList.toggle('hidden', !isMac && !isWindows && !showOverride);
-}
-
 // Show Stop All while there are active blocks or schedules to clear.
 export function updateOverrideAllButtonVisibility() {
     const row = document.getElementById('settings-override-all-row');
     const showOverride = hasAnyBlockingStateToClear();
 
     if (row) row.classList.toggle('hidden', !showOverride);
-    updateManageSectionVisibility();
     updateGraceSettingLock();
+    updateAllEnforcementToggleLocks();
     // Cheap, and catches app-data changes that bypass the language pass
 }
 

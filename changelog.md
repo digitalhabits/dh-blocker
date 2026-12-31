@@ -18,6 +18,53 @@ plus platform-relevant tags; strips markdown).
   first start, including breaks. Block Focus Space schedules are unchanged.
 - [windows] Blocked apps are now minimised, and closed only if that doesn't
   work. The “Let’s go!” screen and countdown now say so.
+- [desktop] The small window shown during an Allow Focus Space now says what
+  you can use, such as “All websites and Claude”. It is only as wide as its
+  text, you can drag it by any part of the bar, and near the bottom of the
+  screen its list opens upwards.
+- [desktop] That window now shows apps by the names you picked them by. If
+  another Focus Space blocks something, it names that space.
+- [desktop] Apps you install while Blocker is running now show up when you
+  choose apps, without restarting Blocker.
+- [macos] Apple’s own apps, such as Notes, Mail and Calendar, now show up when
+  you choose apps. So do apps in subfolders of Applications.
+- [desktop] When you choose apps, pointing at one shows where it is installed.
+- [desktop] You now get a notification 2 minutes before a scheduled Focus Space
+  starts, or comes back on after a break. You can turn this off in Settings.
+- Choosing what to block or allow is clearer. The website field now has its own
+  plus and holds the ready-made lists, “Add apps” sits beside it, and what you
+  chose reads as a sentence, such as “All apps are blocked except Notes”.
+- In Settings, exporting and importing blocklists and schedules is now under
+  “Manage”, and “Send anonymous usage count” is at the bottom, under “Admin”.
+- An Allow Focus Space with no websites listed now says “All websites” instead
+  of “0 websites”.
+- [ios] The title when you edit a Focus Space now lines up with the buttons
+  beside it.
+- [desktop] After you stop all blocks in Settings, you can switch off “Auto-close
+  browser if blocking is bypassed” right away.
+- On desktop and iPad, the Week Schedule is now folded away. Click its title
+  to open it. It stays the way you left it.
+- [desktop] The “Finish setting up your browsers” reminder no longer appears
+  just because closing browsers that bypass blocking is turned off. You can
+  still turn it on in Settings.
+
+### Fixes & Polish
+
+- A small link at the bottom of the main page, “Support the Centre for Digital
+  Habits”, opens digitalhabits.org/support in your browser.
+- New people now start with the agreement, then a short tour of what Blocker can
+  do, one thing at a time and with a way back. The old welcome screen and its
+  video are gone.
+- [ios] Settings now has an Onboarding button that shows the tour again.
+- [macos] The browser setup screen is simpler. It says more clearly what Blocker
+  needs permission for, and that it only blocks the websites you choose. You can
+  continue as soon as one browser is allowed. Closing browsers automatically is
+  still a choice in Settings.
+- [ios] The Screen Time screen now says what the permission is for, and has its
+  own title instead of a second “Welcome”.
+- [desktop] The help pictures for Safari, Chrome, Edge and Firefox show the
+  Focus extension under its current name.
+- [macOS] The first Safari help picture no longer covers the text below it.
 
 ## v3.14.0
 

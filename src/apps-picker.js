@@ -50,12 +50,13 @@ export async function openInstalledAppsPicker() {
     searchInput.value = '';
     listEl.innerHTML = '<div class="app-picker-loading">Scanning installed apps...</div>';
 
+    const hadList = !!state.installedAppsCache;
     await ensureInstalledAppsCache();
     if (!state.installedAppsCache) {
         listEl.innerHTML = '<div class="app-picker-empty">Could not scan installed apps. Use "Browse manually..." below.</div>';
     }
 
-    const apps = state.installedAppsCache || [];
+    let apps = state.installedAppsCache || [];
     const getModalApps = () => {
         if (Array.isArray(window.modalApps)) return window.modalApps;
         if (typeof window.getModalApps === 'function') {
@@ -82,7 +83,15 @@ export async function openInstalledAppsPicker() {
         return normalize(displayName) === normalize(processName);
     }
 
+    // One line for the app pointed at, or reached with Tab. A path on every row
+    // made the list hard to read.
+    function showPath(path) {
+        const pathEl = document.getElementById('app-picker-path');
+        if (pathEl) pathEl.textContent = path || tSettings('appPickerPathHint');
+    }
+
     function renderAppList(filter = '') {
+        showPath();
         const typed = normaliseTypedName(filter);
         const lowerFilter = (isWindows ? typed : filter).toLowerCase();
         const source = browsedApps.length > 0 ? [...browsedApps, ...apps] : apps;
@@ -118,18 +127,17 @@ export async function openInstalledAppsPicker() {
             const checkedAttr = isChecked ? ' checked' : '';
             const disabledAttr = alreadyAdded ? ' disabled' : '';
             const dimStyle = alreadyAdded ? ' style="opacity: 0.5;"' : '';
-            const processLine = sameAppPickerName(app.display_name, app.process_name)
-                ? ''
-                : `<div class="app-picker-item-process">${escapeHtml(app.process_name)}</div>`;
 
             return `<label class="app-picker-item${checkedClass}"${dimStyle}>
                 <input type="checkbox" data-process="${escapeHtml(app.process_name)}"${checkedAttr}${disabledAttr}>
-                <div class="app-picker-item-info">
-                    <div class="app-picker-item-name">${escapeHtml(app.display_name)}</div>
-                    ${processLine}
-                </div>
+                <div class="app-picker-item-name">${escapeHtml(app.display_name)}</div>
             </label>`;
         }).join('');
+
+        [...listEl.children].forEach((row, i) => {
+            row.addEventListener('mouseenter', () => showPath(filtered[i].path));
+            row.addEventListener('focusin', () => showPath(filtered[i].path));
+        });
 
         // Attach checkbox handlers
         listEl.querySelectorAll('input[type="checkbox"]').forEach(cb => {
@@ -159,10 +167,15 @@ export async function openInstalledAppsPicker() {
         if (!name || isProtectedApp(name)) return;
         // The native dialog returns a bundle stem on macOS and an executable
         // stem on Windows. Windows shortcut labels may name different binaries.
-        const field = state.isMacOSDesktop ? 'display_name' : 'process_name';
-        const matches = apps.filter(a => sameAppPickerName(a[field], name));
-        const known = matches.length === 1 ? matches[0]
-            : browsedApps.find(a => sameAppPickerName(a.process_name, name));
+        const onlyMatch = (field) => {
+            const matches = apps.filter(a => sameAppPickerName(a[field], name));
+            return matches.length === 1 ? matches[0] : null;
+        };
+        // On macOS the list shows names in the user's language, so Notes.app may
+        // be listed as "Noter" and is then found by its executable.
+        const known = (state.isMacOSDesktop && onlyMatch('display_name'))
+            || onlyMatch('process_name')
+            || browsedApps.find(a => sameAppPickerName(a.process_name, name));
         const processName = known?.process_name ?? name;
         if (isProtectedApp(processName)) return;
         if (!known) browsedApps.push({ display_name: name, process_name: name });
@@ -202,7 +215,9 @@ export async function openInstalledAppsPicker() {
     searchInput.addEventListener('keydown', onSearchKeydown);
 
     // Clean up and close
+    let isOpen = true;
     function closePickerModal() {
+        isOpen = false;
         modal.classList.add('hidden');
         searchInput.removeEventListener('input', onSearch);
         searchInput.removeEventListener('keydown', onSearchKeydown);
@@ -257,6 +272,17 @@ export async function openInstalledAppsPicker() {
                 updateAddButton();
             }
         };
+    }
+
+    // The list may date from when Blocker started, days ago. Show it at once and
+    // look again behind it, so an app installed since then turns up too.
+    if (hadList) {
+        void ensureInstalledAppsCache({ refresh: true }).then(() => {
+            const latest = state.installedAppsCache || [];
+            if (!isOpen || JSON.stringify(latest) === JSON.stringify(apps)) return;
+            apps = latest;
+            renderAppList(searchInput.value);
+        });
     }
 
     // Focus search input

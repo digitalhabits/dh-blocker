@@ -11,7 +11,7 @@
 // this file imports them back; every cross-module call is made at runtime.
 import { state } from './state.js';
 import { tSettings, tSettingsFmt, weekdayAbbrevMon0List } from './i18n.js';
-import { formatEditorItemCounts } from './list-presentation.js';
+import { formatAllowSummary, formatEditorItemCounts } from './list-presentation.js';
 import { formatSpaceTitleLabel } from './blocklist-utils.js';
 import { setSpaceTitle } from './utils.js';
 import {
@@ -415,7 +415,7 @@ function currentItemCounts() {
 
 export function updateEditorSummaries() {
     const counts = currentItemCounts();
-    setSummary('what', formatEditorItemCounts(counts));
+    setSummary('what', getSelectedBlocklistModalMode() === 'allowlist' ? formatAllowSummary({ ...counts, appNames: window.getModalApps?.() || [] }) : formatEditorItemCounts(counts));
 
     const kind = getWhenToBlockKind();
     let whenText = isManualOnlyEditor()
@@ -629,8 +629,7 @@ export function applyFocusSpaceEditorLanguage() {
         if (el) el.textContent = text;
     };
     setText('blocklist-name-label', tSettings('focusSpaceName'));
-    // 'editor-section-what-title' is mode-aware: updateBlocklistModalModeLabels sets it.
-    setText('editor-section-when-title', tSettings('whenToBlock'));
+    // The What and When titles are mode-aware: updateBlocklistModalModeLabels sets them.
     setText('editor-section-stop-title', tSettings('toStopEarly'));
     setText('editor-section-advanced-title', tSettings('advancedOptions'));
     setText('when-kind-daily', tSettings('whenDaily'));

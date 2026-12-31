@@ -5,7 +5,8 @@ const pushModalUndo = vi.fn();
 
 vi.mock('../../src/tauri-api.js', () => ({ tauriAPI }));
 vi.mock('../../src/app.js', () => ({ pushModalUndo }));
-vi.mock('../../src/blocking-platform.js', () => ({ ensureInstalledAppsCache: vi.fn(async () => {}) }));
+const ensureInstalledAppsCache = vi.fn(async () => {});
+vi.mock('../../src/blocking-platform.js', () => ({ ensureInstalledAppsCache }));
 
 const { state } = await import('../../src/state.js');
 const { canOfferTypedAppName, openInstalledAppsPicker } = await import('../../src/apps-picker.js');
@@ -212,4 +213,86 @@ test('Enter ticks and unticks the focused app', async () => {
     enter();
     expect(row('Slack').checked).toBe(false);
     expect(add.disabled).toBe(true);
+});
+
+describe('an app installed while Blocker is running', () => {
+    const game = { display_name: 'PvZ Replanted', process_name: 'PvZ Replanted' };
+    let finishScan;
+
+    beforeEach(() => {
+        ensureInstalledAppsCache.mockImplementation(({ refresh = false } = {}) => (refresh
+            ? new Promise((resolve) => {
+                finishScan = () => {
+                    state.installedAppsCache = [...state.installedAppsCache, game];
+                    resolve();
+                };
+            })
+            : Promise.resolve()));
+        return () => ensureInstalledAppsCache.mockImplementation(async () => {});
+    });
+
+    test('turns up in the open list and keeps the search and the ticks', async () => {
+        await openInstalledAppsPicker();
+        // The known apps are there without waiting for the scan.
+        row('Slack').click();
+        const search = document.getElementById('app-picker-search');
+        search.value = 'plan';
+        search.dispatchEvent(new Event('input'));
+        expect(row('PvZ Replanted')).toBeNull();
+
+        finishScan();
+        await vi.waitFor(() => expect(row('PvZ Replanted')).not.toBeNull());
+        expect(row('Slack')).toBeNull();
+        row('PvZ Replanted').click();
+        document.getElementById('app-picker-add-btn').click();
+        expect(window.modalApps.sort()).toEqual(['PvZ Replanted', 'Slack']);
+    });
+
+    test('does not redraw a list that was closed before the scan was done', async () => {
+        await openInstalledAppsPicker();
+        document.getElementById('app-picker-cancel-btn').click();
+        const before = document.getElementById('app-picker-list').innerHTML;
+        finishScan();
+        await new Promise((resolve) => setTimeout(resolve));
+        expect(document.getElementById('app-picker-list').innerHTML).toBe(before);
+    });
+});
+
+test('a browsed macOS app listed under a translated name ticks that row', async () => {
+    state.isMacOSDesktop = true;
+    state.installedAppsCache.push({ display_name: 'Noter', process_name: 'Notes' });
+    await openInstalledAppsPicker();
+    tauriAPI.openAppPicker.mockResolvedValue(['Notes']);
+    await document.getElementById('app-picker-browse-btn').onclick();
+
+    expect(document.querySelectorAll('#app-picker-list input[data-process="Notes"]')).toHaveLength(1);
+    expect(row('Notes').checked).toBe(true);
+});
+
+test('the line below the list shows where the app you point at is installed', async () => {
+    document.getElementById('app-picker-modal').insertAdjacentHTML('beforeend', '<p id="app-picker-path"></p>');
+    const line = () => document.getElementById('app-picker-path').textContent;
+    state.installedAppsCache = [
+        { display_name: 'Mail', process_name: 'Mail', path: '/System/Applications/Mail.app' },
+        { display_name: 'Notes', process_name: 'Notes', path: '/System/Applications/Notes.app' },
+    ];
+    await openInstalledAppsPicker();
+    const hint = line();
+
+    row('Mail').closest('label').dispatchEvent(new Event('mouseenter'));
+    expect(line()).toBe('/System/Applications/Mail.app');
+    row('Notes').dispatchEvent(new Event('focusin', { bubbles: true }));
+    expect(line()).toBe('/System/Applications/Notes.app');
+
+    // A new search clears a path whose app may no longer be listed.
+    const search = document.getElementById('app-picker-search');
+    search.value = 'Photoshop';
+    search.dispatchEvent(new Event('input'));
+    expect(line()).toBe(hint);
+
+    // An app typed in by hand has no path, so it must not keep the last one's.
+    document.querySelector('.app-picker-add-typed').click();
+    row('Notes').dispatchEvent(new Event('focusin', { bubbles: true }));
+    row('Photoshop').dispatchEvent(new Event('focusin', { bubbles: true }));
+    expect(line()).toBe(hint);
 });

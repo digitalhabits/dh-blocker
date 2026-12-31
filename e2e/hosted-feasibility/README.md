@@ -27,7 +27,7 @@ failure. There are no automatic scenario retries.
    each real **Save marker** button through macOS System Events/Accessibility or
    native Windows `IUIAutomationInvokePattern::Invoke`. The button persists the nonce marker; the report names the actual activation method.
 4. Use the visible Blocker UI to create a Manual focus space, select only the
-   target through **Add App → Add … anyway**, and keep its ordinary 15-word challenge. Turn it on and accept its start confirmation.
+   target through **Add apps → Add … anyway**, and keep its ordinary 15-word challenge. Turn it on and accept its start confirmation.
 5. Observe the target's warning and continued liveness before acknowledging
    **Let's go!**. Observe actual target termination after the normal 30-second
    pre-quit interval, within a 45-second total budget, including its polite-close

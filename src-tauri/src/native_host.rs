@@ -497,28 +497,45 @@ type BlocklistMeta = (
 /// ascending by `endsAt`. This is the single source of truth for what the
 /// extension sees on every frame.
 pub fn derive_payload(data_path: &std::path::Path) -> (Vec<String>, Vec<BlockInfo>) {
+    derive_payload_at(data_path, now_ms())
+}
+
+fn now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+/// `derive_payload` for a given moment, which may lie ahead.
+pub(crate) fn derive_payload_at(
+    data_path: &std::path::Path,
+    now_ms: u64,
+) -> (Vec<String>, Vec<BlockInfo>) {
     #[cfg(feature = "classroom")]
-    if let Some(room) =
-        crate::classroom_policy::active_room(data_path, crate::classroom_policy::clock_ms())
-            .filter(|room| !room.websites.is_empty())
+    if let Some(room) = crate::classroom_policy::active_room(data_path, now_ms)
+        .filter(|room| !room.websites.is_empty())
     {
         let info = classroom_block_info(&room);
         // Personal rules cannot widen the room or block its required sites.
         if room.is_allowlist() {
             return (Vec::new(), vec![info]);
         }
-        let (domains, mut blocks) = derive_personal_payload(data_path);
+        let (domains, mut blocks) = derive_personal_payload(data_path, now_ms);
         let mut domains: std::collections::BTreeSet<String> = domains.into_iter().collect();
         domains.extend(info.domains.iter().cloned());
         blocks.push(info);
         blocks.sort_by_key(|b| b.ends_at.unwrap_or(u64::MAX));
         return (domains.into_iter().collect(), blocks);
     }
-    derive_personal_payload(data_path)
+    derive_personal_payload(data_path, now_ms)
 }
 
-/// `derive_payload` without the classroom: only the user's own blocks.
-fn derive_personal_payload(data_path: &std::path::Path) -> (Vec<String>, Vec<BlockInfo>) {
+/// `derive_payload_at` without the classroom: only the user's own blocks.
+fn derive_personal_payload(
+    data_path: &std::path::Path,
+    now_ms: u64,
+) -> (Vec<String>, Vec<BlockInfo>) {
     // mtime-keyed parse cache: this runs on every watcher/enforcer tick,
     // but the file only changes on user actions. The derivation below
     // stays live (it depends on now()); only the parse is cached.
@@ -526,10 +543,6 @@ fn derive_personal_payload(data_path: &std::path::Path) -> (Vec<String>, Vec<Blo
         Some(d) => d,
         None => return (vec![], vec![]),
     };
-    let now_ms = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_millis() as u64)
-        .unwrap_or(0);
 
     let mut data = (*data).clone();
     crate::allowlist_policy::normalise_allowlist_data(&mut data, now_ms);
@@ -811,7 +824,7 @@ pub fn derive_allowed_apps(data_path: &std::path::Path) -> Vec<String> {
 /// The user's own allowed apps. Read from the personal payload, never from
 /// `derive_payload`: that one carries the classroom, whose apps are not theirs.
 pub(crate) fn derive_personal_allowed_apps(data_path: &std::path::Path) -> Vec<String> {
-    derive_personal_payload(data_path)
+    derive_personal_payload(data_path, now_ms())
         .1
         .into_iter()
         .filter(|block| blocklist_mode_is_allowlist(&block.mode))
@@ -1054,7 +1067,7 @@ fn match_schedule_now(schedule: &Value, now_ms: u64) -> Option<ScheduleMatch> {
 /// `tm_wday` and Win32 `SYSTEMTIME.wDayOfWeek` are Sun=0..Sat=6, so
 /// we shift here once at the source — *not* in `match_schedule_now`
 /// — to keep the comparison sites identical to the JS predicate.
-fn local_time_components_full(now_ms: u64) -> Option<(u8, u8, u8, u8)> {
+pub(crate) fn local_time_components_full(now_ms: u64) -> Option<(u8, u8, u8, u8)> {
     /// C-Sun=0..Sat=6 → JS-Mon=0..Sun=6.
     fn shift_weekday(c_wday: u8) -> u8 {
         if c_wday == 0 {

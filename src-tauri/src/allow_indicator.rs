@@ -2,8 +2,15 @@
 //! until the active session ends; neither the window nor its controls write rules.
 use crate::{block_page::url_is_blocked, native_host};
 use serde::Serialize;
+#[cfg(target_os = "macos")]
+use std::sync::atomic::Ordering;
 use std::{collections::BTreeSet, path::Path, time::Duration};
+#[cfg(target_os = "macos")]
+use tauri::Listener;
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
+
+#[cfg(target_os = "macos")]
+mod grab_cursor;
 
 const LABEL: &str = "allow-indicator";
 
@@ -18,14 +25,21 @@ pub fn notify_app_hidden(app: &AppHandle, app_name: &str) {
     }
 }
 
+#[derive(Serialize, Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct Space {
+    name: Option<String>,
+    emoji: Option<String>,
+}
+
 #[derive(Serialize, Clone)]
 struct Indicator {
     names: BTreeSet<String>,
     // None means unrestricted by allow mode. An empty set means every entry lost to a block.
     websites: Option<BTreeSet<String>>,
     apps: Option<BTreeSet<String>>,
-    blocked_sites: bool,
-    blocked_apps: bool,
+    // The other focus spaces that block some.
+    websites_blocked_by: BTreeSet<Space>,
+    apps_blocked_by: BTreeSet<Space>,
     language: Option<String>,
     theme: Option<String>,
     // The teacher's line, in an allow-list classroom only.
@@ -43,11 +57,13 @@ fn snapshot(path: &Path) -> Option<Indicator> {
     if !accepted || settings["showAllowIndicator"] == false {
         return None;
     }
-    let (blocked_sites, blocks) = native_host::derive_payload(path);
+    let (_, blocks) = native_host::derive_payload(path);
     let mut names = BTreeSet::new();
     let mut websites = BTreeSet::new();
     let mut apps = BTreeSet::new();
     let mut blocked_apps = BTreeSet::new();
+    let mut websites_blocked_by = BTreeSet::new();
+    let mut apps_blocked_by = BTreeSet::new();
     for block in &blocks {
         if native_host::blocklist_mode_is_allowlist(&block.mode) {
             if !block.domains.is_empty() || !block.apps.is_empty() {
@@ -61,6 +77,16 @@ fn snapshot(path: &Path) -> Option<Indicator> {
             }
         } else {
             blocked_apps.extend(block.apps.iter().map(|a| a.to_ascii_lowercase()));
+            let space = Space {
+                name: block.name.clone(),
+                emoji: block.emoji.clone(),
+            };
+            if !block.domains.is_empty() {
+                websites_blocked_by.insert(space.clone());
+            }
+            if !block.apps.is_empty() {
+                apps_blocked_by.insert(space);
+            }
         }
     }
     // An apps-only classroom is not in the website payload, so read it directly.
@@ -80,8 +106,8 @@ fn snapshot(path: &Path) -> Option<Indicator> {
         names,
         websites: limit_websites.then_some(websites),
         apps: limit_apps.then_some(apps),
-        blocked_sites: !blocked_sites.is_empty(),
-        blocked_apps: !blocked_apps.is_empty(),
+        websites_blocked_by,
+        apps_blocked_by,
         language: settings["language"].as_str().map(String::from),
         theme: settings["themeMode"].as_str().map(String::from),
         line: room.and_then(|room| room.line),
@@ -139,7 +165,7 @@ fn open_window(app: &AppHandle) -> tauri::Result<()> {
     #[cfg(target_os = "macos")]
     {
         let target = window.clone();
-        window.run_on_main_thread(move || round_macos_corners(&target))?;
+        window.run_on_main_thread(move || style_macos_window(&target))?;
     }
     #[cfg(not(target_os = "macos"))]
     let _ = window;
@@ -148,11 +174,12 @@ fn open_window(app: &AppHandle) -> tauri::Result<()> {
 
 /// Undecorated macOS windows are square. Clip the content view to a rounded
 /// rect and clear the window background so the corners are see-through, using
-/// public AppKit only (no `macOSPrivateApi`). Windows 11 already rounds
+/// public AppKit only (no `macOSPrivateApi`); `grab_cursor` then adds the open
+/// hand. Windows 11 already rounds
 /// undecorated windows that keep their DWM shadow, Tauri's default.
 #[cfg(target_os = "macos")]
 #[allow(deprecated)] // Cocoa FFI pending migration to objc2.
-fn round_macos_corners(window: &tauri::WebviewWindow) {
+fn style_macos_window(window: &tauri::WebviewWindow) {
     use cocoa::appkit::{NSColor, NSView, NSWindow};
     use cocoa::base::{id, nil, NO, YES};
     use objc::{msg_send, sel, sel_impl};
@@ -171,6 +198,7 @@ fn round_macos_corners(window: &tauri::WebviewWindow) {
         let _: () = msg_send![layer, setMasksToBounds: YES];
         ns_window.setHasShadow_(YES);
         let _: () = msg_send![ns_window, invalidateShadow];
+        grab_cursor::install(ns_window);
     }
 }
 
@@ -179,6 +207,10 @@ pub fn register(app: &tauri::App) {
         return;
     }
     let app = app.handle().clone();
+    #[cfg(target_os = "macos")]
+    app.listen_any("allow-indicator-up", |event| {
+        grab_cursor::OPENS_UP.store(event.payload() == "true", Ordering::Relaxed);
+    });
     let path = crate::commands::canonical_data_path_static();
     std::thread::spawn(move || {
         let mut opened = false;
@@ -215,7 +247,7 @@ mod tests {
             "settings": {},
             "blocklists": [
                 {"id":"a","name":"Work","mode":"allowlist","websites":["work.org","a.blocked.org"],"apps":["Mail"]},
-                {"id":"b","mode":"blocklist","websites":["blocked.org"],"apps":["mail"]}
+                {"id":"b","name":"News","emoji":"📰","mode":"blocklist","websites":["blocked.org"],"apps":["mail"]}
             ],
             "activeBlocks": [{"blocklistId":"a","endTime":9999999999999u64},{"blocklistId":"b","endTime":9999999999999u64}]
         });
@@ -234,11 +266,19 @@ mod tests {
         let state = read(&data).unwrap();
         assert_eq!(state.websites.unwrap(), BTreeSet::from(["work.org".into()]));
         assert!(state.apps.unwrap().is_empty());
-        // The "except…" footnote appears only while a blocklist actually blocks sites.
-        assert!(state.blocked_sites && state.blocked_apps);
+        // Named only while that space actually blocks something.
+        let news = BTreeSet::from([Space {
+            name: Some("News".into()),
+            emoji: Some("📰".into()),
+        }]);
+        assert_eq!(state.websites_blocked_by, news);
+        assert_eq!(state.apps_blocked_by, news);
+        data["blocklists"][1]["apps"] = json!([]);
+        assert!(read(&data).unwrap().apps_blocked_by.is_empty());
+        data["blocklists"][1]["apps"] = json!(["mail"]);
         data["activeBlocks"][1]["endTime"] = json!(1);
         let state = read(&data).unwrap();
-        assert!(!state.blocked_sites && !state.blocked_apps);
+        assert!(state.websites_blocked_by.is_empty() && state.apps_blocked_by.is_empty());
         data["activeBlocks"][1]["endTime"] = json!(9999999999999u64);
         data["blocklists"][0]["apps"] = json!([]);
         assert!(read(&data).unwrap().apps.is_none());

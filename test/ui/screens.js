@@ -37,6 +37,9 @@ const IPHONE = { width: 390, height: 844 };
 const IPAD = { width: 1024, height: 768 };
 const DESKTOP = { width: 1100, height: 900 };
 
+// The week schedule starts folded away.
+const openWeekSchedule = (page) => page.click('#week-schedule-toggle');
+
 /** @type {Screen[]} */
 export const screens = [
     {
@@ -149,6 +152,91 @@ export const screens = [
             if (await slider.getAttribute('min') !== '100') throw new Error('Saved word count did not become the new minimum');
         },
     },
+    // ---- What to block or allow ---------------------------------------------
+    ...[
+        { name: 'editor-what-block', space: { websites: ['facebook.com', 'reddit.com'], apps: ['Slack'] } },
+        { name: 'editor-what-allow', space: { mode: 'allowlist', websites: ['wikipedia.org'], apps: ['Google Chrome', 'Notes'] } },
+        // Nothing listed means everything is allowed.
+        { name: 'editor-what-allow-all-websites', space: { mode: 'allowlist', websites: [], apps: ['Google Chrome', 'Notes'] } },
+        { name: 'editor-what-allow-danish', space: { mode: 'allowlist', websites: ['wikipedia.org'], apps: ['Google Chrome', 'Notes'] }, settings: { language: 'da' } },
+        { name: 'editor-what-allow-dark', theme: 'dark', space: { mode: 'allowlist', websites: [], apps: ['Google Chrome', 'Notes'] } },
+        // Apps come first, and each part keeps its own line below it.
+        { name: 'editor-what-allow-iphone', platform: 'iphone', viewport: IPHONE, space: { mode: 'allowlist', websites: ['wikipedia.org', 'dr.dk'], apps: [] } },
+        { name: 'editor-what-allow-ipad', platform: 'ipad', viewport: { width: 820, height: 1180 }, space: { mode: 'allowlist', websites: ['wikipedia.org'], apps: [] } },
+        // The plus replaces Lists as soon as something is typed.
+        { name: 'editor-what-typing', space: { websites: ['reddit.com'], apps: [] }, then: (page) => page.fill('#modal-website-input', 'facebook.com') },
+        { name: 'editor-what-lists', space: { websites: ['reddit.com'], apps: [] }, clip: null, then: (page) => page.click('#modal-import-websites-btn') },
+    ].map(({ space, settings = {}, then, ...screen }) => ({
+        platform: 'mac',
+        viewport: DESKTOP,
+        clip: '#editor-section-what',
+        ...screen,
+        fixture: {
+            ...fixtures.singleSchedule,
+            schedules: [],
+            settings: { ...fixtures.singleSchedule.settings, ...settings },
+            blocklists: [{ ...fixtures.singleSchedule.blocklists[0], color: '#EBDCB6', ...space }],
+        },
+        prepare: async (page) => {
+            if (screen.platform) await page.click('.blocklist-card .blocklist-title-text');
+            await page.click('#editor-section-what-header');
+            await then?.(page);
+            await page.waitForTimeout(400);
+        },
+    })),
+    // The sheet's title row: back, title and actions share a middle line. With a
+    // long title on a phone, that is the middle of its first line.
+    ...[
+        { name: 'editor-title-iphone', platform: 'iphone', viewport: IPHONE, title: 'Only reading' },
+        { name: 'editor-title-iphone-long', platform: 'iphone', viewport: IPHONE, title: 'Reading and writing in the morning' },
+        { name: 'editor-title-ipad-narrow', platform: 'ipad', viewport: { width: 600, height: 900 }, title: 'Only reading' },
+    ].map(({ title, ...screen }) => ({
+        ...screen,
+        fixture: { ...fixtures.singleSchedule, blocklists: [{ ...fixtures.singleSchedule.blocklists[0], name: title }] },
+        prepare: async (page) => {
+            await page.click('.blocklist-card .blocklist-title-text');
+            await page.waitForTimeout(500);
+            const middles = await page.evaluate(() => {
+                const header = document.querySelector('#enter-scheduler-modal .mobile-modal-header');
+                const middle = (box) => Math.round((box.top + box.height / 2) * 10) / 10;
+                const titleEl = [...header.querySelectorAll('h2, h3, .mobile-modal-header-title, .mobile-modal-title-source')].find((el) => el.getClientRects().length);
+                const line = parseFloat(getComputedStyle(titleEl).lineHeight);
+                const top = titleEl.getBoundingClientRect().top + parseFloat(getComputedStyle(titleEl).paddingTop);
+                return {
+                    back: middle(header.querySelector('.mobile-modal-back-btn svg').getBoundingClientRect()),
+                    title: Math.round((top + line / 2) * 10) / 10,
+                    ...Object.fromEntries([...header.querySelectorAll('.editor-panel-actions svg')].map((el, n) => [`action${n + 1}`, middle(el.getBoundingClientRect())])),
+                };
+            });
+            const values = Object.values(middles);
+            if (Math.max(...values) - Math.min(...values) > 1) throw new Error(`Title row is not aligned: ${JSON.stringify(middles)}`);
+        },
+    })),
+    // The last setting. Its explanation must fit above the end of the page.
+    ...[['mac', DESKTOP], ['iphone', IPHONE]].map(([platform, viewport]) => ({
+        name: `settings-bottom-${platform}`,
+        fixture: fixtures.crowdedWeek,
+        platform,
+        viewport,
+        prepare: async (page) => {
+            await page.evaluate(() => document.getElementById('settings-btn').click());
+            await page.locator('#settings-usage-ping-row').scrollIntoViewIfNeeded();
+            await page.click('#settings-usage-ping-info-btn');
+            await page.waitForTimeout(300);
+        },
+    })),
+    {
+        name: 'settings-start-warnings',
+        fixture: fixtures.crowdedWeek,
+        platform: 'mac',
+        viewport: DESKTOP,
+        clip: '.settings-panel:has(#settings-start-warnings-row)',
+        prepare: async (page) => {
+            await page.click('#settings-btn');
+            await page.waitForSelector('#settings-start-warnings-row', { state: 'attached' });
+            await page.locator('#settings-start-warnings-row').scrollIntoViewIfNeeded();
+        },
+    },
     {
         name: 'settings-windows-blocking-methods',
         fixture: fixtures.crowdedWeek,
@@ -200,6 +288,13 @@ export const screens = [
         viewport: DESKTOP,
     },
     {
+        name: 'home-mac-week-open',
+        fixture: fixtures.crowdedWeek,
+        platform: 'mac',
+        viewport: DESKTOP,
+        prepare: openWeekSchedule,
+    },
+    {
         name: 'home-ipad',
         fixture: fixtures.crowdedWeek,
         platform: 'ipad',
@@ -227,6 +322,7 @@ export const screens = [
         platform: 'windows',
         viewport: DESKTOP,
         clip: '.week-calendar-section',
+        prepare: openWeekSchedule,
     },
     {
         name: 'week-crowded-dark',
@@ -235,6 +331,7 @@ export const screens = [
         theme: 'dark',
         viewport: DESKTOP,
         clip: '.week-calendar-section',
+        prepare: openWeekSchedule,
     },
     {
         // iPad is the *only* touch platform that shows this view, so it is the
@@ -245,6 +342,7 @@ export const screens = [
         platform: 'ipad',
         viewport: IPAD,
         clip: '.week-calendar-section',
+        prepare: openWeekSchedule,
     },
     {
         name: 'week-single',
@@ -252,6 +350,7 @@ export const screens = [
         platform: 'windows',
         viewport: DESKTOP,
         clip: '.week-calendar-section',
+        prepare: openWeekSchedule,
     },
 
     // ---- Home with nothing selected: the scheduler column is simply empty ----
@@ -455,6 +554,21 @@ export const screens = [
     {
         name: 'editor-edit-weekly',
         fixture: fixtures.singleSchedule,
+        platform: 'mac',
+        viewport: DESKTOP,
+        clip: '#time-picker-container',
+        prepare: async (page) => {
+            await page.click('#editor-section-when-header');
+        },
+    },
+    {
+        // An allow-only space on desktop has no schedule, so this section is text.
+        name: 'editor-allow-when',
+        fixture: {
+            ...fixtures.singleSchedule,
+            schedules: [],
+            blocklists: [{ ...fixtures.singleSchedule.blocklists[0], mode: 'allowlist' }],
+        },
         platform: 'mac',
         viewport: DESKTOP,
         clip: '#time-picker-container',
@@ -827,6 +941,30 @@ export const screens = [
             await page.waitForSelector('body.enter-scheduler-modal-open');
         },
     },
+    // The line below the list shows the path of the app pointed at; a long one wraps.
+    ...[null, 'Notes', 'ms-teams'].map((pointAt, i) => ({
+        name: ['app-picker', 'app-picker-path', 'app-picker-path-long'][i],
+        fixture: fixtures.cardStates,
+        platform: 'mac',
+        prepare: async (page) => {
+            await page.evaluate(async () => {
+                const { tauriAPI } = await import('/tauri-api.js');
+                const { state } = await import('/state.js');
+                state.installedAppsCache = null;
+                tauriAPI.listInstalledApps = async () => [
+                    { display_name: 'Notes', process_name: 'Notes', path: '/System/Applications/Notes.app' },
+                    { display_name: 'Teams', process_name: 'ms-teams', path: 'C:\\Program Files\\WindowsApps\\MSTeams_24000.1.100.0_x64__8wekyb3d8bbwe\\ms-teams.exe' },
+                    { display_name: 'Voice Memos', process_name: 'VoiceMemos', path: '/System/Applications/VoiceMemos.app' },
+                ];
+            });
+            await page.click('.blocklist-card[data-id="bl-on"]', { position: { x: 30, y: 20 } });
+            await page.click('#editor-section-what-header');
+            await page.click('#modal-browse-apps-btn');
+            await page.waitForSelector('.app-picker-item');
+            if (pointAt) await page.hover(`#app-picker-list label:has([data-process="${pointAt}"])`);
+        },
+        clip: '#app-picker-modal .modal-content',
+    })),
     {
         // Desktop only: a name the installed-apps scan missed can be typed in.
         name: 'app-picker-typed-name',

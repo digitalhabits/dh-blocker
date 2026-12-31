@@ -7,6 +7,8 @@ pub struct InstalledApp {
     pub display_name: String,
     /// Process name the app_watcher should match against (e.g. "chrome", "firefox")
     pub process_name: String,
+    /// Where it is installed, shown so that similar apps can be told apart
+    pub path: String,
 }
 
 /// Open a file picker dialog to select one or more applications.
@@ -34,7 +36,7 @@ pub async fn open_app_picker(app: tauri::AppHandle) -> Result<Vec<String>, Strin
     let files = app
         .dialog()
         .file()
-        .set_title("Select Applications to Block")
+        .set_title("Choose apps")
         .set_directory(default_path)
         .blocking_pick_files();
 
@@ -62,7 +64,7 @@ pub async fn open_app_picker(app: tauri::AppHandle) -> Result<Vec<String>, Strin
 /// system-wide and per-user locations, resolves each to its target
 /// executable, and returns `{ display_name, process_name }` pairs.
 ///
-/// On macOS: scans /Applications for .app bundles.
+/// On macOS: scans /Applications and /System/Applications for .app bundles.
 #[tauri::command]
 pub async fn list_installed_apps() -> Result<Vec<InstalledApp>, String> {
     #[cfg(target_os = "windows")]
@@ -123,16 +125,15 @@ fn list_installed_apps_windows() -> Result<Vec<InstalledApp>, String> {
         }
 
         // Try to resolve the .lnk target
-        let process_name = match resolve_lnk_target(lnk_path) {
+        let (process_name, path) = match resolve_lnk_target(lnk_path) {
             Some(target_path) => {
                 let target = std::path::Path::new(&target_path);
                 // Only include .exe targets
                 match target.extension().and_then(|e| e.to_str()) {
-                    Some(ext) if ext.eq_ignore_ascii_case("exe") => target
-                        .file_stem()
-                        .unwrap_or(OsStr::new(""))
-                        .to_string_lossy()
-                        .to_string(),
+                    Some(ext) if ext.eq_ignore_ascii_case("exe") => {
+                        let stem = target.file_stem().unwrap_or(OsStr::new(""));
+                        (stem.to_string_lossy().to_string(), target_path)
+                    }
                     _ => continue, // Skip non-exe shortcuts (e.g., URLs, folders)
                 }
             }
@@ -157,6 +158,7 @@ fn list_installed_apps_windows() -> Result<Vec<InstalledApp>, String> {
         apps.push(InstalledApp {
             display_name,
             process_name,
+            path,
         });
     }
 
@@ -326,54 +328,27 @@ fn should_filter_process(process_name: &str) -> bool {
 
 #[cfg(target_os = "macos")]
 fn list_installed_apps_macos() -> Result<Vec<InstalledApp>, String> {
-    // A classroom can name Apple's own apps (Messages, Notes, Calculator),
-    // which live under /System, so Classroom looks there too. The ordinary
-    // picker keeps to /Applications.
-    let dirs: &[&str] = if cfg!(feature = "classroom") {
-        &[
-            "/Applications",
-            "/System/Applications",
-            "/System/Applications/Utilities",
-        ]
-    } else {
-        &["/Applications"]
-    };
-    Ok(macos_apps_in(dirs))
-}
-
-#[cfg(target_os = "macos")]
-fn macos_apps_in(dirs: &[&str]) -> Vec<InstalledApp> {
     use std::collections::HashSet;
 
     let mut apps: Vec<InstalledApp> = Vec::new();
     let mut seen: HashSet<String> = HashSet::new();
 
-    for apps_dir in dirs {
-        let Ok(entries) = std::fs::read_dir(apps_dir) else {
+    // Apple keeps its own apps, such as Notes and Mail, in the second folder.
+    for path in ["/Applications", "/System/Applications"]
+        .iter()
+        .flat_map(|folder| macos_app_bundles(folder.as_ref()))
+    {
+        let Some(name) = path.file_stem().and_then(|s| s.to_str()) else {
             continue;
         };
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if path.extension().and_then(|e| e.to_str()) == Some("app") {
-                if let Some(name) = path.file_stem().and_then(|s| s.to_str()) {
-                    let lower = name.to_lowercase();
-                    if seen.contains(&lower) {
-                        continue;
-                    }
-                    // Filter out system apps
-                    if should_filter_macos(name) {
-                        continue;
-                    }
-                    seen.insert(lower);
-                    let process_name =
-                        macos_bundle_executable(&path).unwrap_or_else(|| name.to_string());
-                    apps.push(InstalledApp {
-                        display_name: name.to_string(),
-                        process_name,
-                    });
-                }
-            }
+        if should_filter_macos(name) || !seen.insert(name.to_lowercase()) {
+            continue;
         }
+        apps.push(InstalledApp {
+            display_name: macos_display_name(&path).unwrap_or_else(|| name.to_string()),
+            process_name: macos_bundle_executable(&path).unwrap_or_else(|| name.to_string()),
+            path: path.to_string_lossy().into_owned(),
+        });
     }
 
     apps.sort_by(|a, b| {
@@ -381,7 +356,40 @@ fn macos_apps_in(dirs: &[&str]) -> Vec<InstalledApp> {
             .to_lowercase()
             .cmp(&b.display_name.to_lowercase())
     });
+    Ok(apps)
+}
+
+/// The apps in `folder` and in the folders directly inside it, which is where
+/// Utilities and some large suites keep theirs.
+#[cfg(target_os = "macos")]
+fn macos_app_bundles(folder: &std::path::Path) -> Vec<std::path::PathBuf> {
+    let is_app = |path: &std::path::PathBuf| path.extension().is_some_and(|ext| ext == "app");
+    let entries = |folder: &std::path::Path| {
+        std::fs::read_dir(folder)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|entry| entry.path())
+            .collect::<Vec<_>>()
+    };
+    let (mut apps, others): (Vec<_>, Vec<_>) = entries(folder).into_iter().partition(is_app);
+    apps.extend(others.iter().flat_map(|sub| entries(sub)).filter(is_app));
     apps
+}
+
+/// The name Finder shows, in the user's language: "Noter" for Notes.app on a
+/// Danish Mac.
+#[cfg(target_os = "macos")]
+fn macos_display_name(app_path: &std::path::Path) -> Option<String> {
+    use objc2_foundation::{NSFileManager, NSString};
+
+    let path = NSString::from_str(app_path.to_str()?);
+    let name = NSFileManager::defaultManager()
+        .displayNameAtPath(&path)
+        .to_string();
+    // Finder keeps the ending for people who chose to see file extensions.
+    let name = name.strip_suffix(".app").unwrap_or(&name);
+    (!name.is_empty()).then(|| name.to_string())
 }
 
 #[cfg(target_os = "macos")]
@@ -411,24 +419,20 @@ fn should_filter_macos(name: &str) -> bool {
 }
 
 #[cfg(all(test, target_os = "macos"))]
-mod macos_scan_tests {
-    use super::macos_apps_in;
+mod tests {
+    use super::*;
 
     #[test]
-    fn finds_apps_in_every_folder_given_and_skips_missing_ones() {
-        let root = std::env::temp_dir().join(format!("dh-apps-scan-{}", std::process::id()));
-        let (user, system) = (root.join("user"), root.join("system"));
-        std::fs::create_dir_all(user.join("Zoom.app")).unwrap();
-        std::fs::create_dir_all(system.join("Messages.app")).unwrap();
-        let missing = root.join("missing");
-        let dirs = [&user, &missing, &system].map(|dir| dir.to_str().unwrap());
-
-        let names: Vec<_> = macos_apps_in(&dirs)
+    fn the_macos_list_includes_apples_own_apps() {
+        let listed: Vec<String> = list_installed_apps_macos()
+            .unwrap()
             .into_iter()
-            .map(|app| app.display_name)
+            .map(|app| app.process_name)
             .collect();
-        assert_eq!(names, vec!["Messages", "Zoom"]);
-
-        std::fs::remove_dir_all(root).unwrap();
+        for name in ["Safari", "Notes", "Calendar", "Terminal"] {
+            assert!(listed.iter().any(|app| app == name), "{name} is missing");
+        }
+        // Where Blocker's access to other apps can be switched off.
+        assert!(!listed.iter().any(|app| app == "System Settings"));
     }
 }
