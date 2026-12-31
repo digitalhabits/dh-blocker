@@ -1,5 +1,5 @@
 //! Counts, not URLs, survive app restarts so expired blocks can still restore.
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
 use crate::{block_page, native_host::BlockInfo};
@@ -8,8 +8,8 @@ use crate::{block_page, native_host::BlockInfo};
 pub(super) struct Pending {
     path: PathBuf,
     entries: HashMap<String, usize>,
-    /// In-flight destinations stay in memory; only counts are persisted.
-    restoring: HashMap<String, String>,
+    /// Windows with a tab on its way back stay in memory; only counts are persisted.
+    restoring: HashSet<String>,
     /// What each window last showed: the address we read, or where we sent it.
     shown: HashMap<String, String>,
 }
@@ -33,7 +33,7 @@ impl Pending {
         Self {
             path,
             entries,
-            restoring: HashMap::new(),
+            restoring: HashSet::new(),
             shown: HashMap::new(),
         }
     }
@@ -48,11 +48,10 @@ impl Pending {
         page: &str,
     ) -> Option<String> {
         self.shown.insert(key.to_owned(), text.to_owned());
-        if let Some(expected) = self.restoring.get(key) {
-            if block_page::address_bar_text_to_url(text).as_ref() == Some(expected) {
-                self.restored(key);
-                self.restoring.remove(key);
-            }
+        let left = block_page::address_bar_text_to_url(text)
+            .is_some_and(|url| !block_page::is_block_page_url(&url, page));
+        if left && self.restoring.remove(key) {
+            self.restored(key);
         }
         block_page::plan_address_bar_action(text, blocks, page)
     }
@@ -68,13 +67,13 @@ impl Pending {
     }
 
     /// Called only after navigation succeeds. A restore remains pending until
-    /// a later observation confirms its destination in this same window.
+    /// this same window is seen off the block page.
     pub fn navigated(&mut self, key: &str, target: &str, page: &str) {
         self.shown.insert(key.to_owned(), target.to_owned());
-        if block_page::is_block_page_url(target, page) {
+        if block_page::goes_back(target) {
+            self.restoring.insert(key.to_owned());
+        } else if block_page::is_block_page_url(target, page) {
             self.redirected(key);
-        } else {
-            self.restoring.insert(key.to_owned(), target.to_owned());
         }
     }
 
@@ -100,7 +99,7 @@ impl Pending {
     pub fn retain(&mut self, live: impl Fn(&str) -> bool) {
         let before = self.entries.len();
         self.entries.retain(|key, _| live(key));
-        self.restoring.retain(|key, _| live(key));
+        self.restoring.retain(|key| live(key));
         self.shown.retain(|key, _| live(key));
         if self.entries.len() != before {
             self.save();
@@ -158,12 +157,12 @@ mod tests {
         assert_eq!(pending.count("window:1"), 1);
         assert_eq!(pending.plan("window:1", &parked, &blocks, PAGE), None);
         let restore = pending.plan("window:1", &parked, &[], PAGE).unwrap();
-        assert_eq!(restore, "https://example.com/");
+        assert!(block_page::goes_back(&restore));
         pending.navigated("window:1", &restore, PAGE);
         assert_eq!(pending.count("window:1"), 1);
-        // A different page, or the destination in a different window, is no confirmation.
-        assert_eq!(pending.plan("window:1", "other.example/", &[], PAGE), None);
-        assert_eq!(pending.plan("window:2", &restore, &[], PAGE), None);
+        // Still on its way, or another window: no confirmation.
+        assert_eq!(pending.plan("window:1", &restore, &[], PAGE), None);
+        assert_eq!(pending.plan("window:2", "example.com/", &[], PAGE), None);
         assert_eq!(pending.count("window:1"), 1);
         assert_eq!(pending.plan("window:1", "example.com/", &[], PAGE), None);
         assert_eq!(pending.count("window:1"), 0);
@@ -199,7 +198,8 @@ mod tests {
     fn closing_a_window_discards_its_in_flight_confirmation() {
         let mut pending = Pending::default();
         pending.redirected("window:1");
-        pending.navigated("window:1", "https://example.com/", PAGE);
+        let parked = format!("{PAGE}?u=https%3A%2F%2Fexample.com%2F");
+        pending.navigated("window:1", &block_page::way_back(&parked), PAGE);
         pending.retain(|_| false);
         pending.redirected("window:1");
         pending.plan("window:1", "example.com/", &[], PAGE);

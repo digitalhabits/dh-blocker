@@ -18,6 +18,15 @@
   }
 
   const params = new URLSearchParams(location.search);
+
+  // The block is over: back past this page and the block page before it. If there is
+  // nothing there, open the site by its address.
+  if (params.has("back")) {
+    const site = params.get("u") || "";
+    if (/^https?:/i.test(site)) setTimeout(() => location.replace(site), 3000);
+    history.go(-2);
+  }
+
   if (params.get("popup") === "1") {
     document.body.classList.add("popup-mode");
   }

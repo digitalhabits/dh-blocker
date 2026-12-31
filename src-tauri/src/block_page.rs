@@ -46,8 +46,12 @@ pub(crate) fn plan_actions(
                 continue;
             }
             if let Some(original) = original_url_from_block_page(&tab.url) {
-                if is_http_url(&original) && !url_is_blocked(&original, blocks) {
-                    actions.push((tab.window_id.clone(), tab.tab_ref, original));
+                if is_http_url(&original)
+                    && !url_is_blocked(&original, blocks)
+                    && !goes_back(&tab.url)
+                {
+                    let target = way_back(&tab.url);
+                    actions.push((tab.window_id.clone(), tab.tab_ref, target));
                 }
             }
             continue;
@@ -95,6 +99,26 @@ pub(crate) fn is_block_page_url(url: &str, block_page_url: &str) -> bool {
         .is_some_and(|s| s.eq_ignore_ascii_case("file:"))
         || (b.len() >= 3 && b[0].is_ascii_alphabetic() && b[1..3] == *b":/");
     url.starts_with(block_page_url) || (local && path.ends_with("/blocked/blocked.html"))
+}
+
+/// Says on the block page's address that the block is over.
+const GO_BACK: &str = "&back=1";
+
+/// Where to send a parked tab once its site is no longer blocked: to the block page
+/// again, which then goes back in the tab's history (`blocked/blocked.js`). The
+/// browser often still has the page that was open, with what was written there. A
+/// site that people tried to open during the block is back too if it had loaded
+/// before it was blocked; else they return to the page they came from.
+pub(crate) fn way_back(parked_url: &str) -> String {
+    let page = parked_url.split('#').next().unwrap_or(parked_url);
+    format!("{page}{GO_BACK}")
+}
+
+/// Whether this block-page address is on its way back.
+pub(crate) fn goes_back(url: &str) -> bool {
+    url.split('#')
+        .next()
+        .is_some_and(|page| page.ends_with(GO_BACK))
 }
 
 /// Pull the original site URL back out of a block-page URL's `u` param.
@@ -694,15 +718,26 @@ mod tests {
         );
         assert_eq!(
             plan_address_bar_action(&parked, &[], BLOCK_PAGE).as_deref(),
-            Some("https://reddit.com/")
+            Some(way_back(&parked).as_str())
+        );
+        // Told once; the page does the rest.
+        assert_eq!(
+            plan_address_bar_action(&way_back(&parked), &[], BLOCK_PAGE),
+            None
+        );
+        assert_eq!(
+            way_back(&format!("{parked}#loaded")),
+            format!("{parked}&back=1")
         );
     }
 
     #[test]
     fn brave_scheme_elided_file_address_restores_original_query() {
         let shown = "C:/Program%20Files/Digital%20Habits%20Blocker/blocked/blocked.html?u=https%3A%2F%2Fexample.com%2F%3Fpr206%3Dbaseline&id=b1";
+        let target = plan_address_bar_action(shown, &[], BLOCK_PAGE).unwrap();
+        assert!(goes_back(&target));
         assert_eq!(
-            plan_address_bar_action(shown, &[], BLOCK_PAGE).as_deref(),
+            original_url_from_block_page(&target).as_deref(),
             Some("https://example.com/?pr206=baseline")
         );
         assert_eq!(
@@ -739,8 +774,10 @@ mod tests {
     fn firefox_display_of_the_block_page_restores() {
         // Firefox shows the local path with real spaces, unlike the stored URL.
         let shown = "file:///C:/Program Files/Digital Habits Blocker/blocked/blocked.html?u=https%3A%2F%2Fyoutube.com%2Fwatch%3Fv%3D1";
+        let target = plan_address_bar_action(shown, &[], BLOCK_PAGE).unwrap();
+        assert!(goes_back(&target));
         assert_eq!(
-            plan_address_bar_action(shown, &[], BLOCK_PAGE).as_deref(),
+            original_url_from_block_page(&target).as_deref(),
             Some("https://youtube.com/watch?v=1")
         );
         assert_eq!(

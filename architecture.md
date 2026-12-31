@@ -278,6 +278,10 @@ the active one, and need no system-wide input-synthesis grant. Safari's extensio
      the loaded page, the watcher treats Back as a fresh visit on the next
      eligible scan. A return from a pending redirect retains the five-second
      Cancel delay.
+   - A tab is restored through its own history, in all three watchers: it gets
+     the block page once more with `back=1`, and that page goes back two steps.
+     The browser often still has the page that was open, with what was written
+     there. If there is nothing to go back to, the page opens the site's address.
 3. All Apple Events serialize through a global mutex — concurrent osascript
    from the watcher, enforcer, and Tauri commands can deadlock macOS's
    AppleEvent manager.

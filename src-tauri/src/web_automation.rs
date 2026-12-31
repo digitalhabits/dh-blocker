@@ -43,7 +43,7 @@ use tauri::{AppHandle, Emitter};
 mod redirect_retries;
 use redirect_retries::RedirectRetries;
 
-use crate::block_page::{is_block_page_url, plan_actions, Tab, TabAction};
+use crate::block_page::{goes_back, is_block_page_url, plan_actions, Tab, TabAction};
 pub use crate::block_page::{url_is_blocked, web_enforcement_active};
 use crate::native_host::{self, BlockInfo};
 
@@ -646,7 +646,7 @@ fn tick_with_io<I: AutomationIo>(
                 if actions.is_empty() {
                     // A successful Apple Event may have skipped a stale tab. Only
                     // a fresh scan without a planned restore confirms this browser.
-                    if restore_pass {
+                    if restore_pass && !tabs.iter().any(|tab| goes_back(&tab.url)) {
                         scan.restored_browsers.insert(browser);
                     }
                     log::debug!(
@@ -658,7 +658,7 @@ fn tick_with_io<I: AutomationIo>(
                 } else {
                     if browser != SupportedBrowser::Safari {
                         for (_, _, target) in &mut actions {
-                            if is_block_page_url(target, block_page_url) {
+                            if is_block_page_url(target, block_page_url) && !goes_back(target) {
                                 target.push_str("#pending");
                             }
                         }
