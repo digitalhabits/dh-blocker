@@ -538,7 +538,7 @@ On macOS the watcher then hides the app, in the same sweep as allow mode (see
 below), and never quits it. Unsaved work survives, sound keeps playing, and the
 app comes back once no space blocks it. macOS cannot hide an app that lives
 only in the menu bar: when a block names one, it is asked to quit once and is
-never forced.
+never forced. Helpers inside a blocked app's bundle are left alone.
 
 On Windows, `app_watcher/windows_block.rs` tracks each explicitly blocked PID.
 The general `Microsoft Outlook` label matches both `olk.exe` and `OUTLOOK.EXE`.
