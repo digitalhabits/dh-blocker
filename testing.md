@@ -552,6 +552,19 @@ The Windows job launches headed Edge with a disposable profile. Playwright serve
 
 Failure artefacts include the event report, screenshots and driver logs. This checks UI Automation. Extension messaging, packaged installs and the full editor and override challenge flow have separate coverage.
 
+### What a class does to apps (Classroom)
+
+`node e2e/classroom/app-matrix.mjs` runs on macOS and Windows against the running
+Classroom app (`pnpm dev:classroom`). It gives the app classes, opens small stand-in
+apps under the names of real ones, and has each say whether its window can be seen:
+allowed, blocked, opened during class, brought back by the student, and after class.
+`--only <text>` runs the checks whose name contains the text. Nothing is quit, and
+apps that are open for real are allowed or skipped.
+
+It proves that a name on the teacher's list puts an app of that name away. It does
+not prove that a real app goes by that name, or cover full-screen apps. Without
+`--websites` no class restricts websites, as that would change the tabs you have open.
+
 ## Tier Comparison
 
 - **Tier 0 (unit)**: narrow but exhaustive per helper, fastest feedback, proves nothing about composition — and it runs in jsdom, which has no layout engine, so never a claim about appearance.

@@ -103,7 +103,7 @@ export default [
 
     {
         // Build/CI/release tooling.
-        files: ['scripts/**/*.{js,mjs,cjs}', 'vite.config.js', 'vitest.config.mjs'],
+        files: ['scripts/**/*.{js,mjs,cjs}', 'e2e/classroom/**/*.mjs', 'vite.config.js', 'vitest.config.mjs'],
         languageOptions: {
             ecmaVersion: 2024,
             sourceType: 'module',

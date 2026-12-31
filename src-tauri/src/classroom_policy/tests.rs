@@ -421,3 +421,68 @@ fn a_room_shows_the_teachers_app_names_not_the_names_they_run_under() {
     let saved = serde_json::to_value(&room).unwrap();
     assert!(saved.get("appLabels").is_some());
 }
+
+/// The addresses a student can open in a class, as the app decides them.
+#[test]
+fn a_class_opens_and_closes_websites_as_the_teacher_chose() {
+    let closed = |mode, websites: &[&str], apps: &[&str], url: &str| {
+        let fixture = Fixture::new();
+        fixture.write(
+            &fixture.path,
+            &json!({ "settings": { "eulaAcceptedRevision": EULA_REVISION } }),
+        );
+        fixture.join(&fixture.room(mode, websites, apps));
+        crate::block_page::url_is_blocked(url, &derive_payload(&fixture.path).1)
+    };
+
+    let chosen = &["lesson.example", "www.school.example", "docs.google.com"];
+    for url in [
+        "https://lesson.example",
+        "http://lesson.example/page?q=1#part",
+        "https://WWW.Lesson.Example/",
+        "https://deep.sub.lesson.example/",
+        "https://school.example/",
+        "https://docs.google.com/document/d/1",
+        // Signing in to what was allowed.
+        "https://accounts.google.com/",
+    ] {
+        assert!(!closed(Mode::Allowlist, chosen, &[], url), "open: {url}");
+    }
+    for url in [
+        "https://chatgpt.com/",
+        "https://chatgpt.com/codex",
+        "https://www.google.com/search?q=lesson.example",
+        "https://drive.google.com/",
+        "https://notlesson.example/",
+        "https://lesson.example.other.example/",
+        "https://other.example/?next=https://lesson.example/",
+        "https://lesson.example@other.example/",
+        "https://93.184.216.34/",
+    ] {
+        assert!(closed(Mode::Allowlist, chosen, &[], url), "closed: {url}");
+    }
+
+    let chosen = &["chatgpt.com", "www.social.example"];
+    for url in [
+        "https://chatgpt.com/codex",
+        "http://www.chatgpt.com",
+        "https://CHATGPT.com/",
+        "https://m.social.example/",
+        "https://chatgpt.com./",
+        "https://user@chatgpt.com/",
+    ] {
+        assert!(closed(Mode::Blocklist, chosen, &[], url), "closed: {url}");
+    }
+    for url in [
+        "https://lesson.example/",
+        "https://notchatgpt.com/",
+        "https://lesson.example/?about=chatgpt.com",
+    ] {
+        assert!(!closed(Mode::Blocklist, chosen, &[], url), "open: {url}");
+    }
+
+    // Choosing only apps says nothing about websites.
+    for mode in [Mode::Allowlist, Mode::Blocklist] {
+        assert!(!closed(mode, &[], &["Lesson Tool"], "https://chatgpt.com/"));
+    }
+}
