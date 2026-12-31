@@ -61,7 +61,7 @@ This section explains the **current** runtime:
 | Frontend orchestration | `src/app.js` (entry: init sequence + event wiring), `src/index.html`, `src/styles.css` |
 | Frontend shared state | `src/state.js` (mutable cross-module state object), `src/tauri-api.js` (Tauri command and plugin wrappers) |
 | Frontend hubs | `src/persistence.js` (load/save and platform blocking sync), `src/render.js` (render cycle + tick loop), `src/schedule-engine.js` (occurrence calculations and iOS schedule sync) |
-| Frontend features | `src/blocklists.js`, `src/confirm-modals.js`, `src/schedule-editor.js`, `src/schedule-overlay.js`, `src/enforcement.js`, `src/onboarding.js`, `src/blocking-platform.js`, `src/settings.js`, `src/update-banner.js`, `src/theme.js`, `src/override-challenge.js`, `src/challenge-controller.js`, `src/time-inputs.js`, `src/website-input.js`, `src/apps-picker.js`, `src/modal-manager.js`, `src/focus-space-editor.js`, `src/focus-space-switch.js`, `src/when-to-block.js`, `src/allowlist-ios.js` (iOS allow-mode start gate + effective-policy resolvers), `src/schedule-overlay-message-editor.js`, `src/custom-select.js`, `src/changelog.js` |
+| Frontend features | `src/blocklists.js`, `src/confirm-modals.js`, `src/schedule-editor.js`, `src/enforcement.js`, `src/onboarding.js`, `src/blocking-platform.js`, `src/settings.js`, `src/update-banner.js`, `src/theme.js`, `src/override-challenge.js`, `src/challenge-controller.js`, `src/time-inputs.js`, `src/website-input.js`, `src/apps-picker.js`, `src/modal-manager.js`, `src/focus-space-editor.js`, `src/focus-space-switch.js`, `src/when-to-block.js`, `src/allowlist-ios.js` (iOS allow-mode start gate + effective-policy resolvers), `src/custom-select.js`, `src/changelog.js` |
 | Frontend leaf utilities | `src/utils.js`, `src/i18n.js`, `src/blocklist-utils.js`, `src/list-mode.js`, `src/list-presentation.js`, `src/unlock-duration.js`, `src/calendar-layout.js`, `src/ios-gesture.js`, `src/dev-internals.js` (test surface: `window.__REDDBLOCK_INTERNALS__`) |
 | App data persistence | `src-tauri/src/commands/data.rs` |
 | macOS Automation blocking | `src-tauri/src/web_automation.rs`, `src-tauri/src/commands/web_automation.rs` |
@@ -196,6 +196,11 @@ delete another account's, and a save is an atomic rename over the existing
 file. The rest read it and had their edits fail. Nothing needs cross-user
 access: every reader, the browser-spawned native host included, runs inside the
 signed-in user's own session.
+
+Earlier desktop versions copied start-screen images and recordings into
+`overlay-assets/<id>/` beside the data file. Settings → Manage offers to
+delete these copies after confirmation. The cleanup only checks this account's
+media directory. It ignores paths in saved JSON, links and shared imports.
 
 The Microsoft Store build lists `%APPDATA%\com.reddblock` as an excluded
 directory in `scripts/build-msix.ps1`, next to the native-host staging folder.

@@ -6,6 +6,8 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 export const tauriAPI = {
     // Core data operations
     loadData: () => invoke('load_data'),
+    hasLegacyMedia: () => invoke('has_legacy_media'),
+    deleteLegacyMedia: () => invoke('delete_legacy_media'),
     saveData: (data) => invoke('save_data', { data }),
     getAppVersion: () => invoke('get_app_version'),
     isMicrosoftStorePackage: () => invoke('is_microsoft_store_package'),

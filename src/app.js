@@ -60,7 +60,7 @@ import { dismissTopmostEscapeLayer } from './modal-manager.js';
 import {
     refreshUninstallButtonState,
     setupGraceSetting, setupMaxOverrideWordsSetting, syncMaxOverrideWordsSetting, setupHelpMenuLinks, setupInAppUninstall,
-    setupOverrideAll, setupSettingsHelpButtons, setupSettingsInfoTooltips, setupWindowsUninstallGuidance,
+    setupLegacyMediaCleanup, setupOverrideAll, setupSettingsHelpButtons, setupSettingsInfoTooltips, setupWindowsUninstallGuidance,
     syncUninstallConfirmModal,
     updateOverrideAllButtonVisibility,
 } from './settings.js';
@@ -141,6 +141,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     setupBlocklistsImportExportButtons();
     setupAppForegroundRefresh();
     setupOverrideAll();
+    void setupLegacyMediaCleanup();
     setupInAppUninstall();
     setupWindowsUninstallGuidance();
     setupMacAutomationIntroModal();
@@ -1272,6 +1273,9 @@ export function applySettingsLanguage() {
     setText('theme-option-dark', tSettings('themeDark'));
     setText('settings-override-all-label', tSettings('settingsOverrideAllLabel'));
     setText('settings-override-all-hint', tSettings('settingsOverrideAllHint'));
+    setText('legacy-media-label', tSettings('legacyMediaLabel'));
+    setText('legacy-media-hint', tSettings('legacyMediaHint'));
+    setText('delete-legacy-media-btn', tSettings('legacyMediaDelete'));
     setText('settings-override-all-btn-label', tSettings('settingsOverrideAllBtn'));
     setText('settings-uninstall-label', tSettings('uninstallApp'));
     setText('settings-uninstall-hint', tSettings('settingsUninstallHint'));
