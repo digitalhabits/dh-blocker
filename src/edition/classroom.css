@@ -491,3 +491,44 @@ body.dark-mode .classroom-chip {
     margin-top: 2px;
     font-size: 14px;
 }
+
+/* The first screen's name, as on Classroom's website: the shield is as tall as
+   both lines, and the small line is as wide as the word "Class". */
+#eula-onboarding .eula-onboarding-desktop-header .welcome-onboarding-title-row {
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    gap: 14px 18px;
+    margin: 8px 0 20px;
+}
+
+#eula-onboarding .eula-onboarding-desktop-header .welcome-onboarding-title-text {
+    display: contents;
+}
+
+#eula-onboarding .welcome-shield-logo {
+    width: 61px;
+    margin: 0;
+}
+
+#eula-onboarding #eula-welcome-title {
+    font-size: 56px;
+    line-height: 1;
+}
+
+#eula-onboarding .classroom-maker {
+    display: block;
+    margin: 0 0 0.1em 0.08em;
+    color: var(--text-muted);
+    font: 600 0.235em/1.2 var(--font-body);
+    letter-spacing: 0.0725em;
+    text-transform: uppercase;
+}
+
+#eula-onboarding #eula-onboarding-subtitle {
+    flex-basis: 100%;
+    margin: 0;
+    font-size: 15px;
+    text-align: center;
+    text-wrap: balance;
+}

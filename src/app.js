@@ -1101,10 +1101,9 @@ export function applyRebrandOnboardingLanguage() {
     if (continueBtn) continueBtn.textContent = tSettings('rebrandNoticeContinueBtn');
 }
 
-// Classroom breaks its long name after "Digital Habits:".
+// Classroom shows its name as its website and Focus do.
 function welcomeTitleHtml() {
-    const title = tSettings('welcomeOnboardingTitle');
-    return __CLASSROOM_EDITION__ ? title.replace('Digital Habits: ', 'Digital Habits:<br>') : title;
+    return __CLASSROOM_EDITION__ ? '<span class="classroom-maker">Digital Habits</span> Classroom' : tSettings('welcomeOnboardingTitle');
 }
 
 function formatCurrentVersionText(version) {
