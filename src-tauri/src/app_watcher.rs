@@ -1946,7 +1946,7 @@ fn sweep_allowlist(
         None => crate::allow_shield::clear(app),
     }
     #[cfg(target_os = "macos")]
-    hide_dockless_and_cover_in_sight(app, rule, blocklist_matched, frontmost_pid);
+    hide_dockless_apps(rule, blocklist_matched);
 }
 
 /// The app the "hidden" notice was last shown for, 0 for none.
@@ -2330,44 +2330,26 @@ fn is_part_of_macos(path: Option<&std::path::Path>) -> bool {
 
 /// The rest of a sweep on macOS, after the apps with a Dock icon were asked to
 /// hide. An app without one is hidden too, once it has an ordinary window on
-/// screen, where the Accessibility permission allows that. And what is hidden but still in sight, in a full-screen Space, is
-/// covered; the frontmost app has a cover of its own.
+/// screen, where the Accessibility permission allows that.
 #[cfg(target_os = "macos")]
-fn hide_dockless_and_cover_in_sight(
-    app: Option<&AppHandle>,
-    rule: HideRule,
-    blocklist_matched: &HashSet<sysinfo::Pid>,
-    frontmost: Option<sysinfo::Pid>,
-) {
-    let areas = crate::window_inventory::visible_window_areas();
-    let mut in_sight = Vec::new();
-    for one in running_apps() {
-        let path = one.path.as_deref();
-        let Some(area) = areas.get(&one.pid.as_u32()) else {
-            continue;
-        };
-        if blocklist_matched.contains(&one.pid)
-            || is_protected_process(&one.name, one.pid)
-            || (one.dockless && is_part_of_macos(path))
-            || !rule.hides(&one.name, path)
+fn hide_dockless_apps(rule: HideRule, blocklist_matched: &HashSet<sysinfo::Pid>) {
+    if !crate::accessibility::is_trusted() {
+        return;
+    }
+    let on_screen = crate::window_inventory::on_screen_window_pids();
+    for app in running_apps() {
+        let path = app.path.as_deref();
+        if app.dockless
+            && on_screen.contains(&app.pid.as_u32())
+            && !blocklist_matched.contains(&app.pid)
+            && !is_protected_process(&app.name, app.pid)
+            && !is_part_of_macos(path)
+            && rule.hides(&app.name, path)
         {
-            continue;
-        }
-        if !one.hidden {
-            if one.dockless {
-                restore::note(one.pid.as_u32(), false, true);
-                crate::accessibility::set_hidden(one.pid.as_u32() as i32, true);
-            }
-        } else if frontmost != Some(one.pid) {
-            in_sight.push(crate::allow_shield::InSight {
-                pid: one.pid.as_u32(),
-                named: rule.names(&one.name, path),
-                app_name: one.name,
-                area: *area,
-            });
+            restore::note(app.pid.as_u32(), false, true);
+            crate::accessibility::set_hidden(app.pid.as_u32() as i32, true);
         }
     }
-    crate::allow_shield::cover_in_sight(app, in_sight);
 }
 
 #[cfg(target_os = "windows")]

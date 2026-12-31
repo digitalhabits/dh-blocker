@@ -1,6 +1,6 @@
 {
   "identifier": "allow-shield",
-  "windows": ["allow-shield", "allow-shield-*"],
+  "windows": ["allow-shield"],
   "platforms": ["macOS"],
   "permissions": [
     "core:event:allow-listen"

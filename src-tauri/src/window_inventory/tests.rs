@@ -1,6 +1,6 @@
 use super::{
-    filter_fullscreen_window_displays, filter_user_facing_window_pids, filter_visible_window_areas,
-    WindowRecord,
+    filter_fullscreen_window_displays, filter_on_screen_window_pids,
+    filter_user_facing_window_pids, WindowRecord,
 };
 use std::collections::{HashMap, HashSet};
 
@@ -194,36 +194,12 @@ fn full_screen_apps_are_found_with_the_display_they_are_on() {
 }
 
 #[test]
-fn a_hidden_app_that_can_still_be_seen_is_placed_on_its_own_display() {
-    let laptop = (0.0, 0.0, 1728.0, 1117.0);
-    let second = (-284.0, -1080.0, 1920.0, 1080.0);
-    let at = |owner_pid, x, y, width, height, alpha| WindowRecord {
-        owner_pid,
-        layer: 0,
-        x,
-        y,
-        width,
-        height,
-        alpha,
-    };
-    // As macOS listed two full-screen apps, one beside a notch, each with the
-    // see-through strip it keeps above.
-    let seen = filter_visible_window_areas(
-        &[
-            at(1, 0.0, 33.0, 1728.0, 32.0, 0.0),
-            at(1, 0.0, 33.0, 1728.0, 1084.0, 1.0),
-            at(2, -284.0, -1112.0, 1920.0, 32.0, 0.0),
-            at(2, -284.0, -1080.0, 1920.0, 1080.0, 1.0),
-            // One half of a Split View: only that half.
-            at(3, 864.0, 33.0, 860.0, 1084.0, 1.0),
-            // Nothing to see here.
-            at(4, 0.0, 0.0, 1728.0, 1117.0, 0.0),
-            at(5, 10.0, 10.0, 120.0, 90.0, 1.0),
-        ],
-        &[laptop, second],
-    );
-    assert_eq!(
-        seen,
-        HashMap::from([(1, laptop), (2, second), (3, (864.0, 33.0, 860.0, 1084.0)),])
-    );
+fn a_small_panel_does_not_make_an_app_count_as_open() {
+    let actual = filter_on_screen_window_pids(vec![
+        record(101, 0, 320.0, 240.0),
+        record(202, 0, 240.0, 90.0),
+        transparent_record(303, 900.0, 700.0),
+        record(404, 25, 900.0, 700.0),
+    ]);
+    assert_eq!(actual, HashSet::from([101]));
 }
