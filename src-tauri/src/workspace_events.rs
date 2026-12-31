@@ -3,7 +3,8 @@
 //! Turns AppKit's workspace notifications into cheap process-wide state
 //! the enforcement loops can consume without polling:
 //!
-//!   - `didLaunchApplication` / `didActivateApplication` → wake every
+//!   - `didLaunchApplication` / `didActivateApplication` /
+//!     `didUnhideApplication` → wake every
 //!     registered watcher condvar, so the app watcher can sit on a slow
 //!     safety-net cadence and still react to a blocked-app launch (or an
 //!     allowlist frontmost change) within milliseconds.
@@ -216,6 +217,14 @@ pub fn install() {
             observer,
             sel!(reddAppLaunched:),
             "NSWorkspaceDidLaunchApplicationNotification",
+        );
+        // A hidden app can come back without being activated, which would
+        // otherwise go unseen until the next slow tick.
+        observe(
+            nc,
+            observer,
+            sel!(reddAppLaunched:),
+            "NSWorkspaceDidUnhideApplicationNotification",
         );
         observe(
             nc,
