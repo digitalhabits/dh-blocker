@@ -501,6 +501,13 @@ fn pct_encode_path_segment(s: &str) -> String {
     out
 }
 
+/// Where `tauri dev` stages the resources: next to the program. Tauri itself only
+/// looks there if the build folder is called `target`, and ours is `cargo-target`.
+fn dev_resource_dir() -> Option<std::path::PathBuf> {
+    let program = cfg!(debug_assertions).then(std::env::current_exe)?.ok()?;
+    program.parent().map(std::path::Path::to_path_buf)
+}
+
 /// Resolve the bundled block page to a `file://` base URL (no query
 /// string). Packaged builds stage it at `<resources>/<BLOCK_PAGE_DIR>/blocked.html`
 /// (`bundle.resources` in tauri.conf.json). In `tauri dev` / `pnpm dev`,
@@ -515,6 +522,7 @@ pub fn resolve_block_page_url(app: &AppHandle) -> Option<String> {
             e
         })
         .ok()
+        .or_else(dev_resource_dir)
         .map(|d| d.join(BLOCK_PAGE_DIR).join("blocked.html"));
 
     if let Some(ref page) = bundled {

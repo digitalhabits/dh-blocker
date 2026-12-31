@@ -263,11 +263,11 @@ unsafe fn install_terminate_guard() {
 /// The main window's opening size on macOS. Classroom opens smaller:
 /// its screens are a code field or one card, with empty space
 /// below, but the pre-join screen (rules, notes, name and Join) and the
-/// welcome screen must each fit without scrolling.
+/// welcome screen must each fit without scrolling, also when zoomed to 140%.
 #[cfg(all(target_os = "macos", not(feature = "classroom")))]
 const MACOS_MAIN_SIZE: (f64, f64) = (1000.0, 900.0);
 #[cfg(all(target_os = "macos", feature = "classroom"))]
-const MACOS_MAIN_SIZE: (f64, f64) = (760.0, 700.0);
+const MACOS_MAIN_SIZE: (f64, f64) = (900.0, 820.0);
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
