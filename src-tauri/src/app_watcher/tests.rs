@@ -938,3 +938,51 @@ fn a_blocked_app_on_macos_is_never_quit_and_never_warned_about() {
     let _ = std::fs::remove_file(&copy);
     assert!(still_running, "a blocked app was quit");
 }
+
+#[cfg(target_os = "macos")]
+#[test]
+fn a_helper_inside_a_blocked_app_is_not_asked_to_quit() {
+    let hidden = vec!["Claude".to_string(), "Google Chrome".to_string()];
+    let rule = HideRule::new(false, &[], &hidden);
+    for (name, exe) in [
+        (
+            "Claude Helper",
+            "/Applications/Claude.app/Contents/Frameworks/Claude Helper.app/Contents/MacOS/Claude Helper",
+        ),
+        (
+            "Google Chrome Helper",
+            "/Applications/Google Chrome.app/Contents/Frameworks/F.framework/Versions/1/Helpers/Google Chrome Helper.app/Contents/MacOS/Google Chrome Helper",
+        ),
+    ] {
+        assert!(!rule.names_menu_bar_app(name, Some(std::path::Path::new(exe))));
+    }
+    // A menu-bar app that is blocked itself still is, wherever it lies.
+    let hidden = vec!["Tray".to_string()];
+    let rule = HideRule::new(false, &[], &hidden);
+    for exe in [
+        "/Applications/Tray.app/Contents/MacOS/tray-bin",
+        "/Applications/Suite.app/Contents/Library/Tray.app/Contents/MacOS/tray-bin",
+    ] {
+        assert!(rule.names_menu_bar_app("Tray", Some(std::path::Path::new(exe))));
+    }
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn unavailable_appkit_quit_does_not_signal_the_process() {
+    // This child has no NSRunningApplication, so AppKit cannot deliver a quit.
+    let mut child = std::process::Command::new("/bin/sleep")
+        .arg("30")
+        .spawn()
+        .unwrap();
+    let pid = sysinfo::Pid::from_u32(child.id());
+    request_graceful_quit(pid, "sleep");
+    std::thread::sleep(Duration::from_millis(300));
+    let exit = child.try_wait().unwrap();
+    let _ = child.kill();
+    let _ = child.wait();
+    assert!(
+        exit.is_none(),
+        "failed AppKit quit terminated child: {exit:?}"
+    );
+}

@@ -193,6 +193,7 @@ pub fn note_fullscreen_non_allowed(
     pid: u32,
     app_name: &str,
     named: bool,
+    exe: Option<&Path>,
     display: Option<DisplayRect>,
 ) {
     if cfg!(feature = "e2e-webdriver") {
@@ -218,7 +219,7 @@ pub fn note_fullscreen_non_allowed(
     let missing = decision == ShieldDecision::Keep && !shield_window_visible(app);
     if decision == ShieldDecision::Show || missing {
         let path = crate::commands::canonical_data_path_static();
-        let page = cover_page(block_page_url(app), &path, app_name, named);
+        let page = cover_page(block_page_url(app), &path, app_name, named, exe);
         let shown = show_or_update_shield(app, page);
         if let Ok(mut g) = runtime().lock() {
             if !shown {
@@ -297,7 +298,13 @@ fn block_page_url(app: &AppHandle) -> &'static str {
 
 /// What the cover shows: the website block page, for this app. When the saved data
 /// does not explain the block, the page says less.
-fn cover_page(block_page_url: &str, path: &Path, app_name: &str, named: bool) -> String {
+fn cover_page(
+    block_page_url: &str,
+    path: &Path,
+    app_name: &str,
+    named: bool,
+    exe: Option<&Path>,
+) -> String {
     let (_blocked_sites, blocks) = native_host::derive_payload(path);
     // The space behind a named app is one that blocks it; otherwise it is an
     // allow space that lists apps. Of several, the one that ends last: until
@@ -305,7 +312,9 @@ fn cover_page(block_page_url: &str, path: &Path, app_name: &str, named: bool) ->
     let responsible = |block: &&native_host::BlockInfo| {
         let allows = native_host::blocklist_mode_is_allowlist(&block.mode);
         if named {
-            let lists = |label: &String| label.eq_ignore_ascii_case(app_name);
+            let lists = |label: &String| {
+                crate::app_watcher::process_matches_app_label(label, app_name, exe)
+            };
             !allows && block.apps.iter().any(lists)
         } else {
             allows && !block.apps.is_empty()
@@ -592,7 +601,7 @@ mod tests {
             }
         }
         crate::data_cache::invalidate(&path);
-        let page = cover_page("file:///blocked.html", &path, app, named);
+        let page = cover_page("file:///blocked.html", &path, app, named, None);
         let _ = std::fs::remove_file(&path);
         page
     }
@@ -649,6 +658,32 @@ mod tests {
             true,
         );
         assert!(page.contains("app=Slack&id=b&mode=blocklist&name=No%20Chat"));
+    }
+
+    #[test]
+    fn localised_cover_keeps_the_space_and_deadline_for_an_executable_rule() {
+        let path =
+            std::env::temp_dir().join(format!("cover-localised-{}.json", std::process::id()));
+        let data = json!({
+            "blocklists": [{"id":"notes","name":"Work","apps":["Notes"]}],
+            "activeBlocks": [{"blocklistId":"notes","startTime":1,"endTime":253402300799999_u64}]
+        });
+        std::fs::write(&path, data.to_string()).unwrap();
+        let page = cover_page(
+            "file:///blocked.html",
+            &path,
+            "Noter",
+            true,
+            Some(Path::new(
+                "/System/Applications/Notes.app/Contents/MacOS/Notes",
+            )),
+        );
+        std::fs::remove_file(path).unwrap();
+        assert!(
+            page.contains("app=Noter&id=notes&mode=blocklist&name=Work"),
+            "{page}"
+        );
+        assert!(page.contains("&endsAt=253402300799999"));
     }
 
     #[test]
