@@ -3,7 +3,7 @@ import { cpSync, existsSync, readFileSync, readdirSync, statSync, writeFileSync 
 import path from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { setTimeout as delay } from 'node:timers/promises';
-import { alive, cleanupFixture, command, heartbeat, interact, launchFixture, ready, savedMarker } from './native.js';
+import { alive, cleanupFixture, command, heartbeat, interact, launchFixture, ready, savedMarker, waitForMacWindow, windowState } from './native.js';
 import { requireHosted, until, verdict } from './helpers.js';
 import { assertPolicyPreserved } from './upgrade/install.js';
 
@@ -59,6 +59,9 @@ async function selectVisibleOption(id, value) {
 function legacyUpgradeDuration() {
     return report.upgrade?.packages.baseline.version === '3.10.1' && process.env.HOSTED_PHASE === 'before-restart';
 }
+// The installed v3.10.1 baseline still uses a warning and quit on both platforms.
+const hidesApps = process.platform === 'darwin' && !legacyUpgradeDuration();
+
 async function verifyLegacyDuration(selector, minutes) {
     const saved = await browser.execute((sel) => {
         const id = document.querySelector(sel)?.dataset.id;
@@ -179,7 +182,7 @@ async function createAndStart(name, startNow = true, schedule = null, legacyMinu
     if (!startNow) return selector;
     await click(selector);
     await click('#proceed-start-confirm-btn');
-    event('block-started-through-ui', { name, challengeWords: 15, ruleKind: 'Manual', finite: false, expected: 'warning then 30 s acknowledged pre-quit + 10 s grace' });
+    event('block-started-through-ui', { name, challengeWords: 15, ruleKind: 'Manual', finite: false, expected: hidesApps ? 'hide immediately' : 'warning then 30 s acknowledged pre-quit + 10 s grace' });
     return selector;
 }
 async function pauseThroughChallenge(selector = '.blocklist-switch', minutes = '5') {
@@ -240,6 +243,19 @@ async function startRule(selector) {
     await click(selector);
     await click('#proceed-start-confirm-btn');
 }
+async function expectHidden(target, draft) {
+    const original = await waitForMacWindow(target, 'hidden', draft);
+    await assertNoTargetWarnings(target);
+    event('target-hidden-without-warning', { pid: target.pid });
+    return original;
+}
+
+async function expectRestored(target, draft) {
+    await waitForMacWindow(target, 'visible', draft);
+    await assertNoTargetWarnings(target);
+    event('original-window-restored', { pid: target.pid });
+}
+
 async function observeReleased(targets, control, label) {
     const end = performance.now() + 75_000;
     while (performance.now() < end) {
@@ -294,19 +310,20 @@ async function lifecycleScenario(kind) {
             assert(Date.now() >= report.lifecycle.endAt, 'Cold start preceded schedule expiry');
         }
         let releasedAt;
+        let survivingTarget;
         if (kind === 'upgrade-active') {
             const blocked = launchFixture(report.fixtures.target, root, 'upgrade-still-active', { resistMinimize: true }); handles.push(blocked);
-            await until(async () => { await heartbeat(control); return !alive(blocked); }, 15_000, 'Installed upgrade lost active enforcement');
-            // Windows tries a polite close after the fixture resists minimization.
-            // Only count a marker from this launch.
-            assert(!existsSync(path.join(blocked.directory, 'fixture-error.txt')), 'Blocked fixture crashed through its exception handler');
-            if (process.platform === 'win32') {
+            if (hidesApps) {
+                await ready(blocked);
+                survivingTarget = { handle: blocked, draft: await expectHidden(blocked) };
+                await heartbeat(control);
+            } else {
+                await until(async () => { await heartbeat(control); return !alive(blocked); }, 15_000, 'Installed upgrade lost active enforcement');
+                assert(!existsSync(path.join(blocked.directory, 'fixture-error.txt')), 'Blocked fixture crashed through its exception handler');
                 assert.equal(blocked.exitObservation?.code, 0);
                 assert.equal(readFileSync(path.join(blocked.directory, 'closed-pid'), 'utf8'), String(blocked.pid));
-            } else {
-                assert(['SIGTERM', 'SIGKILL'].includes(blocked.exitObservation?.signal), 'Unexpected exit during upgraded active enforcement');
+                event('upgraded-active-target-termination-observed', { pid: blocked.pid, exit: blocked.exitObservation });
             }
-            event('upgraded-active-target-termination-observed', { pid: blocked.pid, exit: blocked.exitObservation });
             const id = policy.blocklists.find((b) => b.apps.includes(report.fixtures.target.name))?.id;
             assert(id, 'Upgraded active rule missing');
             releasedAt = await pauseThroughChallenge(`.blocklist-switch[data-id="${id}"]`);
@@ -314,8 +331,15 @@ async function lifecycleScenario(kind) {
         }
         const targets = [];
         for (const role of kind === 'restart' ? ['target', 'secondary'] : ['target']) {
-            const target = launchFixture(report.fixtures[role], root, 'after-restart'); handles.push(target); targets.push(target);
-            await ready(target);
+            const target = survivingTarget?.handle ?? launchFixture(report.fixtures[role], root, 'after-restart');
+            if (survivingTarget) {
+                await expectRestored(target, survivingTarget.draft);
+            } else {
+                handles.push(target);
+                await ready(target);
+                if (hidesApps) await waitForMacWindow(target, 'visible');
+            }
+            targets.push(target);
             if (releasedAt !== undefined) {
                 await heartbeat(target);
                 const usableAfterMs = performance.now() - releasedAt;
@@ -330,6 +354,7 @@ async function lifecycleScenario(kind) {
         const target = launchFixture(report.fixtures.target, root, 'before-expiry', { resistMinimize: true }); handles.push(target);
         await ready(target);
         await recordInteraction(target, 'lifecycle-target-baseline');
+        const draft = hidesApps ? await waitForMacWindow(target, 'visible') : null;
         let schedule = null;
         if (kind === 'expiry') {
             const now = new Date();
@@ -351,10 +376,14 @@ async function lifecycleScenario(kind) {
             assert.equal(time(segment.endHour, segment.endMinute), schedule.end);
             event('finite-schedule-verified', { saved });
         }
-        await waitForWarning(target);
-        await click('#app-blocking-lets-go-btn');
-        await until(async () => { await heartbeat(control); return !alive(target); }, 45_000, 'Lifecycle positive control did not block target');
-        assert(existsSync(path.join(target.directory, 'polite-quit')));
+        if (hidesApps) {
+            await expectHidden(target, draft);
+        } else {
+            await waitForWarning(target);
+            await click('#app-blocking-lets-go-btn');
+            await until(async () => { await heartbeat(control); return !alive(target); }, 45_000, 'Lifecycle positive control did not block target');
+            assert(existsSync(path.join(target.directory, 'polite-quit')));
+        }
         if (kind === 'expiry') {
             assert(Date.now() < report.lifecycle.endAt, 'Setup missed finite schedule window');
             event('waiting-for-real-schedule-expiry', report.lifecycle);
@@ -362,8 +391,12 @@ async function lifecycleScenario(kind) {
             const releasedAt = performance.now();
             // Allow the normal native scan to reconcile; never clear policy.
             await until(async () => !(await warningRows()).some((r) => r.name === target.name), 10_000, 'Expired warning not cleared');
-            const reopened = launchFixture(report.fixtures.target, root, 'naturally-expired'); handles.push(reopened);
-            await ready(reopened);
+            const reopened = hidesApps ? target : launchFixture(report.fixtures.target, root, 'naturally-expired');
+            if (hidesApps) await expectRestored(target, draft);
+            else {
+                handles.push(reopened);
+                await ready(reopened);
+            }
             await heartbeat(reopened);
             assert(performance.now() - releasedAt <= 10_000, 'Expiry missed release budget');
             await recordInteraction(reopened, 'natural-expiry-release');
@@ -372,6 +405,7 @@ async function lifecycleScenario(kind) {
             const stopped = await createAndStart(report.fixtures.secondary.name, true, null, '0');
             await permanentStop(stopped);
             await pauseThroughChallenge(a, report.upgrade ? '10' : '5');
+            if (hidesApps) await expectRestored(target, draft);
             report.lifecycle = {};
         } else {
             report.lifecycle = {};
@@ -394,12 +428,29 @@ async function safetyScenario(kind) {
     const postquit = kind === 'postquit';
     const a = await createAndStart(report.fixtures.target.name, false);
     const b = kind === 'overlap' ? await createAndStart(report.fixtures.target.name, false) : null;
-    const c = await createAndStart(report.fixtures.secondary.name, false);
+    const c = hidesApps ? null : await createAndStart(report.fixtures.secondary.name, false);
     const control = launchFixture(report.fixtures.control, root, 'control'); handles.push(control);
     let target = launchFixture(report.fixtures.target, root, 'safety', { stubborn: postquit, resistMinimize: true }); handles.push(target);
     await Promise.all([ready(target), ready(control)]);
     await recordInteraction(target, 'safety-target-baseline');
     await recordInteraction(control, 'safety-control-baseline');
+    if (hidesApps) {
+        assert.equal(kind, 'overlap', 'Countdown scenarios require Windows');
+        const draft = await waitForMacWindow(target, 'visible');
+        await startRule(a);
+        await expectHidden(target, draft);
+        await startRule(b);
+        await permanentStop(a);
+        assert.equal(await $(b).getAttribute('aria-checked'), 'true');
+        await expectHidden(target, draft);
+        assert.equal((await windowState(target, 'show')).state, 'visible');
+        await expectHidden(target, draft);
+        await permanentStop(b);
+        await expectRestored(target, draft);
+        await observeReleased([target], control, 'overlap-release');
+        report.behaviour = 'PASS';
+        return;
+    }
     // Cache element references before the native 30-second countdown starts.
     const confirm = await $('#confirm-override-btn');
     if (kind === 'stale') {
@@ -572,34 +623,46 @@ describe('Hosted native app recovery feasibility', () => {
             const marker = savedMarker(target);
             report.savedState = { verdict: marker ? 'PENDING' : 'BLOCKED', reason: marker ? 'GUI-saved nonce captured before enforcement' : 'No external GUI-saved nonce; persistence not established' };
             save();
-            await createAndStart(target.name);
-            await $('#app-blocking-lets-go-btn').waitForDisplayed({ timeout: 20_000 });
-            await until(async () => (await warningRows()).some((row) => Number(row.pid) === target.pid), 10_000, 'Warning must enrol the actual target PID');
-            await screenshot('target-warning-before-ack');
-            await delay(2_000);
-            await heartbeat(target);
-            await heartbeat(control);
-            event('warning-before-ack-target-alive', { targetPid: target.pid });
-            let acknowledgedAt;
-            await click('#app-blocking-lets-go-btn', () => { acknowledgedAt = performance.now(); });
-            event('warning-acknowledged-through-ui', { targetPid: target.pid });
-            await until(async () => {
+            let releasedAt;
+            let reopened;
+            if (hidesApps) {
+                const draft = await waitForMacWindow(target, 'visible');
+                await createAndStart(target.name);
+                await expectHidden(target, draft);
+                await recordInteraction(control, 'control-during-block');
+                releasedAt = await pauseThroughChallenge();
+                await expectRestored(target, draft);
+                reopened = target;
+            } else {
+                await createAndStart(target.name);
+                await $('#app-blocking-lets-go-btn').waitForDisplayed({ timeout: 20_000 });
+                await until(async () => (await warningRows()).some((row) => Number(row.pid) === target.pid), 10_000, 'Warning must enrol the actual target PID');
+                await screenshot('target-warning-before-ack');
+                await delay(2_000);
+                await heartbeat(target);
                 await heartbeat(control);
-                if (!alive(target)) return true;
-                return false;
-            }, 45_000, 'Acknowledged target survived enforcement deadline');
-            const terminatedAfterMs = performance.now() - acknowledgedAt;
-            assert(terminatedAfterMs >= 29_000, `Target terminated before 30 s pre-quit: ${terminatedAfterMs}ms`);
-            assert(existsSync(path.join(target.directory, 'polite-quit')), 'Target must run its normal polite-close path');
-            if (marker) assert.equal(savedMarker(target), marker, 'Saved native marker lost during quit');
-            event('target-terminated', { terminatedAfterMs, targetPid: target.pid, controlPid: control.pid, expectedMaximumMs: 45_000 });
-            await recordInteraction(control, 'control-during-block');
-            const releasedAt = await pauseThroughChallenge();
-            await until(async () => (await warningRows()).every((row) => row.name !== target.name), 10_000, 'Target warning did not clear after accepted pause');
-            const reopened = launchFixture(report.fixtures.target, root, 'reopened'); handles.push(reopened);
-            await ready(reopened);
+                event('warning-before-ack-target-alive', { targetPid: target.pid });
+                let acknowledgedAt;
+                await click('#app-blocking-lets-go-btn', () => { acknowledgedAt = performance.now(); });
+                event('warning-acknowledged-through-ui', { targetPid: target.pid });
+                await until(async () => {
+                    await heartbeat(control);
+                    if (!alive(target)) return true;
+                    return false;
+                }, 45_000, 'Acknowledged target survived enforcement deadline');
+                const terminatedAfterMs = performance.now() - acknowledgedAt;
+                assert(terminatedAfterMs >= 29_000, `Target terminated before 30 s pre-quit: ${terminatedAfterMs}ms`);
+                assert(existsSync(path.join(target.directory, 'polite-quit')), 'Target must run its normal polite-close path');
+                if (marker) assert.equal(savedMarker(target), marker, 'Saved native marker lost during quit');
+                event('target-terminated', { terminatedAfterMs, targetPid: target.pid, controlPid: control.pid, expectedMaximumMs: 45_000 });
+                await recordInteraction(control, 'control-during-block');
+                releasedAt = await pauseThroughChallenge();
+                await until(async () => (await warningRows()).every((row) => row.name !== target.name), 10_000, 'Target warning did not clear after accepted pause');
+                reopened = launchFixture(report.fixtures.target, root, 'reopened'); handles.push(reopened);
+                await ready(reopened);
+            }
             if (marker) {
-                assert.equal(savedMarker(reopened), marker, 'Native saved state did not survive relaunch');
+                assert.equal(savedMarker(reopened), marker, 'Native saved state did not survive blocking');
                 report.savedState = { verdict: 'PASS', nonce: marker, targetPid: reopened.pid };
                 event('gui-saved-state-persisted', report.savedState);
             } else {
@@ -607,7 +670,7 @@ describe('Hosted native app recovery feasibility', () => {
             }
             await heartbeat(reopened);
             assert(performance.now() - releasedAt <= 10_000, 'Target did not become usable within proposed 10 s release bound');
-            event('target-reopened-after-pause', { targetPid: reopened.pid, usableAfterMs: performance.now() - releasedAt, controlPid: control.pid });
+            event(hidesApps ? 'target-restored-after-pause' : 'target-reopened-after-pause', { targetPid: reopened.pid, usableAfterMs: performance.now() - releasedAt, controlPid: control.pid });
             await screenshot('pause-accepted');
             await recordInteraction(reopened, 'target-after-pause');
             const observeUntil = performance.now() + 75_000;
