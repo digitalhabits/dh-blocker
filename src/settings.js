@@ -11,7 +11,7 @@ import { hasAnyBlockingStateToClear, hasAnyEnforcedBlocks, isOneOffBlockStillAct
 import { tauriAPI, openUrl } from './tauri-api.js';
 import { tSettings, tSettingsFmt } from './i18n.js';
 import { invoke } from '@tauri-apps/api/core';
-import { message } from '@tauri-apps/plugin-dialog';
+import { ask, message } from '@tauri-apps/plugin-dialog';
 import logoReddFocusUrl from './images/logo-reddfocus.svg';
 import { escapeHtml } from './utils.js';
 import { DEFAULT_OVERRIDE_WORDS, MAX_OVERRIDE_WORDS_DESKTOP, MAX_OVERRIDE_WORDS_SETTING_STEP, MIN_MAX_OVERRIDE_WORDS_SETTING, getDifficultyTypingCharCount, getMaxOverrideWords, getOverrideEstimatedMinutes, normalizeMaxOverrideWordsSetting, normalizeOverrideCount } from './override-challenge.js';
@@ -716,6 +716,38 @@ export function setupMaxOverrideWordsSetting() {
         // An open editor picks the new reach up straight away.
         syncOverrideCountUi();
         updateOverridePreview();
+    });
+}
+
+// Older desktop versions kept copies of images and recordings for start screens.
+export async function setupLegacyMediaCleanup() {
+    if (state.isIOS) return;
+    const row = document.getElementById('legacy-media-row');
+    const button = document.getElementById('delete-legacy-media-btn');
+    if (!row || !button) return;
+    try {
+        if (!await tauriAPI.hasLegacyMedia()) return;
+    } catch (error) {
+        console.warn('Could not check for old start-screen media', error);
+        return;
+    }
+    row.classList.remove('hidden');
+    button.addEventListener('click', async () => {
+        button.disabled = true;
+        try {
+            const confirmed = await ask(tSettings('legacyMediaConfirm'), {
+                title: tSettings('legacyMediaLabel'), kind: 'warning',
+                okLabel: tSettings('legacyMediaDelete'), cancelLabel: tSettings('cancel'),
+            });
+            if (!confirmed) return;
+            await tauriAPI.deleteLegacyMedia();
+            row.classList.add('hidden');
+        } catch (error) {
+            console.warn('Could not delete old start-screen media', error);
+            await message(tSettings('legacyMediaError'), { title: tSettings('legacyMediaLabel'), kind: 'error' });
+        } finally {
+            button.disabled = false;
+        }
     });
 }
 

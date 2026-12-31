@@ -555,7 +555,7 @@ fn exe_file_name_matches_label(label: &str, proc_exe: Option<&std::path::Path>) 
 /// "sublime_text") while allow-mode checks pass `NSRunningApplication`'s
 /// localized display name — match against the executable basename and the
 /// `/<label>.app/` bundle segment as well as `proc_name`.
-fn process_matches_app_label(
+pub(crate) fn process_matches_app_label(
     label: &str,
     proc_name: &str,
     proc_exe: Option<&std::path::Path>,
@@ -727,7 +727,7 @@ impl Handle {
         if was_active != allowlist_active {
             changed = true;
         }
-        // Only Windows can end up closing an app, so only there does a block
+        // Only Windows can force an app to close, so only there does a block
         // that starts warn first.
         if cfg!(target_os = "windows") && !newly_added_blocked.is_empty() {
             if let Ok(mut p) = self.pending_warning_apps.lock() {
@@ -1281,7 +1281,7 @@ fn run(
 }
 
 /// macOS puts every blocked app out of sight, block mode's and allow mode's
-/// alike. Nothing is quit, so nothing needs a warning or a countdown first.
+/// alike. Menu-bar apps can receive a normal quit request, never a signal.
 #[cfg(target_os = "macos")]
 fn sweep(
     app: Option<&AppHandle>,
@@ -1717,7 +1717,7 @@ fn cover_fullscreen_apps(
             && rule.hides(&name, Some(&path));
         blocked.then(|| {
             let named = rule.names(&name, Some(&path));
-            (name, named)
+            (name, path, named)
         })
     };
     crate::allow_shield::update(app, in_view, blocked);
@@ -1728,11 +1728,9 @@ fn cover_fullscreen_apps(
 /// app that declines stays usable.
 #[cfg(target_os = "macos")]
 fn ask_menu_bar_app_to_quit(pid: sysinfo::Pid, name: &str, sys: &sysinfo::System) {
-    if let Some(proc_) = sys.process(pid) {
-        if restore::note(pid.as_u32(), false, true) {
-            log::info!("app_watcher: asking menu-bar app pid={pid} name='{name}' to quit");
-            request_graceful_quit(pid, name, proc_);
-        }
+    if sys.process(pid).is_some() && restore::note(pid.as_u32(), false, true) {
+        log::info!("app_watcher: asking menu-bar app pid={pid} name='{name}' to quit");
+        request_graceful_quit(pid, name);
     }
 }
 
@@ -2574,61 +2572,35 @@ fn sweep(
 /// unsaved-work prompts. Crucially NOT the same as a POSIX signal:
 /// SIGTERM bypasses Cocoa's `applicationShouldTerminate:` and would
 /// silently destroy unsaved documents.
-/// Polite per-PID quit used by the enforcer as well as this watcher.
-#[cfg(any(target_os = "macos", target_os = "windows"))]
-pub(crate) fn request_graceful_quit(pid: sysinfo::Pid, name: &str, proc_: &sysinfo::Process) {
-    request_graceful_quit_impl(pid, name, proc_);
-}
-
+/// If AppKit cannot deliver the request, leave the app running.
 #[cfg(target_os = "macos")]
 #[allow(deprecated)] // cocoa crate; objc2 migration is separate work
-fn request_graceful_quit_impl(pid: sysinfo::Pid, name: &str, proc_: &sysinfo::Process) {
+fn request_graceful_quit(pid: sysinfo::Pid, name: &str) {
     crate::commands::activate_external_process_by_pid(pid.as_u32());
-    // -[NSRunningApplication terminate] sends the AppKit quit Apple
-    // Event (`'aevt' 'quit'`) — the same event Cmd-Q dispatches.
-    // Available without Automation TCC because we're calling the
-    // OS-provided API by PID, not asking another app to run a
-    // script. If the lookup fails for some reason (process gone,
-    // class missing) we fall back to SIGTERM — still better than
-    // SIGKILL, even if it bypasses the save sheet for the few apps
-    // that do trap SIGTERM.
     use cocoa::base::{id, BOOL, YES};
     use objc::runtime::Class;
     use objc::{msg_send, sel, sel_impl};
 
     let raw_pid: i32 = pid.as_u32() as i32;
     unsafe {
-        let class = match Class::get("NSRunningApplication") {
-            Some(c) => c,
-            None => {
-                log::warn!(
-                    "app_watcher: NSRunningApplication class missing; falling back to SIGTERM for pid={pid} '{name}'"
-                );
-                let _ = proc_.kill_with(sysinfo::Signal::Term);
-                return;
-            }
+        let Some(class) = Class::get("NSRunningApplication") else {
+            log::warn!("app_watcher: AppKit unavailable, leaving pid={pid} '{name}' running");
+            return;
         };
         let app: id = msg_send![class, runningApplicationWithProcessIdentifier: raw_pid];
         if app.is_null() {
-            log::warn!(
-                "app_watcher: NSRunningApplication lookup returned nil for pid={pid} '{name}'; falling back to SIGTERM"
-            );
-            let _ = proc_.kill_with(sysinfo::Signal::Term);
+            log::warn!("app_watcher: cannot find pid={pid} '{name}' in AppKit");
             return;
         }
         let ok: BOOL = msg_send![app, terminate];
         if ok != YES {
-            log::warn!(
-                "app_watcher: -[NSRunningApplication terminate] returned NO for pid={pid} '{name}'; falling back to SIGTERM"
-            );
-            let _ = proc_.kill_with(sysinfo::Signal::Term);
+            log::warn!("app_watcher: quit request failed, leaving pid={pid} '{name}' running");
         }
     }
 }
 
 #[cfg(target_os = "windows")]
-#[allow(deprecated)] // cocoa crate; objc2 migration is separate work
-fn request_graceful_quit_impl(pid: sysinfo::Pid, name: &str, _proc: &sysinfo::Process) {
+fn request_graceful_quit(pid: sysinfo::Pid, name: &str) {
     crate::commands::activate_external_process_by_pid(pid.as_u32());
     // `taskkill /PID <pid>` (without `/F`) posts WM_CLOSE to the
     // process's top-level windows — the closest Win32 primitive to
@@ -2651,7 +2623,7 @@ fn request_graceful_quit_impl(pid: sysinfo::Pid, name: &str, _proc: &sysinfo::Pr
 
 #[cfg(all(not(target_os = "macos"), not(target_os = "windows")))]
 #[allow(dead_code)]
-fn request_graceful_quit(_pid: sysinfo::Pid, _name: &str, _proc: &sysinfo::Process) {}
+fn request_graceful_quit(_pid: sysinfo::Pid, _name: &str) {}
 
 // ---- Imperative actions for the warning modal ---------------------------
 //
@@ -2708,7 +2680,7 @@ fn polite_quit_for_pid_list(pids: &[u32]) {
             Some(proc_) => {
                 let name = proc_.name().to_string_lossy().to_string();
                 log::info!("app_watcher: polite quit pid={pid_u} name='{name}' (batch)");
-                request_graceful_quit(pid_typed, &name, proc_);
+                request_graceful_quit(pid_typed, &name);
             }
             None => log::debug!("app_watcher: polite quit skipped — pid={pid_u} not running"),
         }

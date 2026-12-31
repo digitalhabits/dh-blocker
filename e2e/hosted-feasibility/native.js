@@ -57,8 +57,9 @@ export function launchFixture(entry, root, generation, { stubborn = false, resis
     const title = `${entry.name}-${generation}`;
     const args = [directory, title, stubborn ? 'stubborn' : 'normal'];
     if (process.platform === 'win32' && resistMinimize) args.push('--resist-minimize');
+    const quitBefore = process.platform === 'darwin' ? read(directory, 'polite-quit') : undefined;
     const child = spawn(entry.binary, args, { stdio: ['ignore', 'pipe', 'pipe'] });
-    const handle = { ...entry, directory, title, child, pid: child.pid, readyBefore };
+    const handle = { ...entry, directory, title, child, pid: child.pid, readyBefore, quitBefore };
     child.on('exit', (code, signal) => { handle.exitObservation = { code, signal, wallTime: Date.now() }; });
     assertOwned(handle, root);
     const log = path.join(root, `${entry.name}-${generation}.log`);
@@ -119,6 +120,19 @@ export async function windowState(handle, action = 'window') {
     }, 4000, 'No matching window report from ' + handle.name);
     assert.equal(Number(fields[1]), handle.pid, 'Wrong process reported window state');
     return { state: fields[2], draft: fields[3] };
+}
+
+// Observe the original window before any interaction can unhide it. A baseline
+// quit marker may survive an upgrade, but a fresh quit request is a failure.
+export async function waitForMacWindow(handle, expected, draft) {
+    await until(async () => {
+        const current = await windowState(handle);
+        draft ??= current.draft;
+        assert.equal(current.draft, draft, 'Unsaved draft changed');
+        assert.equal(read(handle.directory, 'polite-quit'), handle.quitBefore, 'Target was asked to quit');
+        return current.state === expected;
+    }, 10_000, `Expected ${handle.name} to be ${expected}`);
+    return draft;
 }
 
 export async function interact(handle, root, label) {

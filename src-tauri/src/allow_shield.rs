@@ -34,7 +34,7 @@
 //! Product invariant: a cover exposes no pause, stop, unblock or app-launching
 //! controls.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -57,6 +57,7 @@ struct Cover {
     display: u32,
     frame: DisplayRect,
     app_name: String,
+    executable: PathBuf,
     named: bool,
 }
 
@@ -65,7 +66,7 @@ struct Cover {
 /// gap. A dialog over an app's own window needs none of its own.
 fn covers_for(
     windows: &[FullscreenWindow],
-    blocked: impl Fn(u32) -> Option<(String, bool)>,
+    blocked: impl Fn(u32) -> Option<(String, PathBuf, bool)>,
 ) -> Vec<Cover> {
     let mut widest_first: Vec<_> = windows.iter().collect();
     widest_first.sort_by(|a, b| b.frame.2.total_cmp(&a.frame.2));
@@ -81,13 +82,14 @@ fn covers_for(
         if covers.iter().any(within) {
             continue;
         }
-        if let Some((app_name, named)) = blocked(window.pid) {
+        if let Some((app_name, executable, named)) = blocked(window.pid) {
             covers.push(Cover {
                 window: window.number,
                 pid: window.pid,
                 display: window.display.0,
                 frame: (left, top, width, height),
                 app_name,
+                executable,
                 named,
             });
         }
@@ -226,11 +228,11 @@ fn ensure_window(app: &AppHandle, slot: usize) {
 }
 
 /// Bring the covers in line with what the displays show. Called on every
-/// sweep. `blocked` gives a blocked app's name, and whether it is named.
+/// sweep. `blocked` gives a blocked app’s display name, path and explicit block status.
 pub(crate) fn update(
     app: Option<&AppHandle>,
     in_view: &InView,
-    blocked: impl Fn(u32) -> Option<(String, bool)>,
+    blocked: impl Fn(u32) -> Option<(String, PathBuf, bool)>,
 ) {
     let Some(app) = app.filter(|_| !cfg!(feature = "e2e-webdriver")) else {
         return;
@@ -239,7 +241,13 @@ pub(crate) fn update(
     let covers = covers_for(&in_view.fullscreen, &blocked)
         .into_iter()
         .map(|cover| {
-            let page = cover_page(block_page_url(app), &path, &cover.app_name, cover.named);
+            let page = cover_page(
+                block_page_url(app),
+                &path,
+                &cover.app_name,
+                cover.named,
+                Some(&cover.executable),
+            );
             (cover, page)
         })
         .collect();
@@ -364,7 +372,13 @@ fn block_page_url(app: &AppHandle) -> &'static str {
 
 /// What the cover shows: the website block page, for this app. When the saved data
 /// does not explain the block, the page says less.
-fn cover_page(block_page_url: &str, path: &Path, app_name: &str, named: bool) -> String {
+fn cover_page(
+    block_page_url: &str,
+    path: &Path,
+    app_name: &str,
+    named: bool,
+    exe: Option<&Path>,
+) -> String {
     let (_blocked_sites, blocks) = native_host::derive_payload(path);
     // The space behind a named app is one that blocks it; otherwise it is an
     // allow space that lists apps. Of several, the one that ends last: until
@@ -372,7 +386,9 @@ fn cover_page(block_page_url: &str, path: &Path, app_name: &str, named: bool) ->
     let responsible = |block: &&native_host::BlockInfo| {
         let allows = native_host::blocklist_mode_is_allowlist(&block.mode);
         if named {
-            let lists = |label: &String| label.eq_ignore_ascii_case(app_name);
+            let lists = |label: &String| {
+                crate::app_watcher::process_matches_app_label(label, app_name, exe)
+            };
             !allows && block.apps.iter().any(lists)
         } else {
             allows && !block.apps.is_empty()
@@ -523,8 +539,14 @@ mod tests {
     }
 
     /// Apps up to 99 are blocked.
-    fn blocked(pid: u32) -> Option<(String, bool)> {
-        (pid < 100).then(|| (format!("App {pid}"), true))
+    fn blocked(pid: u32) -> Option<(String, PathBuf, bool)> {
+        (pid < 100).then(|| {
+            (
+                format!("App {pid}"),
+                PathBuf::from(format!("/Applications/App {pid}.app")),
+                true,
+            )
+        })
     }
 
     fn frames(windows: &[FullscreenWindow]) -> Vec<(u32, DisplayRect)> {
@@ -660,7 +682,7 @@ mod tests {
             }
         }
         crate::data_cache::invalidate(&path);
-        let page = cover_page("file:///blocked.html", &path, app, named);
+        let page = cover_page("file:///blocked.html", &path, app, named, None);
         let _ = std::fs::remove_file(&path);
         page
     }
@@ -717,6 +739,32 @@ mod tests {
             true,
         );
         assert!(page.contains("app=Slack&id=b&mode=blocklist&name=No%20Chat"));
+    }
+
+    #[test]
+    fn localised_cover_keeps_the_space_and_deadline_for_an_executable_rule() {
+        let path =
+            std::env::temp_dir().join(format!("cover-localised-{}.json", std::process::id()));
+        let data = json!({
+            "blocklists": [{"id":"notes","name":"Work","apps":["Notes"]}],
+            "activeBlocks": [{"blocklistId":"notes","startTime":1,"endTime":253402300799999_u64}]
+        });
+        std::fs::write(&path, data.to_string()).unwrap();
+        let page = cover_page(
+            "file:///blocked.html",
+            &path,
+            "Noter",
+            true,
+            Some(Path::new(
+                "/System/Applications/Notes.app/Contents/MacOS/Notes",
+            )),
+        );
+        std::fs::remove_file(path).unwrap();
+        assert!(
+            page.contains("app=Noter&id=notes&mode=blocklist&name=Work"),
+            "{page}"
+        );
+        assert!(page.contains("&endsAt=253402300799999"));
     }
 
     #[test]
