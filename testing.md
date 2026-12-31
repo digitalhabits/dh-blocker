@@ -562,7 +562,9 @@ allowed, blocked, opened during class, brought back by the student, and after cl
 apps that are open for real are allowed or skipped.
 
 It proves that a name on the teacher's list puts an app of that name away. It does
-not prove that a real app goes by that name, or cover full-screen apps. Without
+not prove that a real app goes by that name, or cover full-screen apps: try one by
+hand, on two displays too. Apps without a Dock icon need the Accessibility permission
+on macOS. Without
 `--websites` no class restricts websites, as that would change the tabs you have open.
 
 ## Tier Comparison

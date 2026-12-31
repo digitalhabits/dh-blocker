@@ -2,11 +2,17 @@
 //!
 //! Allow mode hides non-allowed apps. One case cannot be hidden: an app in a
 //! native macOS full-screen Space, which `-[NSRunningApplication hide]` leaves
-//! on screen. When such an app is frontmost this module raises a cover over
-//! the display that app is on, saying the app is blocked, styled like the
-//! website block page, with a single "Return to desktop" button. Other
-//! displays are left alone: with a projector or a second monitor they may be
-//! showing an allowed app.
+//! on screen. This module raises a cover over the display that app is on,
+//! saying the app is blocked, styled like the website block page, with a single
+//! "Return to desktop" button. Other displays are left alone: with a projector
+//! or a second monitor they may be showing an allowed app.
+//!
+//! There are two kinds. The cover over the frontmost app also takes the
+//! keyboard, and is what most of this file is about. The others lie over apps
+//! that are not frontmost but still in sight: hiding a full-screen app makes
+//! another app the active one and leaves the picture up, and a second display
+//! goes on showing its own. Those only have to be looked at to be used, for a
+//! video, so they are covered too, without touching the keyboard.
 //!
 //! Nothing else is covered. An app that merely ignores a hide request is asked
 //! again on the next sweep, and Windows has no cover at all: the only windows
@@ -36,15 +42,13 @@
 //! panel lives on one Space, and AppKit reports it as visible while it is on
 //! another, so "is it visible?" cannot be trusted to say it covers this one.
 //!
-//! More than one display: the cover goes on the display the app is full
-//! screen on. Its ordinary windows on other displays are hidden as usual. An
-//! app that is full screen on two displays at once is covered on one, and
-//! clicking the other moves the cover there.
+//! More than one display: each app is covered on the display it is full screen
+//! on. Its ordinary windows on other displays are hidden as usual. An app that
+//! is full screen on two displays at once is covered on one, and clicking the
+//! other moves the cover there.
 //!
-//! Known limits, left as they are: an allowed and a non-allowed app side by
-//! side in Split View (the cover follows the frontmost app, so the
-//! non-allowed half shows while the allowed half has focus); the half second
-//! after swiping into a Space; Mission Control thumbnails.
+//! Known limits, left as they are: the half second after swiping into a Space;
+//! Mission Control thumbnails.
 //!
 //! Product invariant: the cover exposes no pause, stop, unblock or
 //! app-launching controls.
@@ -187,6 +191,7 @@ pub fn is_shield_active() -> bool {
         .lock()
         .map(|g| g.tracker.is_active())
         .unwrap_or(false)
+        || in_sight().lock().is_ok_and(|g| !g.wanted.is_empty())
 }
 
 /// True when the cover is up for `pid`.
@@ -217,7 +222,7 @@ pub fn prewarm(app: Option<&AppHandle>) {
     if app.get_webview_window(SHIELD_LABEL).is_some() {
         return;
     }
-    if let Err(e) = create_shield_window(app) {
+    if let Err(e) = create_shield_window(app, SHIELD_LABEL) {
         log::warn!("allow_shield: prewarm failed: {e}");
     }
 }
@@ -317,6 +322,7 @@ pub fn clear(app: Option<&AppHandle>) {
 /// paused, ended or stopped).
 pub fn clear_immediately(app: Option<&AppHandle>) {
     clear_inner(app, true);
+    cover_in_sight(app, Vec::new());
 }
 
 fn clear_inner(app: Option<&AppHandle>, ignore_hold: bool) {
@@ -437,7 +443,7 @@ fn show_or_update_shield(app: &AppHandle, payload: ShieldPayload) -> bool {
         g.maybe_shown = true;
     }
     if !exists {
-        if let Err(e) = create_shield_window(app) {
+        if let Err(e) = create_shield_window(app, SHIELD_LABEL) {
             log::warn!("allow_shield: failed to create shield window: {e}");
             return false;
         }
@@ -451,21 +457,18 @@ fn show_or_update_shield(app: &AppHandle, payload: ShieldPayload) -> bool {
     true
 }
 
-fn create_shield_window(app: &AppHandle) -> tauri::Result<()> {
+fn create_shield_window(app: &AppHandle, label: &str) -> tauri::Result<()> {
     let primary = app.primary_monitor()?;
-    let mut builder = WebviewWindowBuilder::new(
-        app,
-        SHIELD_LABEL,
-        WebviewUrl::App("allow-shield.html".into()),
-    )
-    .title("Digital Habits: Blocker")
-    .decorations(false)
-    .resizable(false)
-    .visible(false)
-    .focused(false)
-    .accept_first_mouse(true)
-    .always_on_top(true)
-    .skip_taskbar(true);
+    let mut builder =
+        WebviewWindowBuilder::new(app, label, WebviewUrl::App("allow-shield.html".into()))
+            .title("Digital Habits: Blocker")
+            .decorations(false)
+            .resizable(false)
+            .visible(false)
+            .focused(false)
+            .accept_first_mouse(true)
+            .always_on_top(true)
+            .skip_taskbar(true);
 
     let primary_pos = primary.as_ref().map(|m| *m.position());
     if let Some(m) = &primary {
@@ -604,21 +607,138 @@ fn show_shield_windows(app: &AppHandle) {
     });
 }
 
+/// An app that is not frontmost but can still be seen, and where.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct InSight {
+    pub(crate) pid: u32,
+    pub(crate) app_name: String,
+    /// As in `note_fullscreen_non_allowed`.
+    pub(crate) named: bool,
+    pub(crate) area: DisplayRect,
+}
+
+#[derive(Default)]
+struct InSightCovers {
+    /// What the last sweep found.
+    wanted: Vec<InSight>,
+    /// What is covered, each by the window its place in the list names.
+    covered: Vec<(InSight, ShieldPayload)>,
+}
+
+fn in_sight() -> &'static Mutex<InSightCovers> {
+    static COVERS: OnceLock<Mutex<InSightCovers>> = OnceLock::new();
+    COVERS.get_or_init(|| Mutex::new(InSightCovers::default()))
+}
+
+/// A display each is what there is to cover, and nobody has more than a few.
+const MAX_IN_SIGHT: usize = 4;
+
+fn in_sight_label(place: usize) -> String {
+    format!("{SHIELD_LABEL}-{}", place + 1)
+}
+
+/// What to cover now: seen by two sweeps in a row, as a window that is just
+/// being hidden is still in the list for a moment, and not where the cover over
+/// the frontmost app already is.
+fn to_cover(last: &[InSight], now: &[InSight], taken: Option<DisplayRect>) -> Vec<InSight> {
+    now.iter()
+        .filter(|app| last.contains(app) && Some(app.area) != taken)
+        .take(MAX_IN_SIGHT)
+        .cloned()
+        .collect()
+}
+
+/// Cover the apps in `now`, and uncover what is no longer among them.
+pub(crate) fn cover_in_sight(app: Option<&AppHandle>, now: Vec<InSight>) {
+    if cfg!(feature = "e2e-webdriver") {
+        return;
+    }
+    let Some(app) = app else {
+        return;
+    };
+    let taken = runtime()
+        .lock()
+        .ok()
+        .filter(|g| g.tracker.is_active())
+        .and_then(|g| g.display.map(|(_, display)| display));
+    let (cover, before, payloads) = {
+        let Ok(mut g) = in_sight().lock() else {
+            log::error!("allow_shield: cover state is unusable; full-screen apps stay in sight");
+            return;
+        };
+        let cover = to_cover(&g.wanted, &now, taken);
+        g.wanted = now;
+        let same = g.covered.iter().map(|(app, _)| app).eq(cover.iter());
+        let before = g.covered.len();
+        if !same {
+            let path = crate::commands::canonical_data_path_static();
+            g.covered = cover
+                .iter()
+                .map(|app| {
+                    let payload = build_shield_payload(&path, &app.app_name, app.named);
+                    (app.clone(), payload)
+                })
+                .collect();
+        }
+        let payloads: Vec<_> = g.covered.iter().map(|(_, p)| p.clone()).collect();
+        (cover, before, (!same).then_some(payloads))
+    };
+    for (place, app_in_sight) in cover.iter().enumerate() {
+        let label = in_sight_label(place);
+        if app.get_webview_window(&label).is_none() {
+            if let Err(e) = create_shield_window(app, &label) {
+                // Asked again on the next sweep, like the other cover.
+                log::warn!("allow_shield: failed to create {label}: {e}");
+                continue;
+            }
+        }
+        if let Some(payload) = payloads.as_ref().and_then(|p| p.get(place)) {
+            let _ = app.emit_to(&label, "allow-shield", payload.clone());
+        }
+        // On every sweep: see "Putting the cover in front again" above.
+        show_in_sight_cover(app, label, app_in_sight.area);
+    }
+    for place in cover.len()..before {
+        hide_cover_window(app, in_sight_label(place));
+    }
+}
+
+fn show_in_sight_cover(app: &AppHandle, label: String, area: DisplayRect) {
+    use tauri_nspanel::ManagerExt;
+
+    let handle = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        let Some(window) = handle.get_webview_window(&label) else {
+            return;
+        };
+        fit_to_display(&window, area);
+        // Only a panel can be shown without taking the keyboard from the app
+        // the student is allowed to use.
+        if let Ok(panel) = handle.get_webview_panel(&label) {
+            panel.order_front_regardless();
+        }
+    });
+}
+
 /// Hide (never destroy) the cover window, so the shield
 /// never lingers on a full-screen Space you left or in Mission Control.
 /// Destroying a window swizzled into an `NSPanel` via `tauri_nspanel::to_panel`
 /// triggers an uncaught AppKit/ObjC exception during event-loop teardown.
 fn hide_shield_windows(app: &AppHandle) {
-    use tauri_nspanel::ManagerExt;
-
     if let Ok(mut g) = runtime().lock() {
         g.maybe_shown = false;
     }
+    hide_cover_window(app, SHIELD_LABEL.to_owned());
+}
+
+fn hide_cover_window(app: &AppHandle, label: String) {
+    use tauri_nspanel::ManagerExt;
+
     let handle = app.clone();
     let _ = app.run_on_main_thread(move || {
-        if let Ok(panel) = handle.get_webview_panel(SHIELD_LABEL) {
+        if let Ok(panel) = handle.get_webview_panel(&label) {
             panel.hide();
-        } else if let Some(win) = handle.get_webview_window(SHIELD_LABEL) {
+        } else if let Some(win) = handle.get_webview_window(&label) {
             let _ = win.hide();
         }
     });
@@ -627,8 +747,15 @@ fn hide_shield_windows(app: &AppHandle) {
 /// Return the latest payload to a freshly mounted `allow-shield` webview so
 /// the first paint doesn't wait for the next watcher tick.
 #[tauri::command]
-pub fn get_allow_shield_state() -> Option<ShieldPayload> {
-    runtime().lock().ok().and_then(|g| g.last_payload.clone())
+pub fn get_allow_shield_state(window: tauri::WebviewWindow) -> Option<ShieldPayload> {
+    if window.label() == SHIELD_LABEL {
+        return runtime().lock().ok().and_then(|g| g.last_payload.clone());
+    }
+    let covers = in_sight().lock().ok()?;
+    let mut places = covers.covered.iter().enumerate();
+    places
+        .find(|(place, _)| in_sight_label(*place) == window.label())
+        .map(|(_, (_, payload))| payload.clone())
 }
 
 /// Leave the cover by focusing Finder, which moves the user off the
@@ -688,6 +815,27 @@ mod tests {
         // Another app with an unknown display does not inherit app 1's.
         assert_eq!(cover_display(Some((1, b)), 2, None), None);
         assert_eq!(cover_display(Some((1, b)), 2, Some(a)), Some((2, a)));
+    }
+
+    #[test]
+    fn an_app_in_sight_is_covered_once_it_stays_there() {
+        let laptop = (0.0, 0.0, 1728.0, 1117.0);
+        let second = (1728.0, 0.0, 1920.0, 1080.0);
+        let seen = |pid, area| InSight {
+            pid,
+            app_name: format!("App {pid}"),
+            named: false,
+            area,
+        };
+        let both = [seen(1, laptop), seen(2, second)];
+        // One sweep may catch a window on its way out.
+        assert!(to_cover(&[], &both, None).is_empty());
+        assert_eq!(to_cover(&both, &both, None), both);
+        // The cover over the frontmost app is there already.
+        assert_eq!(to_cover(&both, &both, Some(laptop)), both[1..]);
+        // Gone, or moved to the other display since: wait for it to settle.
+        assert!(to_cover(&both, &[], None).is_empty());
+        assert!(to_cover(&both, &[seen(1, second)], None).is_empty());
     }
 
     #[test]

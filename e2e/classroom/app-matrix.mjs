@@ -36,7 +36,9 @@ const results = [];
 const standIns = new Set();
 
 // The app takes on a class within 2 seconds and looks for new windows about as often.
-const SOON = 12_000, SETTLED = 2_500;
+// macOS does not say when an app without a Dock icon opens or comes back: those wait for
+// the look the app takes every 15 seconds anyway.
+const SOON = 12_000, SOON_DOCKLESS = 20_000, SETTLED = 2_500;
 const APPS = JSON.parse(readFileSync(path.join(here, 'apps.json'), 'utf8'));
 
 // --- Stand-in apps ----------------------------------------------------------
@@ -143,14 +145,15 @@ async function check(name, rules, expect, { late = [], kind = {} } = {}) {
     await startClass(rules);
     const apps = [...early, ...(late.length ? (await sleep(4000), late.map((app) => open(app, kind[app]))) : [])];
     const away = apps.filter((app) => expect[app.name] === 'away');
-    await Promise.all(away.map((app) => reaches(app, 'away')));
+    const soon = (app) => (kind[app.name] ? SOON_DOCKLESS : SOON);
+    await Promise.all(away.map((app) => reaches(app, 'away', soon(app))));
     await sleep(SETTLED);
     for (const app of apps) note(name, app.name, expect[app.name], app.state === expect[app.name]);
     // A student who brings it back sees it put away again.
     const again = away.filter((app) => app.state === 'away').slice(0, 3);
     for (const app of again) app.show();
     await Promise.all(again.map((app) => reaches(app, 'open', 1500)));
-    for (const app of again) note(`${name}, opened again`, app.name, 'away', await reaches(app, 'away'));
+    for (const app of again) note(`${name}, opened again`, app.name, 'away', await reaches(app, 'away', soon(app)));
     await endClass();
     for (const app of away.slice(0, 3)) note(`${name}, after class`, app.name, 'open', await reaches(app, 'open'));
     for (const app of apps) app.close();

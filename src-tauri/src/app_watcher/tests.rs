@@ -1108,3 +1108,15 @@ fn a_block_does_not_spread_to_other_apps_the_blocked_one_started() {
     let helper = r"C:\Program Files (x86)\Steam\steamwebhelper.exe";
     assert_eq!(responsible(20, &rows(steam, helper, 99)), 20);
 }
+
+#[test]
+fn macos_own_windows_are_never_put_away() {
+    let part = |path: &str| is_part_of_macos(Some(std::path::Path::new(path)));
+    assert!(part(
+        "/System/Library/CoreServices/SecurityAgent.app/Contents/MacOS/SecurityAgent"
+    ));
+    assert!(part("/usr/libexec/UserNotificationCenter"));
+    assert!(is_part_of_macos(None));
+    assert!(!part("/Applications/Codex.app/Contents/MacOS/Codex"));
+    assert!(!part("/Users/sam/System/Codex.app/Contents/MacOS/Codex"));
+}

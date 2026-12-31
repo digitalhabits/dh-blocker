@@ -205,6 +205,25 @@ pub fn nudge_accessibility(pid: i32) {
     }
 }
 
+/// Hide or show an app that has no Dock icon. macOS ignores
+/// `-[NSRunningApplication hide]` for those, but not this. Without the
+/// permission nothing happens and the app stays usable: it is asked for only
+/// where Firefox needs it.
+pub fn set_hidden(pid: i32, hidden: bool) {
+    if !is_trusted() {
+        return;
+    }
+    let app = AxElement::for_pid(pid);
+    let key = CFString::new("AXHidden");
+    let value = CFBoolean::from(hidden);
+    let error = unsafe {
+        AXUIElementSetAttributeValue(app.0, key.as_concrete_TypeRef(), value.as_CFTypeRef())
+    };
+    if error != 0 {
+        log::debug!("accessibility: AXHidden={hidden} for pid={pid} answered {error}");
+    }
+}
+
 /// Where the user's focus is, which decides whether a redirect is safe.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Focus {
@@ -297,6 +316,9 @@ fn walk_for_web_area(element: &AxElement, depth: u32, best: &mut Option<(f64, St
                 {
                     *best = Some((area, url));
                 }
+                // A page holds no other tab, and can hold thousands of elements:
+                // looking through an ordinary article took half a second.
+                return;
             }
         }
     }

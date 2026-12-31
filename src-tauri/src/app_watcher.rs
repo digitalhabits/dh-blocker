@@ -1945,6 +1945,8 @@ fn sweep_allowlist(
         }
         None => crate::allow_shield::clear(app),
     }
+    #[cfg(target_os = "macos")]
+    hide_dockless_and_cover_in_sight(app, rule, blocklist_matched, frontmost_pid);
 }
 
 /// The app the "hidden" notice was last shown for, 0 for none.
@@ -2236,12 +2238,21 @@ unsafe fn ns_running_app_path(app: cocoa::base::id) -> Option<std::path::PathBuf
     ns_url_path(bundle_url)
 }
 
-/// User-facing apps/windows that count as closable allowlist targets.
+#[cfg(target_os = "macos")]
+struct RunningApp {
+    pid: sysinfo::Pid,
+    name: String,
+    path: Option<std::path::PathBuf>,
+    hidden: bool,
+    /// Without a Dock icon, as menu bar apps are.
+    dockless: bool,
+}
+
+/// Every running app that can have windows, hidden ones included.
 #[cfg(target_os = "macos")]
 #[allow(deprecated)] // cocoa crate; objc2 migration is separate work
-fn visible_regular_running_apps() -> Vec<(sysinfo::Pid, String, String, Option<std::path::PathBuf>)>
-{
-    use cocoa::base::{id, YES};
+fn running_apps() -> Vec<RunningApp> {
+    use cocoa::base::{id, BOOL, YES};
     use objc::runtime::Class;
     use objc::{msg_send, sel, sel_impl};
 
@@ -2262,13 +2273,9 @@ fn visible_regular_running_apps() -> Vec<(sysinfo::Pid, String, String, Option<s
             if app.is_null() {
                 continue;
             }
-            // NSApplicationActivationPolicyRegular == 0
+            // NSApplicationActivationPolicyRegular == 0, Accessory == 1
             let policy: i64 = msg_send![app, activationPolicy];
-            if policy != 0 {
-                continue;
-            }
-            let hidden: cocoa::base::BOOL = msg_send![app, isHidden];
-            if hidden == YES {
+            if policy > 1 {
                 continue;
             }
             let raw_pid: i32 = msg_send![app, processIdentifier];
@@ -2283,19 +2290,84 @@ fn visible_regular_running_apps() -> Vec<(sysinfo::Pid, String, String, Option<s
             if cstr.is_null() {
                 continue;
             }
-            let name_str = std::ffi::CStr::from_ptr(cstr)
-                .to_string_lossy()
-                .into_owned();
-            let app_path = ns_running_app_path(app);
-            out.push((
-                sysinfo::Pid::from_u32(raw_pid as u32),
-                name_str.clone(),
-                name_str,
-                app_path,
-            ));
+            let hidden: BOOL = msg_send![app, isHidden];
+            out.push(RunningApp {
+                pid: sysinfo::Pid::from_u32(raw_pid as u32),
+                name: std::ffi::CStr::from_ptr(cstr)
+                    .to_string_lossy()
+                    .into_owned(),
+                path: ns_running_app_path(app),
+                hidden: hidden == YES,
+                dockless: policy == 1,
+            });
         }
         out
     }
+}
+
+/// User-facing apps/windows that count as closable allowlist targets.
+#[cfg(target_os = "macos")]
+fn visible_regular_running_apps() -> Vec<(sysinfo::Pid, String, String, Option<std::path::PathBuf>)>
+{
+    running_apps()
+        .into_iter()
+        .filter(|app| !app.hidden && !app.dockless)
+        .map(|app| (app.pid, app.name.clone(), app.name, app.path))
+        .collect()
+}
+
+/// Whether macOS itself shows this app: password prompts, permission dialogs,
+/// the input menu. They have no Dock icon and must never be put away. An app
+/// whose place is unknown counts as one, so it stays usable instead.
+#[cfg(any(target_os = "macos", test))]
+fn is_part_of_macos(path: Option<&std::path::Path>) -> bool {
+    path.map_or(true, |path| {
+        ["/System", "/usr", "/Library/Apple"]
+            .iter()
+            .any(|place| path.starts_with(place))
+    })
+}
+
+/// The rest of a sweep on macOS, after the apps with a Dock icon were asked to
+/// hide. An app without one is hidden too, once it has an ordinary window on
+/// screen, where the Accessibility permission allows that. And what is hidden but still in sight, in a full-screen Space, is
+/// covered; the frontmost app has a cover of its own.
+#[cfg(target_os = "macos")]
+fn hide_dockless_and_cover_in_sight(
+    app: Option<&AppHandle>,
+    rule: HideRule,
+    blocklist_matched: &HashSet<sysinfo::Pid>,
+    frontmost: Option<sysinfo::Pid>,
+) {
+    let areas = crate::window_inventory::visible_window_areas();
+    let mut in_sight = Vec::new();
+    for one in running_apps() {
+        let path = one.path.as_deref();
+        let Some(area) = areas.get(&one.pid.as_u32()) else {
+            continue;
+        };
+        if blocklist_matched.contains(&one.pid)
+            || is_protected_process(&one.name, one.pid)
+            || (one.dockless && is_part_of_macos(path))
+            || !rule.hides(&one.name, path)
+        {
+            continue;
+        }
+        if !one.hidden {
+            if one.dockless {
+                restore::note(one.pid.as_u32(), false, true);
+                crate::accessibility::set_hidden(one.pid.as_u32() as i32, true);
+            }
+        } else if frontmost != Some(one.pid) {
+            in_sight.push(crate::allow_shield::InSight {
+                pid: one.pid.as_u32(),
+                named: rule.names(&one.name, path),
+                app_name: one.name,
+                area: *area,
+            });
+        }
+    }
+    crate::allow_shield::cover_in_sight(app, in_sight);
 }
 
 #[cfg(target_os = "windows")]

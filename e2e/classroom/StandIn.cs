@@ -8,7 +8,7 @@ static class StandIn {
     static void Main(string[] args) {
         string state = args[0];
         int place = Math.Abs(state.GetHashCode() % 300);
-        var form = new Form { Text = Path.GetFileNameWithoutExtension(Application.ExecutablePath), Width = 260, Height = 120,
+        var form = new Form { Text = Path.GetFileNameWithoutExtension(Application.ExecutablePath), Width = 340, Height = 240,
             StartPosition = FormStartPosition.Manual, Left = 40 + place, Top = 40 + place / 2 };
         var timer = new Timer { Interval = 200 };
         timer.Tick += delegate {

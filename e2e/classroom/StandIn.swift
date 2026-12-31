@@ -13,7 +13,7 @@ let state = URL(fileURLWithPath: args[1])
 let app = NSApplication.shared
 app.setActivationPolicy(args.contains("menubar") ? .accessory : .regular)
 let place = CGFloat(abs(args[1].hashValue) % 300)
-let window = NSWindow(contentRect: NSRect(x: 40 + place, y: 40 + place / 2, width: 240, height: 70),
+let window = NSWindow(contentRect: NSRect(x: 40 + place, y: 40 + place / 2, width: 320, height: 200),
                       styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
 window.title = ProcessInfo.processInfo.processName
 window.orderFrontRegardless()

@@ -85,6 +85,62 @@ pub(crate) fn fullscreen_window_displays() -> HashMap<u32, Option<DisplayRect>> 
     filter_fullscreen_window_displays(&window_records_from_cf_array(&window_info), &displays)
 }
 
+/// Where each app can be seen: the area of its largest ordinary window that is
+/// on a screen right now, and the whole display when the window is as wide as it.
+///
+/// Meant for apps macOS says are hidden. Such an app has no window on a screen,
+/// except in a full-screen Space, which hiding leaves up. That makes this exact
+/// where going by a window's size is not: beside a notch, a full-screen window
+/// measures the same as one that is only zoomed.
+///
+/// Failure direction: without a window list nothing is seen, so nothing is
+/// covered until the next sweep.
+pub(crate) fn visible_window_areas() -> HashMap<u32, DisplayRect> {
+    let Some(window_info) = copy_window_info(
+        kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements,
+        kCGNullWindowID,
+    ) else {
+        return HashMap::new();
+    };
+    filter_visible_window_areas(
+        &window_records_from_cf_array(&window_info),
+        &active_display_rects(),
+    )
+}
+
+/// Smaller than this it is a leftover panel, not an app to look at.
+const MIN_VISIBLE_AREA: f64 = 200.0 * 200.0;
+
+fn filter_visible_window_areas(
+    records: &[WindowRecord],
+    displays: &[DisplayRect],
+) -> HashMap<u32, DisplayRect> {
+    let mut largest: HashMap<u32, &WindowRecord> = HashMap::new();
+    for r in records {
+        let area = r.width * r.height;
+        if r.owner_pid == 0 || r.layer != 0 || r.alpha <= 0.0 || area < MIN_VISIBLE_AREA {
+            continue;
+        }
+        let best = largest.entry(r.owner_pid).or_insert(r);
+        if area > best.width * best.height {
+            *best = r;
+        }
+    }
+    largest
+        .into_iter()
+        .map(|(pid, r)| {
+            let display = displays
+                .iter()
+                .max_by(|a, b| overlap(r, a).total_cmp(&overlap(r, b)))
+                .filter(|d| overlap(r, d) > 0.0 && r.width >= d.2 * 0.95);
+            (
+                pid,
+                display.copied().unwrap_or((r.x, r.y, r.width, r.height)),
+            )
+        })
+        .collect()
+}
+
 fn active_display_rects() -> Vec<DisplayRect> {
     let mut ids = [0u32; 16];
     let mut count = 0u32;

@@ -91,6 +91,14 @@ fn bring_back(pids: &[u32]) {
             if app.is_null() {
                 continue; // quit in the meantime
             }
+            // NSApplicationActivationPolicyAccessory: no Dock icon. macOS does
+            // not call these hidden even when they are, so just ask.
+            let policy: i64 = msg_send![app, activationPolicy];
+            if policy == 1 {
+                crate::accessibility::set_hidden(pid as i32, false);
+                log::info!("app_watcher: allow mode over; unhid pid={pid}");
+                continue;
+            }
             let hidden: BOOL = msg_send![app, isHidden];
             if hidden != YES {
                 continue; // the user already brought it back
