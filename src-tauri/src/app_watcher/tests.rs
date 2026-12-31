@@ -966,3 +966,23 @@ fn a_helper_inside_a_blocked_app_is_not_asked_to_quit() {
         assert!(rule.names_menu_bar_app("Tray", Some(std::path::Path::new(exe))));
     }
 }
+
+#[cfg(target_os = "macos")]
+#[test]
+fn unavailable_appkit_quit_does_not_signal_the_process() {
+    // This child has no NSRunningApplication, so AppKit cannot deliver a quit.
+    let mut child = std::process::Command::new("/bin/sleep")
+        .arg("30")
+        .spawn()
+        .unwrap();
+    let pid = sysinfo::Pid::from_u32(child.id());
+    request_graceful_quit(pid, "sleep");
+    std::thread::sleep(Duration::from_millis(300));
+    let exit = child.try_wait().unwrap();
+    let _ = child.kill();
+    let _ = child.wait();
+    assert!(
+        exit.is_none(),
+        "failed AppKit quit terminated child: {exit:?}"
+    );
+}
