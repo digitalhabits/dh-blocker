@@ -2,7 +2,9 @@
 //! as long as the user takes to decide. Start the grace period when the
 //! original URL is first seen again after observing the matching block page.
 
-use crate::block_page::{is_block_page_url, original_url_from_block_page, Tab, TabAction};
+use crate::block_page::{
+    goes_back, is_block_page_url, original_url_from_block_page, Tab, TabAction,
+};
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
@@ -76,7 +78,7 @@ impl RedirectRetries {
     pub(super) fn record_actions(&mut self, actions: &[TabAction], base: &str) {
         for (window, tab, target) in actions {
             let key = (window.clone(), *tab);
-            if !is_block_page_url(target, base) {
+            if !is_block_page_url(target, base) || goes_back(target) {
                 self.tabs.remove(&key);
             } else if let Some(original) = original_url_from_block_page(target) {
                 self.tabs.insert(

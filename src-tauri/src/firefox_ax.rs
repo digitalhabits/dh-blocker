@@ -29,8 +29,8 @@ use std::time::{Duration, Instant};
 use tauri::AppHandle;
 
 use crate::block_page::{
-    build_blocked_url, is_block_page_url, original_url_from_block_page, url_is_blocked,
-    web_enforcement_active,
+    build_blocked_url, goes_back, is_block_page_url, original_url_from_block_page, url_is_blocked,
+    way_back, web_enforcement_active,
 };
 use crate::native_host::{self, BlockInfo};
 
@@ -352,12 +352,11 @@ fn tick_with_io<I: FirefoxIo>(
     if is_block_page_url(&url, block_page_url) {
         state.blocked_deferrals = 0;
         if let Some(original) = original_url_from_block_page(&url) {
-            if !blocking_active || !url_is_blocked(&original, &blocks) {
-                match io.redirect(pid, &original, true) {
-                    Ok(true) => state.needs_restore = false,
-                    // Deferred, or failed: keep the latch armed and retry.
-                    Ok(false) => {}
-                    Err(e) => log::warn!("firefox_ax: restore failed: {e}"),
+            let over = !blocking_active || !url_is_blocked(&original, &blocks);
+            if over && !goes_back(&url) {
+                // The latch stays armed until the tab has left the block page.
+                if let Err(e) = io.redirect(pid, &way_back(&url), true) {
+                    log::warn!("firefox_ax: restore failed: {e}");
                 }
             }
         }

@@ -213,10 +213,10 @@ fn restores_a_parked_tab_once_the_block_stops() {
         blocks: vec![block(&[])],
         ..FakeIo::watching(&parked, &[])
     };
-    io.url = Some(parked);
+    io.url = Some(parked.clone());
     let mut state = TickState::default();
     assert_eq!(tick(&mut io, &mut state), Status::Watching);
-    assert_eq!(io.redirects, vec!["https://reddit.com/r/all".to_string()]);
+    assert_eq!(io.redirects, vec![way_back(&parked)]);
 }
 
 #[test]
@@ -250,10 +250,10 @@ fn restores_even_when_other_blocks_are_still_active() {
         blocks: vec![block(&["news.ycombinator.com"])],
         ..FakeIo::watching(&parked, &["news.ycombinator.com"])
     };
-    io.url = Some(parked);
+    io.url = Some(parked.clone());
     let mut state = TickState::default();
     tick(&mut io, &mut state);
-    assert_eq!(io.redirects, vec!["https://reddit.com/r/all".to_string()]);
+    assert_eq!(io.redirects, vec![way_back(&parked)]);
 }
 
 #[test]
@@ -291,7 +291,7 @@ fn restores_a_parked_tab_once_firefox_comes_to_the_front() {
     assert!(io.redirects.is_empty());
     io.frontmost = Some(true);
     tick(&mut io, &mut state);
-    assert_eq!(io.redirects, vec!["https://reddit.com/r/all".to_string()]);
+    assert_eq!(io.redirects, vec![way_back(&parked)]);
 }
 
 #[test]
@@ -344,14 +344,22 @@ fn restores_a_parked_tab_after_idle_reads_back_off() {
     for i in 0..IDLE_RESTORE_ATTEMPTS {
         tick_with_io(&mut io, BLOCK_PAGE, &mut state, start + TICK * i);
     }
-    io.url = Some(build_blocked_url(
+    let parked = build_blocked_url(
         BLOCK_PAGE,
         "https://reddit.com/r/all",
         &[block(&["reddit.com"])],
-    ));
+    );
+    io.url = Some(parked.clone());
     let retry = start + TICK * (IDLE_RESTORE_ATTEMPTS - 1) + IDLE_RESTORE_RETRY;
     tick_with_io(&mut io, BLOCK_PAGE, &mut state, retry);
-    assert_eq!(io.redirects, vec!["https://reddit.com/r/all".to_string()]);
+    assert_eq!(io.redirects, vec![way_back(&parked)]);
+    // Told once, and watched until the tab has left the block page.
+    io.url = Some(way_back(&parked));
+    tick_with_io(&mut io, BLOCK_PAGE, &mut state, retry + TICK);
+    assert_eq!(io.redirects.len(), 1);
+    assert!(state.needs_restore);
+    io.url = Some("https://reddit.com/r/all".into());
+    tick_with_io(&mut io, BLOCK_PAGE, &mut state, retry + TICK * 2);
     assert!(!state.needs_restore);
 }
 

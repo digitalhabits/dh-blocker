@@ -194,7 +194,10 @@ fn pause_restore_retries_until_a_pass_finds_nothing_left_parked() {
     // armed until a later pass observes that nothing is parked any more.
     assert!(needs_restore);
     assert_eq!(io.apply_calls.len(), 2);
-    assert_eq!(io.apply_calls[1].1[0].2, original);
+    assert_eq!(
+        io.apply_calls[1].1[0].2,
+        way_back(&parked_tab(base, original).url)
+    );
 
     // Third tick: the queue is empty, so the browser reports no parked
     // tabs. Only now may the latch clear.
@@ -243,7 +246,10 @@ fn silently_dropped_restore_is_retried_on_the_next_pass() {
         start + Duration::from_secs(1),
     );
     assert_eq!(io.apply_calls.len(), 2, "restore must be retried");
-    assert_eq!(io.apply_calls[1].1[0].2, original);
+    assert_eq!(
+        io.apply_calls[1].1[0].2,
+        way_back(&parked_tab(base, original).url)
+    );
 }
 
 #[test]
@@ -760,17 +766,17 @@ fn plan_actions_restores_parked_tab_when_original_no_longer_blocked() {
     let tabs = vec![Tab {
         window_id: "1".to_string(),
         tab_ref: 1,
-        url: parked,
+        url: parked.clone(),
     }];
 
     // No active website enforcement → restore.
     let actions = plan_actions(&tabs, &[], base);
-    assert_eq!(actions, vec![("1".to_string(), 1, original.to_string())]);
+    assert_eq!(actions, vec![("1".to_string(), 1, way_back(&parked))]);
 
     // Another blocklist still active for a different site → still restore youtube.
     let other = vec![block("other", "blocklist", &["reddit.com"], 10, 500)];
     let actions = plan_actions(&tabs, &other, base);
-    assert_eq!(actions, vec![("1".to_string(), 1, original.to_string())]);
+    assert_eq!(actions, vec![("1".to_string(), 1, way_back(&parked))]);
 
     // Youtube itself still blocked → do not restore.
     let still = vec![block("yt", "blocklist", &["youtube.com"], 10, 500)];

@@ -16,6 +16,9 @@ plus platform-relevant tags; strips markdown).
   spaces, websites and apps are kept. Start these spaces manually when you
   need them. Overlapping Allow spaces end together within 24 hours of the
   first start, including breaks. Block Focus Space schedules are unchanged.
+- [desktop] When a block ends, a blocked tab now goes back to the page it was on,
+  often with the text you were writing. If you tried to open a site during the
+  block, you usually return to the page before it.
 - [windows] Blocked apps are now minimised, and closed only if that doesn't
   work. The “Let’s go!” screen and countdown now say so.
 - [desktop] The small window shown during an Allow Focus Space now says what
