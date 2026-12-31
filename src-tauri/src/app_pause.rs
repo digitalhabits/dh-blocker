@@ -19,6 +19,7 @@
 //! them brings the countdown back in front.
 
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
@@ -27,12 +28,13 @@ use tauri::utils::config::Color;
 use tauri::{AppHandle, Manager, Url, WebviewUrl, WebviewWindowBuilder};
 
 use crate::allow_indicator::eula_accepted;
-use crate::app_watcher::{process_matches_app_label, wait_for_wake, WakePair};
+use crate::app_watcher::{notify_wake, process_matches_app_label, wait_for_wake, WakePair};
 use crate::block_page;
 use crate::native_host;
 use crate::opening_pause;
 
 mod cover;
+mod drag;
 
 const LABEL: &str = "app-pause";
 /// Notices changed settings and the end of an app's time; coming to the front wakes
@@ -52,6 +54,11 @@ const SETTLE: Duration = Duration::from_millis(1500);
 const WELL_DONE: Duration = Duration::from_secs(2);
 /// Room for the countdown, in points.
 const MIN_SIZE: f64 = 480.0;
+
+/// The page opens this when the mouse goes down on it (blocked/pause.js).
+const DRAG_LINK: &str = "blocker-drag";
+/// The mouse went down on the countdown.
+static DRAG: AtomicBool = AtomicBool::new(false);
 
 /// `(x, y, width, height)`, in points on macOS and in pixels on Windows.
 type Frame = (f64, f64, f64, f64);
@@ -136,7 +143,14 @@ pub fn register(app: &tauri::App) {
         let mut before = None;
         let mut woken_at: Option<Instant> = None;
         loop {
-            tick(&app, &data_path, &page_url, &mut before, &mut pausing);
+            tick(
+                &app,
+                &data_path,
+                &page_url,
+                &wake,
+                &mut before,
+                &mut pausing,
+            );
             let next = match &pausing {
                 None if woken_at.is_some_and(|at| at.elapsed() < ALERT) => PAUSING_TICK,
                 None => IDLE_TICK,
@@ -155,6 +169,7 @@ fn tick(
     app: &AppHandle,
     data_path: &Path,
     page_url: &str,
+    wake: &Arc<WakePair>,
     before: &mut Option<u32>,
     pausing: &mut Option<Pausing>,
 ) {
@@ -171,7 +186,12 @@ fn tick(
         return;
     };
 
+    let dragged = DRAG.swap(false, Ordering::Relaxed);
     if let Some(p) = pausing.as_mut() {
+        if let (true, Some(frame)) = (dragged, p.frame) {
+            // Until the mouse is let go.
+            p.frame = drag::follow_mouse(app, frame, p.pid).or(p.frame);
+        }
         let shown = app
             .get_webview_window(LABEL)
             .and_then(|window| window.url().ok())
@@ -231,7 +251,7 @@ fn tick(
                 };
                 let started = opening_pause::now_ms();
                 let url = block_page::app_pause_url(page_url, name, &page, started);
-                if let Err(e) = load(app, &url) {
+                if let Err(e) = load(app, &url, wake) {
                     log::warn!("app_pause: could not show the countdown: {e}");
                     return;
                 }
@@ -317,12 +337,21 @@ fn roomy((x, y, width, height): Frame, scale: f64) -> Frame {
 /// The window is made once and then only hidden: closing one that has been turned
 /// into a panel crashes on macOS (see `allow_shield`). It starts hidden, and the
 /// countdown only runs while it shows.
-fn load(app: &AppHandle, page: &str) -> tauri::Result<()> {
+fn load(app: &AppHandle, page: &str, wake: &Arc<WakePair>) -> tauri::Result<()> {
     let page = Url::parse(page).map_err(tauri::Error::InvalidUrl)?;
     if let Some(window) = app.get_webview_window(LABEL) {
         return window.navigate(page);
     }
+    let wake = wake.clone();
     let window = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::External(page))
+        .on_navigation(move |url| {
+            if url.scheme() != DRAG_LINK {
+                return true;
+            }
+            DRAG.store(true, Ordering::Relaxed);
+            notify_wake(&wake);
+            false
+        })
         .title("Digital Habits: Blocker")
         .background_color(Color(0xf5, 0xf1, 0xea, 0xff))
         .inner_size(720.0, 560.0)

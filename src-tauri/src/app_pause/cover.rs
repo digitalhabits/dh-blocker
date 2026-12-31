@@ -81,6 +81,16 @@ mod macos {
         }
     }
 
+    /// Moves it, whether or not it shows.
+    pub(in crate::app_pause) fn place(app: &AppHandle, frame: Frame) {
+        let handle = app.clone();
+        let _ = app.run_on_main_thread(move || {
+            if let Some(window) = handle.get_webview_window(LABEL) {
+                crate::allow_shield::fit_to(&window, frame);
+            }
+        });
+    }
+
     pub(in crate::app_pause) fn show(app: &AppHandle, frame: Option<Frame>) {
         let handle = app.clone();
         let _ = app.run_on_main_thread(move || {
@@ -173,16 +183,24 @@ mod win {
         let _ = window.set_shadow(false);
     }
 
-    /// Always on top, so it covers the app even if Windows keeps the keyboard with
-    /// the app. The next look then asks again.
-    pub(in crate::app_pause) fn show(app: &AppHandle, frame: Option<Frame>) {
-        let Some(window) = app.get_webview_window(LABEL) else {
-            return;
-        };
-        if let Some((x, y, width, height)) = frame {
+    /// Moves it, whether or not it shows.
+    pub(in crate::app_pause) fn place(app: &AppHandle, frame: Frame) {
+        if let Some(window) = app.get_webview_window(LABEL) {
+            let (x, y, width, height) = frame;
             let _ = window.set_position(PhysicalPosition::new(x, y));
             let _ = window.set_size(PhysicalSize::new(width, height));
         }
+    }
+
+    /// Always on top, so it covers the app even if Windows keeps the keyboard with
+    /// the app. The next look then asks again.
+    pub(in crate::app_pause) fn show(app: &AppHandle, frame: Option<Frame>) {
+        if let Some(frame) = frame {
+            place(app, frame);
+        }
+        let Some(window) = app.get_webview_window(LABEL) else {
+            return;
+        };
         let _ = window.show();
         let _ = app.run_on_main_thread(move || {
             if let Ok(hwnd) = window.hwnd() {
@@ -254,9 +272,13 @@ mod win {
             })
     }
 
+    pub(in crate::app_pause) fn front_window(pid: u32) -> Option<HWND> {
+        windows_of(pid).next()
+    }
+
     /// As people see it, without the invisible border it can be resized by.
     pub(in crate::app_pause) fn frame(pid: u32) -> Option<Frame> {
-        let hwnd = windows_of(pid).next()?;
+        let hwnd = front_window(pid)?;
         let mut rect = RECT::default();
         // SAFETY: `rect` is of the size that is given and outlives the call; a stale
         // handle is an error.
@@ -286,7 +308,7 @@ mod win {
     }
 
     pub(in crate::app_pause) fn bring_forward(pid: u32) {
-        if let Some(hwnd) = windows_of(pid).next() {
+        if let Some(hwnd) = front_window(pid) {
             // SAFETY: a stale handle is ignored.
             let _ = unsafe { SetForegroundWindow(hwnd) };
         }

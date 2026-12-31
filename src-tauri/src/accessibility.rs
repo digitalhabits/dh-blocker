@@ -40,7 +40,7 @@ use core_foundation::string::{CFString, CFStringRef};
 use core_foundation::url::{CFURLRef, CFURL};
 use core_graphics::event::{CGEvent, CGEventFlags};
 use core_graphics::event_source::{CGEventSource, CGEventSourceStateID};
-use core_graphics::geometry::CGSize;
+use core_graphics::geometry::{CGPoint, CGSize};
 
 type AXUIElementRef = *mut c_void;
 type AXError = i32;
@@ -60,6 +60,8 @@ extern "C" {
     /// Decodes an AXValue into a native struct; false when the wrapped type
     /// is not the one asked for. See HIServices/AXValue.h.
     fn AXValueGetValue(value: CFTypeRef, the_type: u32, value_ptr: *mut c_void) -> bool;
+    fn AXValueCreate(the_type: u32, value_ptr: *const c_void) -> CFTypeRef;
+    fn AXUIElementSetMessagingTimeout(element: AXUIElementRef, seconds: f32) -> AXError;
     fn AXUIElementSetAttributeValue(
         element: AXUIElementRef,
         attribute: CFStringRef,
@@ -146,6 +148,44 @@ impl Drop for CfOwned {
     fn drop(&mut self) {
         if !self.0.is_null() {
             unsafe { CFRelease(self.0) };
+        }
+    }
+}
+
+/// The window an app is using, to move it. `None` without the Accessibility grant.
+pub(crate) struct FocusedWindow(AxElement);
+
+impl FocusedWindow {
+    const CG_POINT: u32 = 1;
+
+    pub(crate) fn of(pid: i32) -> Option<Self> {
+        if !is_trusted() {
+            return None;
+        }
+        let window = AxElement::for_pid(pid).attr_element("AXFocusedWindow")?;
+        // SAFETY: a live element. An app that hangs should not hold up the mouse.
+        unsafe { AXUIElementSetMessagingTimeout(window.0, 0.25) };
+        Some(Self(window))
+    }
+
+    /// From the top left of the main display, as is `move_to`.
+    pub(crate) fn position(&self) -> Option<(f64, f64)> {
+        let value = self.0.attr("AXPosition")?;
+        let mut at = CGPoint::new(0.0, 0.0);
+        // SAFETY: a live AXValue; `at` is the type that is asked for.
+        unsafe { AXValueGetValue(value.0, Self::CG_POINT, std::ptr::addr_of_mut!(at).cast()) }
+            .then_some((at.x, at.y))
+    }
+
+    pub(crate) fn move_to(&self, x: f64, y: f64) -> bool {
+        let at = CGPoint::new(x, y);
+        let key = CFString::new("AXPosition");
+        // SAFETY: `at` is of the type that is named; `CfOwned` releases the value.
+        unsafe {
+            let value = CfOwned(AXValueCreate(Self::CG_POINT, std::ptr::addr_of!(at).cast()));
+            !value.0.is_null()
+                && AXUIElementSetAttributeValue(self.0 .0, key.as_concrete_TypeRef(), value.0)
+                    == AX_SUCCESS
         }
     }
 }
