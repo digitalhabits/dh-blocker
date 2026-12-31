@@ -154,8 +154,7 @@ fn a_maximised_window_on_a_desktop_is_not_full_screen() {
 }
 
 #[test]
-fn full_screen_is_recognised_without_a_backdrop() {
-    // By its menu-bar window, or by filling the display (a game).
+fn a_menu_bar_marker_identifies_full_screen_without_a_backdrop() {
     let records = vec![
         window(11, 101, 0, (0.0, 33.0, 1728.0, 1084.0)),
         window(13, 101, FULLSCREEN_MENUBAR_LAYER, (0.0, 0.0, 1728.0, 33.0)),
@@ -163,7 +162,19 @@ fn full_screen_is_recognised_without_a_backdrop() {
     ];
     let view = sort_windows_in_view(&records, &[LAPTOP, EXTERNAL]);
     let pids: Vec<_> = view.fullscreen.iter().map(|w| w.pid).collect();
-    assert_eq!(pids, vec![101, 202]);
+    assert_eq!(pids, vec![101]);
+    assert_eq!(view.on_desktops, HashSet::from([202]));
+}
+
+#[test]
+fn a_borderless_game_behind_an_editor_stays_on_the_desktop() {
+    let records = [
+        window(31, 303, 0, (100.0, 100.0, 520.0, 352.0)),
+        window(32, 404, 0, LAPTOP.1),
+    ];
+    let view = sort_windows_in_view(&records, &[LAPTOP]);
+    assert!(view.fullscreen.is_empty());
+    assert_eq!(view.on_desktops, HashSet::from([303, 404]));
 }
 
 #[test]

@@ -622,6 +622,10 @@ non-destructively (`sweep_allowlist`) rather than quit:
   such app gets a cover (`AllowShieldPanel`), on every display and whichever
   app has focus. It shows the website block page (`blocked/blocked.html`), with
   the app in place of the site and no button.
+  A cover requires a full-screen backdrop or the app's full-screen menu-bar
+  window on that display. Without either marker the watcher tries to hide
+  the app, even if its window fills the display. This keeps allowed windows
+  above a borderless game usable.
   The cover lives in the app's own Space, so it slides away and back with it:
   `Managed | FullScreenAuxiliary`. Without `Managed`, macOS takes a floating
   panel of an app with a Dock icon out of the Space on the first slide. When

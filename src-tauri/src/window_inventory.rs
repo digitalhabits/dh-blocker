@@ -64,7 +64,7 @@ pub(crate) fn user_facing_window_pids() -> HashSet<u32> {
 /// display: `(x, y, width, height)`.
 pub(crate) type DisplayRect = (f64, f64, f64, f64);
 
-/// A window in view in a full-screen Space, or one that fills a display.
+/// A window in view in a native full-screen Space.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct FullscreenWindow {
     /// The window server's number for it, the same for as long as it exists.
@@ -198,7 +198,10 @@ fn sort_windows_in_view(records: &[WindowRecord], displays: &[(u32, DisplayRect)
             }
             _ => false,
         });
-        if in_fullscreen_space || fills(r, &display.1) {
+        // A borderless desktop window can fill the display behind an allowed
+        // app. Without a Space marker, try to hide it. If it refuses, leave
+        // it visible rather than covering the entire desktop.
+        if in_fullscreen_space {
             out.fullscreen.push(FullscreenWindow {
                 number: r.number,
                 pid: r.owner_pid,
