@@ -33,15 +33,18 @@ struct Indicator {
     theme: Option<String>,
 }
 
+/// Matches the current revision and legacy acceptance in src/onboarding.js.
+pub(crate) fn eula_accepted(settings: &serde_json::Value) -> bool {
+    match &settings["eulaAcceptedRevision"] {
+        serde_json::Value::Null => settings["eulaAccepted"] == true,
+        revision => revision == 1 || revision == "1",
+    }
+}
+
 fn snapshot(path: &Path) -> Option<Indicator> {
     let data = crate::data_cache::read(path)?;
     let settings = &data["settings"];
-    // Match the current revision and legacy acceptance in src/onboarding.js.
-    let accepted = match &settings["eulaAcceptedRevision"] {
-        serde_json::Value::Null => settings["eulaAccepted"] == true,
-        revision => revision == 1 || revision == "1",
-    };
-    if !accepted || settings["showAllowIndicator"] == false {
+    if !eula_accepted(settings) || settings["showAllowIndicator"] == false {
         return None;
     }
     let (_, blocks) = native_host::derive_payload(path);

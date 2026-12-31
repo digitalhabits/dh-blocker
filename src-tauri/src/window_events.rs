@@ -46,6 +46,8 @@ pub type WakePair = (Mutex<bool>, Condvar);
 static INSTALLED: AtomicBool = AtomicBool::new(false);
 static EVENTS_ACTIVE: AtomicBool = AtomicBool::new(false);
 static LISTENING: AtomicBool = AtomicBool::new(false);
+/// The same for paused apps, which are watched outside allow mode too.
+static LISTENING_FOR_PAUSE: AtomicBool = AtomicBool::new(false);
 // Weak, so a watcher that was stopped and replaced is not kept alive and
 // notified for the rest of the process lifetime.
 static WAKERS: OnceLock<Mutex<Vec<Weak<WakePair>>>> = OnceLock::new();
@@ -57,6 +59,10 @@ fn wakers() -> &'static Mutex<Vec<Weak<WakePair>>> {
 /// Whether window events should wake the watcher. Off outside allow mode.
 pub fn set_listening(on: bool) {
     LISTENING.store(on, Ordering::SeqCst);
+}
+
+pub fn set_listening_for_pause(on: bool) {
+    LISTENING_FOR_PAUSE.store(on, Ordering::SeqCst);
 }
 
 /// True while both hooks are installed and their message loop is running.
@@ -99,7 +105,7 @@ unsafe extern "system" fn on_window_event(
     _event_thread: u32,
     _event_time: u32,
 ) {
-    if LISTENING.load(Ordering::SeqCst) {
+    if LISTENING.load(Ordering::SeqCst) || LISTENING_FOR_PAUSE.load(Ordering::SeqCst) {
         wake_all();
     }
 }

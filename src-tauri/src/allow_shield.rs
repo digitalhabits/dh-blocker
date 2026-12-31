@@ -438,7 +438,7 @@ fn create_shield_window(app: &AppHandle, slot: usize) -> tauri::Result<()> {
 /// orders the window front. The window's real frame is what is compared:
 /// macOS relocates a window when its display is unplugged.
 #[allow(deprecated)] // cocoa crate; objc2 migration is separate work
-fn fit_to(window: &tauri::WebviewWindow, frame: DisplayRect) {
+pub(crate) fn fit_to(window: &tauri::WebviewWindow, frame: DisplayRect) {
     use cocoa::appkit::NSWindow;
     use cocoa::base::{id, YES};
     use cocoa::foundation::{NSPoint, NSRect, NSSize};

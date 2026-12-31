@@ -1,5 +1,5 @@
-// "Pause before opening": the countdown before a chosen website opens. The block
-// page shows this instead of its own content when its address says `mode=pause`.
+// "Pause before opening": the countdown before a chosen website or app opens. The
+// block page shows this instead of its own content when its address says `mode=pause`.
 // The look and timing are those of BreathingView.swift and BreathingRings.swift.
 //
 // When the countdown is over the page marks its own address with `#open=<time>`.
@@ -46,11 +46,11 @@ window.showPause = (params) => {
   const seconds = Math.max(1, Number(params.get("seconds")) || 10);
   const again = Number(params.get("again"));
   const url = params.get("u") || "";
-  let site = url;
+  let site = params.get("app") || url;
   try {
     site = new URL(url).hostname.replace(/^www\./, "");
   } catch {
-    // Shown as it is.
+    // An app, or shown as it is.
   }
 
   const byId = (id) => document.getElementById(id);
@@ -122,6 +122,9 @@ window.showPause = (params) => {
 
   // It stays up. The browser's own Back button still leads to the site, and
   // from there to a new countdown.
+  addEventListener("keydown", (event) => {
+    if (event.key === "Escape") byId("pause-not-now").click();
+  });
   byId("pause-not-now").addEventListener("click", () => {
     finished = true;
     history.replaceState(history.state, "", "#declined");

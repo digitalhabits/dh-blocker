@@ -11,7 +11,7 @@
 use tauri::{AppHandle, Manager};
 
 use crate::native_host::{self, BlockInfo};
-use crate::opening_pause;
+use crate::opening_pause::{self, PausePage};
 
 /// True when any active block enforces website restrictions (blocklist
 /// domains or allowlist-only browsing).
@@ -185,15 +185,10 @@ pub(crate) fn build_blocked_url(
     let info = block_info_for_url(original_url, blocks);
     let mut query = info.map_or(String::new(), block_query);
     if let Some(pause) = info.and_then(|info| info.pause.as_ref()) {
-        query.push_str(&format!("&seconds={}", pause.seconds));
-        query.push_str(&format!("&again={}", pause.again_minutes));
-        query.push_str(&format!("&message={}", pct_encode(&pause.message)));
+        query.push_str(&pause_query(pause));
         let host = hostname_of(original_url).unwrap_or_default();
         if pause.just_paused.iter().any(|d| domain_matches(&host, d)) {
             query.push_str("&used=1");
-        }
-        if let Some(language) = &pause.language {
-            query.push_str(&format!("&lang={}", pct_encode(language)));
         }
     }
     format!("{block_page_url}?u={}{query}", pct_encode(original_url))
@@ -244,6 +239,35 @@ fn block_query(info: &BlockInfo) -> String {
         query.push_str(&format!("&startedAt={started_at}"));
     }
     query
+}
+
+fn pause_query(pause: &PausePage) -> String {
+    let mut query = format!(
+        "&seconds={}&again={}&message={}",
+        pause.seconds,
+        pause.again_minutes,
+        pct_encode(&pause.message)
+    );
+    if let Some(language) = &pause.language {
+        query.push_str(&format!("&lang={}", pct_encode(language)));
+    }
+    query
+}
+
+/// The address of the countdown before an app, for `app_pause`. `started` tells it
+/// from the one before.
+pub(crate) fn app_pause_url(
+    block_page_url: &str,
+    app: &str,
+    pause: &PausePage,
+    started: u64,
+) -> String {
+    format!(
+        "{block_page_url}?mode={}&app={}&startedAt={started}{}",
+        opening_pause::MODE,
+        pct_encode(app),
+        pause_query(pause)
+    )
 }
 
 /// Metadata block to attribute a blocked URL to.

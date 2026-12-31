@@ -60,6 +60,39 @@ pub(crate) fn user_facing_window_pids() -> HashSet<u32> {
     filter_user_facing_window_pids(window_records_from_cf_array(&window_info))
 }
 
+/// Where an app's front window is, in the coordinates of `DisplayRect`. Also when
+/// the app is hidden, but then its largest window has to do.
+pub(crate) fn app_window_frame(pid: u32) -> Option<DisplayRect> {
+    let windows = |option| {
+        copy_window_info(
+            option | kCGWindowListExcludeDesktopElements,
+            kCGNullWindowID,
+        )
+        .map(|info| window_records_from_cf_array(&info))
+        .unwrap_or_default()
+    };
+    front_window_frame(&windows(kCGWindowListOptionOnScreenOnly), pid).or_else(|| {
+        let mut all = windows(kCGWindowListOptionAll);
+        all.sort_by(|a, b| (b.width * b.height).total_cmp(&(a.width * a.height)));
+        front_window_frame(&all, pid)
+    })
+}
+
+/// The first of an app's windows that is large enough to be the one in use.
+fn front_window_frame(records: &[WindowRecord], pid: u32) -> Option<DisplayRect> {
+    const MIN_EDGE: f64 = 150.0;
+    records
+        .iter()
+        .find(|r| {
+            r.owner_pid == pid
+                && r.layer == 0
+                && r.alpha > 0.0
+                && r.width >= MIN_EDGE
+                && r.height >= MIN_EDGE
+        })
+        .map(|r| (r.x, r.y, r.width, r.height))
+}
+
 /// A display's bounds in global points, origin at the top left of the main
 /// display: `(x, y, width, height)`.
 pub(crate) type DisplayRect = (f64, f64, f64, f64);

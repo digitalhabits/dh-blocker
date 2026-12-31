@@ -1,5 +1,5 @@
-//! "Pause before opening" for websites on macOS and Windows: a countdown before a
-//! chosen site opens.
+//! "Pause before opening" on macOS and Windows: a countdown before a chosen website
+//! or app opens.
 //!
 //! A paused site joins the rules of the browser watchers as one more block, last in
 //! line, so a real block always wins. Its tab goes to the block page, which shows
@@ -7,6 +7,8 @@
 //! watcher reads that address like any other and lets the site through for as long
 //! as the settings say. A page that was in use when its time ran out comes back as
 //! it was left (`just_paused`).
+//!
+//! The apps are for `app_pause`, which shows the same page in a window of its own.
 //!
 //! Only the watchers ask for these rules. A pause is not a focus space, so it must
 //! not close browsers, warn before it starts or change what an allow list allows.
@@ -134,6 +136,33 @@ fn keep_open(data_path: &Path, keys: impl Iterator<Item = String>, minutes: u64)
     }
 }
 
+/// The paused apps that are not open right now, and what their countdown shows.
+pub(crate) fn paused_apps(data_path: &Path) -> Option<(Vec<String>, PausePage)> {
+    let data = crate::data_cache::read(data_path)?;
+    let settings = &data["settings"];
+    let saved = settings.get("openingPause")?;
+    let (open, now) = (open_sites(data_path), now_ms());
+    let apps: Vec<String> = saved["apps"]
+        .as_array()?
+        .iter()
+        .filter_map(Value::as_str)
+        .filter(|app| !crate::app_watcher::is_protected_app_name(app))
+        .filter(|app| !is_open(&open, &app_key(app), now))
+        .map(String::from)
+        .collect();
+    (!apps.is_empty()).then(|| (apps, pause_page(settings, saved)))
+}
+
+/// Opens an app whose countdown has just ended.
+pub(crate) fn open_app(data_path: &Path, app: &str, minutes: u64) {
+    keep_open(data_path, std::iter::once(app_key(app)), minutes);
+}
+
+/// No website is called this, so apps and sites can share the file.
+fn app_key(app: &str) -> String {
+    format!("app:{}", app.to_lowercase())
+}
+
 fn is_open(open: &Map<String, Value>, key: &str, now: u64) -> bool {
     open.get(key)
         .and_then(Value::as_u64)
@@ -193,12 +222,14 @@ fn finished_host(url: &str, block_page_url: &str, now: u64) -> Option<String> {
     if !is_block_page_url(url, block_page_url) || query_param(url, "mode")? != MODE {
         return None;
     }
-    let (_, fragment) = url.split_once('#')?;
-    let finished: u64 = fragment.strip_prefix(FINISHED)?.parse().ok()?;
-    if now.abs_diff(finished) > FINISHED_LIFETIME_MS {
-        return None;
-    }
-    hostname_of(&query_param(url, "u")?)
+    is_finished(url, now).then(|| hostname_of(&query_param(url, "u")?))?
+}
+
+/// Whether the countdown on this page has just ended.
+pub(crate) fn is_finished(page: &str, now: u64) -> bool {
+    page.split_once('#')
+        .and_then(|(_, mark)| mark.strip_prefix(FINISHED)?.parse().ok())
+        .is_some_and(|finished: u64| now.abs_diff(finished) <= FINISHED_LIFETIME_MS)
 }
 
 fn open_until(now: u64, minutes: u64) -> u64 {
@@ -224,7 +255,7 @@ fn open_sites(data_path: &Path) -> Map<String, Value> {
         .unwrap_or_default()
 }
 
-fn now_ms() -> u64 {
+pub(crate) fn now_ms() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_millis() as u64)

@@ -29,6 +29,8 @@ plus platform-relevant tags; strips markdown).
   what it says, and when it comes back. Needs iOS 26.5 or later.
 - [desktop] “Pause before opening” also works for websites, in browsers that do
   not use the Focus extension. The countdown starts over if you leave the tab.
+- [desktop] “Pause before opening” also works for apps. The countdown covers the
+  app’s window, and the app is never closed.
 - [desktop] This update removes existing Allow Focus Space schedules. Your
   spaces, websites and apps are kept. Start these spaces manually when you
   need them. Overlapping Allow spaces end together within 24 hours of the

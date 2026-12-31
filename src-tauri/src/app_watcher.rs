@@ -100,7 +100,7 @@ const WINDOW_EVENTS_SAFETY_NET: Duration = POLL_INTERVAL;
 /// Wake handle shared with `workspace_events` (macOS), `window_events`
 /// (Windows) and `set_policy`: flag + condvar so a wake that lands mid-sweep
 /// is never lost.
-type WakePair = (Mutex<bool>, Condvar);
+pub(crate) type WakePair = (Mutex<bool>, Condvar);
 
 /// The idle cadence to fall back on while OS events are waking the sweep
 /// loop: NSWorkspace notifications on macOS, WinEvent hooks on Windows.
@@ -135,7 +135,7 @@ fn notify_wake(wake: &WakePair) {
 /// the flag. Returns `true` when woken by a signal (policy change, app
 /// launch/activation, screen wake) and `false` on timeout. Spurious sweeps
 /// are harmless — sweeps are idempotent.
-fn wait_for_wake(wake: &WakePair, timeout: Duration) -> bool {
+pub(crate) fn wait_for_wake(wake: &WakePair, timeout: Duration) -> bool {
     let (flag, cvar) = wake;
     let Ok(mut raised) = flag.lock() else {
         std::thread::sleep(timeout);
@@ -2001,10 +2001,10 @@ fn visible_running_apps() -> Vec<(sysinfo::Pid, String, String, Option<std::path
 
 #[cfg(target_os = "windows")]
 #[derive(Clone)]
-struct UserFacingWindow {
-    hwnd: windows::Win32::Foundation::HWND,
-    pid: u32,
-    iconic: bool,
+pub(crate) struct UserFacingWindow {
+    pub(crate) hwnd: windows::Win32::Foundation::HWND,
+    pub(crate) pid: u32,
+    pub(crate) iconic: bool,
     title: String,
     class_name: String,
 }
@@ -2223,7 +2223,7 @@ fn is_windows_cloaked_window(hwnd: windows::Win32::Foundation::HWND) -> bool {
 }
 
 #[cfg(target_os = "windows")]
-fn collect_user_facing_windows() -> Vec<UserFacingWindow> {
+pub(crate) fn collect_user_facing_windows() -> Vec<UserFacingWindow> {
     use windows::core::BOOL;
     use windows::Win32::Foundation::{HWND, LPARAM, RECT};
     use windows::Win32::UI::WindowsAndMessaging::{
@@ -2374,8 +2374,8 @@ pub(crate) fn frontmost_pid() -> Option<u32> {
 
 #[cfg(target_os = "macos")]
 #[allow(deprecated)] // cocoa crate; objc2 migration is separate work
-fn frontmost_app_pid_and_name() -> Option<(sysinfo::Pid, String, String, Option<std::path::PathBuf>)>
-{
+pub(crate) fn frontmost_app_pid_and_name(
+) -> Option<(sysinfo::Pid, String, String, Option<std::path::PathBuf>)> {
     use cocoa::base::id;
     use objc::runtime::Class;
     use objc::{msg_send, sel, sel_impl};
@@ -2414,8 +2414,8 @@ fn frontmost_app_pid_and_name() -> Option<(sysinfo::Pid, String, String, Option<
 
 #[cfg(target_os = "windows")]
 #[allow(deprecated)] // cocoa crate; objc2 migration is separate work
-fn frontmost_app_pid_and_name() -> Option<(sysinfo::Pid, String, String, Option<std::path::PathBuf>)>
-{
+pub(crate) fn frontmost_app_pid_and_name(
+) -> Option<(sysinfo::Pid, String, String, Option<std::path::PathBuf>)> {
     use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
     use windows::Win32::Foundation::HWND;
     use windows::Win32::UI::WindowsAndMessaging::{

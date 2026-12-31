@@ -458,6 +458,14 @@ the allow window.
 
 Browsers set to the Focus extension are not paused.
 
+**Apps** (`app_pause.rs`) have a watcher of their own, woken by the same events as
+`app_watcher`. When a paused app comes to the front, a window with that same page is
+laid over its window. The watcher reads its address too. Afterwards that window goes
+away. "Not now", or going on to something else, hides the app (minimises it on
+Windows). After "Not now" the window says "Well done" for 2 seconds, and people are
+back in the app they came from. Apps that a focus space blocks are left to `app_watcher`. In doubt the app
+stays open.
+
 ## 6) macOS Firefox (extension path)
 
 Firefox on macOS follows the Windows-style extension + native-messaging model:
