@@ -496,10 +496,9 @@ body.dark-mode .classroom-chip {
    both lines, and the small line is as wide as the word "Class". */
 #eula-onboarding .eula-onboarding-desktop-header .welcome-onboarding-title-row {
     flex-wrap: wrap;
-    justify-content: center;
     align-items: center;
     gap: 14px 18px;
-    margin: 8px 0 20px;
+    margin: 0 0 14px;
 }
 
 #eula-onboarding .eula-onboarding-desktop-header .welcome-onboarding-title-text {
@@ -528,7 +527,21 @@ body.dark-mode .classroom-chip {
 #eula-onboarding #eula-onboarding-subtitle {
     flex-basis: 100%;
     margin: 0;
-    font-size: 15px;
-    text-align: center;
-    text-wrap: balance;
+    font-size: 14px;
+    text-wrap: pretty;
+}
+
+/* The language choice sits beside the name, its top level with the small line. */
+@media (min-width: 560px) {
+    #eula-onboarding .eula-onboarding-inner {
+        position: relative;
+    }
+
+    #eula-onboarding .welcome-onboarding-language-row {
+        position: absolute;
+        z-index: 1;
+        top: 5px;
+        right: 0;
+        width: auto;
+    }
 }
