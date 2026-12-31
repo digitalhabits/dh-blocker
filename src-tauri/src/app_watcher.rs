@@ -559,7 +559,7 @@ fn exe_file_name_matches_label(label: &str, proc_exe: Option<&std::path::Path>) 
 /// "sublime_text") while allow-mode checks pass `NSRunningApplication`'s
 /// localized display name — match against the executable basename and the
 /// `/<label>.app/` bundle segment as well as `proc_name`.
-fn process_matches_app_label(
+pub(crate) fn process_matches_app_label(
     label: &str,
     proc_name: &str,
     proc_exe: Option<&std::path::Path>,
@@ -1674,7 +1674,7 @@ fn sweep_allowlist(
 
     let mut hid_frontmost = false;
     #[cfg(target_os = "macos")]
-    let mut fullscreen_frontmost: Option<(u32, String, bool)> = None;
+    let mut fullscreen_frontmost = None;
     // Listed once per sweep, and only if something needs minimising.
     #[cfg(target_os = "windows")]
     let mut sweep_windows: Option<Vec<UserFacingWindow>> = None;
@@ -1732,7 +1732,8 @@ fn sweep_allowlist(
             if keep_or_start_cover(full_screen, crate::allow_shield::is_covering(pid.as_u32())) {
                 let named = rule.names(&proc_name, proc_exe.as_deref())
                     || rule.names(&proc_name, app_exe.as_deref());
-                fullscreen_frontmost = Some((pid.as_u32(), display_name.clone(), named));
+                fullscreen_frontmost =
+                    Some((pid.as_u32(), display_name, named, app_exe.or(proc_exe)));
             }
             if full_screen {
                 hide_allowlist_app(pid, &proc_name);
@@ -1769,9 +1770,14 @@ fn sweep_allowlist(
     let display = |pid: &u32| fullscreen_displays.get(pid).copied().flatten();
     #[cfg(target_os = "macos")]
     match fullscreen_frontmost {
-        Some((pid, name, named)) => {
-            crate::allow_shield::note_fullscreen_non_allowed(app, pid, &name, named, display(&pid))
-        }
+        Some((pid, name, named, exe)) => crate::allow_shield::note_fullscreen_non_allowed(
+            app,
+            pid,
+            &name,
+            named,
+            exe.as_deref(),
+            display(&pid),
+        ),
         None => crate::allow_shield::clear(app),
     }
 }
