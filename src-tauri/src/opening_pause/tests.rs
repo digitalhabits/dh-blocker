@@ -77,9 +77,10 @@ fn after_the_countdown_the_site_is_open_also_for_the_next_look() {
     let mut blocks = website_blocks(&data.0);
     let page = finished("https://www.instagram.com/p/1", now_ms(), &blocks);
     let_finished_through(&data.0, [page.as_str()].into_iter(), PAGE, &mut blocks);
+    // Paused since the first look, so the page was open before.
     assert_eq!(
-        plan(&page, &blocks).as_deref(),
-        Some("https://www.instagram.com/p/1")
+        plan(&page, &blocks),
+        Some(crate::block_page::way_back(&page))
     );
 
     let next = website_blocks(&data.0);
@@ -262,4 +263,35 @@ fn no_earlier_countdown_has_an_address_that_starts_like_a_new_one() {
     ] {
         assert!(!known.starts_with(&new), "{known}");
     }
+}
+
+#[test]
+fn only_a_page_that_was_in_use_goes_back_after_the_countdown() {
+    let site = "https://instagram.com/p/1";
+    let data = Data::new("in-use", settings(&["instagram.com"], 10));
+    let mut blocks = website_blocks(&data.0);
+    let page = |blocks: &mut Vec<BlockInfo>, just: &[&str]| {
+        let pause = blocks[0].pause.as_mut().unwrap();
+        pause.just_paused = just.iter().map(|s| s.to_string()).collect();
+        plan(site, blocks).unwrap()
+    };
+    let used = page(&mut blocks, &["instagram.com"]);
+    let opened = page(&mut blocks, &["reddit.com"]);
+    assert_eq!(plan(&used, &[]), Some(crate::block_page::way_back(&used)));
+    assert_eq!(plan(&opened, &[]).as_deref(), Some(site));
+}
+
+#[test]
+fn a_site_has_just_paused_for_a_moment_after_each_time_it_was_open() {
+    let (mut since, start) = (None, Instant::now());
+    let both = ["a.com".to_string(), "b.com".to_string()];
+    let later = start + JUST_PAUSED;
+    assert_eq!(just_paused(&mut since, &both, start), both);
+    assert!(just_paused(&mut since, &both, later).is_empty());
+    // b.com was opened, and then its time ran out.
+    assert!(just_paused(&mut since, &both[..1], later).is_empty());
+    assert_eq!(just_paused(&mut since, &both, later), both[1..]);
+    // The same when nothing is paused in between.
+    assert!(just_paused(&mut since, &[], later).is_empty());
+    assert_eq!(just_paused(&mut since, &both, later), both);
 }
