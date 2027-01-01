@@ -1,5 +1,6 @@
 {
   "productName": "Digital Habits Classroom",
+  "version": "3.14.1",
   "identifier": "com.reddblock.classroom",
   "build": {
     "features": ["classroom"],
