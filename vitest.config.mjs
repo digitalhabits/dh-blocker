@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
 
 // Tier 0: plain unit tests over the pure helpers in `src/`.
@@ -10,7 +11,15 @@ import { defineConfig } from 'vitest/config';
 // they do in a desktop build. Both must be defined even when no current test
 // reaches one: an undefined identifier is a ReferenceError at call time, not a
 // folded-away branch.
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
+    resolve: {
+        alias: {
+            '@app-edition': fileURLToPath(new URL(
+                mode === 'classroom' ? './src/edition/classroom.js' : './src/edition/regular.js',
+                import.meta.url,
+            )),
+        },
+    },
     define: {
         __SYSTEM_TEST_BUILD__: false,
     },
@@ -22,4 +31,4 @@ export default defineConfig({
         environment: 'jsdom',
         restoreMocks: true,
     },
-});
+}));

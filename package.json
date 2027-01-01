@@ -9,6 +9,7 @@
     "icons:generate": "node ./scripts/generate-icons-from-svg.js",
     "dev:ios": "bash ./scripts/ios-dev.sh",
     "build": "pnpm run tauri build",
+    "build:classroom": "tauri build --no-bundle --config src-tauri/tauri.classroom.conf.json",
     "build:mac": "bash ./scripts/build-mac.sh",
     "build:mac-pkg": "./scripts/build-mac-pkg.sh --release",
     "build:mac-pkg:debug": "./scripts/build-mac-pkg.sh",

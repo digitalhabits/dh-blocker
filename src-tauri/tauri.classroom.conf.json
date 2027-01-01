@@ -1,0 +1,16 @@
+{
+  "productName": "Blocker Classroom",
+  "identifier": "com.reddblock.classroom",
+  "build": {
+    "features": ["classroom"],
+    "frontendDist": "../dist-classroom",
+    "beforeDevCommand": "pnpm vite:dev --mode classroom",
+    "beforeBuildCommand": "pnpm vite:build --mode classroom"
+  },
+  "bundle": {
+    "active": false,
+    "macOS": {
+      "infoPlist": "Info.classroom.plist"
+    }
+  }
+}

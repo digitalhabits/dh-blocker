@@ -61,6 +61,8 @@ jobs:
       # Compiles the whole src/ ES-module graph and the index.html entry.
       # Fails on syntax errors, duplicate declarations, unresolved imports.
       - run: pnpm vite:build
+      - run: pnpm vite:build --mode classroom
+      - run: node scripts/check-edition-bundles.mjs
 
   tier0:
     name: Tier 0 unit tests
