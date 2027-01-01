@@ -50,6 +50,15 @@ if (-not $env:AZURE_CLIENT_ID -or -not $env:AZURE_TENANT_ID -or -not $env:AZURE_
     exit 0
 }
 
+# Which certificate to sign with. Without these the signing service cannot be
+# asked, and going on would leave the file unsigned.
+if (-not $env:AZURE_SIGNING_ACCOUNT -or -not $env:AZURE_SIGNING_PROFILE) {
+    Write-Log 'ERROR=missing AZURE_SIGNING_ACCOUNT or AZURE_SIGNING_PROFILE'
+    Write-Error 'Set AZURE_SIGNING_ACCOUNT and AZURE_SIGNING_PROFILE, or remove AZURE_* to build unsigned.'
+    exit 1
+}
+Write-Log "AZURE_SIGNING=$env:AZURE_SIGNING_ACCOUNT/$env:AZURE_SIGNING_PROFILE"
+
 $dotnetX64 = 'C:\Program Files\dotnet\x64'
 if ((Test-Path $dotnetX64) -and -not $env:DOTNET_ROOT) {
     $env:DOTNET_ROOT = $dotnetX64
@@ -77,8 +86,8 @@ Write-Log "TSCLI=$cli"
 
 $signArgs = @(
     '-e', 'https://neu.codesigning.azure.net',
-    '-a', 'redd-block-signing',
-    '-c', 'redd-block-signing',
+    '-a', $env:AZURE_SIGNING_ACCOUNT,
+    '-c', $env:AZURE_SIGNING_PROFILE,
     '-d', 'Digital Habits Blocker',
     $BinaryPath
 )

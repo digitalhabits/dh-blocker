@@ -55,6 +55,9 @@
 #
 # ── Windows signing (same as local .env) ──
 #   AZURE_CLIENT_ID, AZURE_CLIENT_SECRET, AZURE_TENANT_ID
+#   AZURE_SIGNING_ACCOUNT, AZURE_SIGNING_PROFILE
+#                                  The Trusted Signing account and the profile in it
+#                                  that signs as Centre for Digital Habits CIC
 #
 # ── Windows Store package identity (same as local .env) ──
 #   WINDOWS_IDENTITY_NAME
@@ -361,7 +364,28 @@ jobs:
           AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
           AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
           AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
-        run: pnpm build:win
+          AZURE_SIGNING_ACCOUNT: ${{ secrets.AZURE_SIGNING_ACCOUNT }}
+          AZURE_SIGNING_PROFILE: ${{ secrets.AZURE_SIGNING_PROFILE }}
+        run: |
+          # Locally a build without these is unsigned on purpose. A release must not be.
+          foreach ($name in 'AZURE_CLIENT_ID', 'AZURE_CLIENT_SECRET', 'AZURE_TENANT_ID', 'AZURE_SIGNING_ACCOUNT', 'AZURE_SIGNING_PROFILE') {
+            if (-not [Environment]::GetEnvironmentVariable($name)) { throw "The secret $name is not set." }
+          }
+          pnpm build:win
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Check who the installers are signed by
+        shell: pwsh
+        run: |
+          $installers = Get-ChildItem for-distribution -File | Where-Object Extension -in '.exe', '.msi'
+          if (-not $installers) { throw 'No installers were built.' }
+          foreach ($file in $installers) {
+            $signature = Get-AuthenticodeSignature $file.FullName
+            Write-Host "$($file.Name): $($signature.Status), $($signature.SignerCertificate.Subject)"
+            if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'CN=Centre for Digital Habits CIC') {
+              throw "$($file.Name) is not signed by Centre for Digital Habits CIC."
+            }
+          }
 
       - name: Upload Windows artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

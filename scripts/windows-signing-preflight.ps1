@@ -7,6 +7,14 @@ function Test-ReddBlockWindowsSigning {
         return $true
     }
 
+    if (-not $env:AZURE_SIGNING_ACCOUNT -or -not $env:AZURE_SIGNING_PROFILE) {
+        Write-Host ""
+        Write-Host "  ERROR: AZURE_* is set but AZURE_SIGNING_ACCOUNT or AZURE_SIGNING_PROFILE is not." -ForegroundColor Red
+        Write-Host "  They name the Trusted Signing account and the certificate profile in it." -ForegroundColor Yellow
+        Write-Host ""
+        return $false
+    }
+
     $cli = Join-Path $env:USERPROFILE '.cargo\bin\trusted-signing-cli.exe'
     if (-not (Test-Path $cli)) {
         Write-Host ""
