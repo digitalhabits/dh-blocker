@@ -1,291 +1,365 @@
-//! Cover for a full-screen app that is blocked (macOS only).
+//! Covers for full-screen apps that are blocked (macOS only).
 //!
 //! Allow mode hides non-allowed apps, and block mode hides blocked ones. One
 //! case cannot be hidden: an app in a native macOS full-screen Space, which
-//! `-[NSRunningApplication hide]` leaves on screen. When such an app is frontmost this module raises a cover over
-//! the display that app is on, saying the app is blocked, styled like the
-//! website block page. It has no button: the user leaves the Space as they
-//! would any other, by swiping, Ctrl+arrow or switching app. Other
-//! displays are left alone: with a projector or a second monitor they may be
-//! showing an allowed app.
+//! `-[NSRunningApplication hide]` leaves on screen. Such an app gets a cover,
+//! which shows the website block page. It has no button: the user leaves the
+//! Space as they would any other, by swiping, Ctrl+arrow or switching app.
 //!
-//! Nothing else is covered. An app that merely ignores a hide request is asked
-//! again on the next sweep, and Windows has no cover at all: the only windows
-//! it cannot minimise belong to elevated apps, which stay usable.
+//! A cover lives in the blocked app's own full-screen Space, over that app's
+//! window, and stays there for as long as the app is blocked and in full
+//! screen. So it does not matter which app has focus, how many displays there
+//! are or how many apps are in full screen, and when the user slides to such a
+//! Space its cover slides in with it. (Raising a cover on arrival cannot work:
+//! macOS shows a newly raised window only once the slide is over.) In Split
+//! View only the blocked half is covered.
 //!
-//! Failure direction: the cover is the only thing standing between the user
-//! and a full-screen app, so nothing optional may stop it from appearing. Its
-//! text falls back to a plain sentence when the saved data cannot be read, and
-//! a show that did not take is retried on every sweep instead of being
-//! remembered as done. If the window cannot be created at all, enforcement
-//! does not escalate to `SIGKILL`; showing keeps retrying. When the frontmost
-//! app is no longer a non-allowed full-screen one, or the allow session ends
-//! or pauses, the cover is hidden so it can never stay stuck on screen.
+//! The keyboard: when a blocked app comes to the front, Blocker makes itself
+//! the active app, once, with the cover as its key window. The blocked app is
+//! then not active, so typing cannot reach it, and nothing has to take focus
+//! back again and again. (Doing that took the keyboard from Spotlight.) While
+//! an allowed app is in front, the covers leave the keyboard alone.
 //!
-//! The cover also keeps the keyboard. It is a panel that takes key focus
-//! without activating Blocker, so the covered app stays the active one and
-//! macOS hands key focus back to it after, say, one of its menus closes.
-//! Typing would then reach an app the user cannot see. Every sweep that
-//! finds the covered app still in front puts the cover in front again and
-//! gives it key focus, checking on the main thread that the covered app is
-//! still the frontmost one at that moment. It does not grab focus back the
-//! instant it is lost: that also fired when the user switched to an allowed
-//! app, and swallowed what they typed there.
+//! Failure direction: a cover is the only thing standing between the user and
+//! a full-screen app, so nothing optional may stop it from appearing. Its page
+//! says less when the saved data cannot be read, and each
+//! sweep checks that the window is really on screen and puts it there again if
+//! not. A cover in view with no blocked app under it is taken down.
+//! When nothing is blocked any more every cover is hidden, so none can stay
+//! stuck.
 //!
-//! Putting the cover in front again on every sweep is also what moves it
-//! when the user swipes between two full-screen Spaces of the same app. The
-//! panel lives on one Space, and AppKit reports it as visible while it is on
-//! another, so "is it visible?" cannot be trusted to say it covers this one.
+//! Known limits, left as they are: the first moment after a blocked app enters
+//! full screen, and Mission Control thumbnails.
 //!
-//! More than one display: the cover goes on the display the app is full
-//! screen on. Its ordinary windows on other displays are hidden as usual. An
-//! app that is full screen on two displays at once is covered on one, and
-//! clicking the other moves the cover there.
-//!
-//! Known limits, left as they are: an allowed and a non-allowed app side by
-//! side in Split View (the cover follows the frontmost app, so the
-//! non-allowed half shows while the allowed half has focus); the half second
-//! after swiping into a Space; Mission Control thumbnails.
-//!
-//! Product invariant: the cover exposes no pause, stop, unblock or
-//! app-launching controls.
+//! Product invariant: a cover exposes no pause, stop, unblock or app-launching
+//! controls.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
 
 use tauri::utils::config::Color;
-use tauri::{
-    AppHandle, LogicalSize, Manager, PhysicalPosition, Url, WebviewUrl, WebviewWindowBuilder,
-};
+use tauri::{AppHandle, Manager, Url, WebviewUrl, WebviewWindowBuilder};
 
-use crate::window_inventory::DisplayRect;
+use crate::window_inventory::{DisplayRect, FullscreenWindow, InView};
 
 use crate::{block_page, native_host};
 
-pub const SHIELD_LABEL: &str = "allow-shield";
+/// Each cover window is this and its slot number.
+const LABEL_PREFIX: &str = "allow-shield-";
 
-/// Which app the cover is up for, if any. Pure, so the decisions can be
-/// tested without a window.
-#[derive(Debug, Default)]
-pub(crate) struct ShieldTracker {
-    active_pid: Option<u32>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum ShieldDecision {
-    /// Not covering this app yet: show the cover, or update it for this app.
-    Show,
-    /// Already covering this app.
-    Keep,
-}
-
-impl ShieldTracker {
-    pub(crate) fn on_fullscreen_frontmost(&mut self, pid: u32) -> ShieldDecision {
-        if self.active_pid.replace(pid) == Some(pid) {
-            ShieldDecision::Keep
-        } else {
-            ShieldDecision::Show
-        }
-    }
-
-    /// The show that `Show` asked for did not happen. Forget that the cover
-    /// is up, so the next sweep asks again instead of answering `Keep` for a
-    /// cover nobody sees.
-    pub(crate) fn on_show_failed(&mut self) {
-        self.active_pid = None;
-    }
-
-    /// Returns true when the cover was up and now has to come down.
-    pub(crate) fn on_clear(&mut self) -> bool {
-        self.active_pid.take().is_some()
-    }
-
-    pub(crate) fn is_active(&self) -> bool {
-        self.active_pid.is_some()
-    }
-
-    pub(crate) fn is_covering(&self, pid: u32) -> bool {
-        self.active_pid == Some(pid)
-    }
-}
-
-/// Whether the cover should be on screen, with the keyboard: only while the app it covers is
-/// the frontmost one. Asked on the main thread at the moment it is shown. A
-/// show asked for a moment ago must not land once the user has moved to an
-/// allowed app or to the desktop, where it would cover the wrong thing.
-fn should_show(covered: Option<u32>, frontmost: Option<u32>) -> bool {
-    covered.is_some() && covered == frontmost
-}
-
-#[derive(Default)]
-struct ShieldRuntime {
-    tracker: ShieldTracker,
-    /// The display the cover should be on, and the app it is for: where that
-    /// app was last seen full screen. Only a wish; the window's real frame is compared
-    /// with it on the main thread each time the cover is shown, because
-    /// macOS moves windows by itself when displays come and go.
-    display: Option<(u32, DisplayRect)>,
-    /// The address of the page the cover shows.
-    page: Option<String>,
-    /// Consecutive sweeps that found the cover wanted but not on screen;
-    /// only there to keep the warning from repeating three times a second.
-    missing_sweeps: u32,
-    /// True from the first request to show the windows until they are hidden.
-    /// Lets the idle sweep skip hiding windows that were never shown.
-    maybe_shown: bool,
-}
-
-static SHIELD_STATE: OnceLock<Mutex<ShieldRuntime>> = OnceLock::new();
-
-fn runtime() -> &'static Mutex<ShieldRuntime> {
-    SHIELD_STATE.get_or_init(|| Mutex::new(ShieldRuntime::default()))
-}
-
-/// True while the cover is up (or holding through a Space-slide transition).
-/// The watcher keeps its fast cadence meanwhile, so the cover is re-checked
-/// and comes down promptly.
-pub fn is_shield_active() -> bool {
-    runtime()
-        .lock()
-        .map(|g| g.tracker.is_active())
-        .unwrap_or(false)
-}
-
-/// True when the cover is up for `pid`.
-///
-/// The watcher keeps covering such an app for as long as it stays frontmost,
-/// even on a sweep where it no longer looks full screen. Full-screen detection
-/// reads window geometry, and that changes while the app's menu bar is
-/// revealed: without this, opening a menu took the cover down until the next
-/// slow sweep. Failure direction: a wrong "not full screen" keeps the cover up
-/// rather than exposing the app.
-pub fn is_covering(pid: u32) -> bool {
-    runtime()
-        .lock()
-        .map(|g| g.tracker.is_covering(pid))
-        .unwrap_or(false)
-}
-
-/// Pre-create the hidden cover window as soon as allow mode is active so
-/// the first swipe into a full-screen Space raises the panel with no WebView
-/// cold-start lag. Safe and idempotent to call repeatedly.
-pub fn prewarm(app: Option<&AppHandle>) {
-    if cfg!(feature = "e2e-webdriver") {
-        return;
-    }
-    let Some(app) = app else {
-        return;
-    };
-    if app.get_webview_window(SHIELD_LABEL).is_some() {
-        return;
-    }
-    if let Err(e) = create_shield_window(app) {
-        log::warn!("allow_shield: prewarm failed: {e}");
-    }
-}
-
-/// The frontmost app is non-allowed and in a full-screen Space, where it
-/// cannot be hidden: cover it.
-/// `display` is the display that app's full-screen window is on. The cover
-/// goes there and nowhere else: other displays may be showing allowed apps.
-pub fn note_fullscreen_non_allowed(
-    app: Option<&AppHandle>,
+/// The cover for one blocked window in a full-screen Space.
+#[derive(Clone, Debug, PartialEq)]
+struct Cover {
+    /// The blocked window, by its window server number.
+    window: i64,
     pid: u32,
-    app_name: &str,
+    display: u32,
+    frame: DisplayRect,
+    app_name: String,
+    executable: PathBuf,
     named: bool,
-    exe: Option<&Path>,
-    display: Option<DisplayRect>,
+}
+
+/// The covers for the blocked windows among `windows`: as wide as the window
+/// and as high as its display, so a notch or a revealed menu bar leaves no
+/// gap. A dialog over an app's own window needs none of its own.
+fn covers_for(
+    windows: &[FullscreenWindow],
+    blocked: impl Fn(u32) -> Option<(String, PathBuf, bool)>,
+) -> Vec<Cover> {
+    let mut widest_first: Vec<_> = windows.iter().collect();
+    widest_first.sort_by(|a, b| b.frame.2.total_cmp(&a.frame.2));
+    let mut covers: Vec<Cover> = Vec::new();
+    for window in widest_first {
+        let (_, top, _, height) = window.display.1;
+        let (left, _, width, _) = window.frame;
+        let within = |cover: &Cover| {
+            cover.frame.1 == top
+                && cover.frame.0 <= left + 1.0
+                && left + width <= cover.frame.0 + cover.frame.2 + 1.0
+        };
+        if covers.iter().any(within) {
+            continue;
+        }
+        if let Some((app_name, executable, named)) = blocked(window.pid) {
+            covers.push(Cover {
+                window: window.number,
+                pid: window.pid,
+                display: window.display.0,
+                frame: (left, top, width, height),
+                app_name,
+                executable,
+                named,
+            });
+        }
+    }
+    covers
+}
+
+/// A cover and the window that shows it.
+#[derive(Clone, Debug, PartialEq)]
+struct Placed {
+    cover: Cover,
+    /// The address of the page it shows.
+    page: String,
+    slot: usize,
+    /// Its own window server number, once it has been put somewhere.
+    own: Option<i64>,
+    /// The app it covers is in view right now.
+    in_view: bool,
+    /// Since when it has been in view with nothing under it.
+    alone_since: Option<Instant>,
+}
+
+static PLACED: Mutex<Vec<Placed>> = Mutex::new(Vec::new());
+
+fn placed() -> std::sync::MutexGuard<'static, Vec<Placed>> {
+    // Every change leaves the list whole, so it is good even if a holder
+    // panicked.
+    PLACED
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// Whether the cover stands on screen at its place, rather than being on a
+/// Space out of view or sliding along with one.
+fn is_at_its_place(p: &Placed, screen: &InView) -> bool {
+    let at = p.own.and_then(|own| screen.own.get(&own));
+    at.is_some_and(|at| {
+        let want = p.cover.frame;
+        (at.0 - want.0).abs() <= 1.0
+            && (at.1 - want.1).abs() <= 1.0
+            && (at.2 - want.2).abs() <= 1.0
+            && (at.3 - want.3).abs() <= 1.0
+    })
+}
+
+/// How long a cover may be in view with nothing under it.
+const ALONE_LIMIT: Duration = Duration::from_millis(500);
+
+/// Which covers there should be, given the ones there are. One whose Space is
+/// out of view stays where it is while `keep` says its app is still running
+/// and still blocked. One with nothing under it goes: when an app leaves full
+/// screen, macOS moves the cover to a desktop. Not at once, though. At the end
+/// of a slide macOS drops the windows of a Space from its list one by one, so
+/// a cover that slid away looks just the same for a moment.
+fn reconcile(
+    before: Vec<Placed>,
+    in_view: Vec<(Cover, String)>,
+    screen: &InView,
+    now: Instant,
+    keep: impl Fn(&Cover) -> bool,
+) -> Vec<Placed> {
+    let alone_since = |p: &Placed| {
+        let alone = p.own.is_some_and(|own| screen.own.contains_key(&own))
+            && !screen.sliding.contains(&p.cover.display);
+        alone.then(|| p.alone_since.unwrap_or(now))
+    };
+    let mut after: Vec<Placed> = Vec::new();
+    let mut fresh = in_view;
+    for old in before {
+        if let Some(i) = fresh.iter().position(|(c, _)| c.window == old.cover.window) {
+            let (cover, page) = fresh.remove(i);
+            after.push(Placed {
+                cover,
+                page,
+                in_view: true,
+                alone_since: None,
+                ..old
+            });
+            continue;
+        }
+        let alone_since = alone_since(&old);
+        let too_long = alone_since.is_some_and(|since| now - since >= ALONE_LIMIT);
+        if !too_long && keep(&old.cover) {
+            after.push(Placed {
+                in_view: false,
+                alone_since,
+                ..old
+            });
+        }
+    }
+    for (cover, page) in fresh {
+        let slot = (0..)
+            .find(|slot| after.iter().all(|p| p.slot != *slot))
+            .unwrap_or(0);
+        after.push(Placed {
+            cover,
+            page,
+            slot,
+            own: None,
+            in_view: true,
+            alone_since: None,
+        });
+    }
+    after
+}
+
+/// True while a cover is on screen. The watcher then keeps checking every
+/// second.
+pub fn is_shield_active() -> bool {
+    placed()
+        .iter()
+        .any(|p| p.in_view || p.alone_since.is_some())
+}
+
+fn label(slot: usize) -> String {
+    format!("{LABEL_PREFIX}{slot}")
+}
+
+/// Create a hidden cover window per display as soon as something is blocked,
+/// so the first cover appears without a WebView starting up.
+pub fn prewarm(app: Option<&AppHandle>) {
+    let Some(app) = app.filter(|_| !cfg!(feature = "e2e-webdriver")) else {
+        return;
+    };
+    for slot in 0..crate::window_inventory::active_display_count() {
+        ensure_window(app, slot);
+    }
+}
+
+fn ensure_window(app: &AppHandle, slot: usize) {
+    if app.get_webview_window(&label(slot)).is_none() {
+        if let Err(e) = create_shield_window(app, slot) {
+            log::warn!("allow_shield: failed to create a cover: {e}");
+        }
+    }
+}
+
+/// Bring the covers in line with what the displays show. Called on every
+/// sweep. `blocked` gives a blocked app’s display name, path and explicit block status.
+pub(crate) fn update(
+    app: Option<&AppHandle>,
+    in_view: &InView,
+    blocked: impl Fn(u32) -> Option<(String, PathBuf, bool)>,
 ) {
-    if cfg!(feature = "e2e-webdriver") {
-        return;
-    }
-    let Some(app) = app else {
+    let Some(app) = app.filter(|_| !cfg!(feature = "e2e-webdriver")) else {
         return;
     };
-    let decision = match runtime().lock() {
-        Ok(mut g) => {
-            g.display = cover_display(g.display, pid, display);
-            g.tracker.on_fullscreen_frontmost(pid)
-        }
-        // Failure direction: a poisoned lock means some thread panicked while
-        // holding the cover's state. The app stays uncovered; say so.
-        Err(_) => {
-            log::error!("allow_shield: cover state is unusable; '{app_name}' is not covered");
-            return;
-        }
+    let path = crate::commands::canonical_data_path_static();
+    let covers = covers_for(&in_view.fullscreen, &blocked)
+        .into_iter()
+        .map(|cover| {
+            let page = cover_page(
+                block_page_url(app),
+                &path,
+                &cover.app_name,
+                cover.named,
+                Some(&cover.executable),
+            );
+            (cover, page)
+        })
+        .collect();
+    // One lock for reading and writing: `apply` notes window numbers in here.
+    let (before, after) = {
+        let mut placed = placed();
+        let before = placed.clone();
+        *placed = reconcile(before.clone(), covers, in_view, Instant::now(), |cover| {
+            blocked(cover.pid).is_some()
+        });
+        (before, placed.clone())
     };
-    // `Keep` means the tracker believes the cover is up. Believing is not
-    // enough: check the window, and show it again if it is not there.
-    let missing = decision == ShieldDecision::Keep && !shield_window_visible(app);
-    if decision == ShieldDecision::Show || missing {
-        let path = crate::commands::canonical_data_path_static();
-        let page = cover_page(block_page_url(app), &path, app_name, named, exe);
-        let shown = show_or_update_shield(app, page);
-        if let Ok(mut g) = runtime().lock() {
-            if !shown {
-                g.tracker.on_show_failed();
-            }
-            if missing || !shown {
-                g.missing_sweeps += 1;
-                if g.missing_sweeps % 20 == 1 {
-                    log::warn!(
-                        "allow_shield: cover for '{app_name}' was not on screen; showing it again (attempt {})",
-                        g.missing_sweeps
-                    );
-                }
-            }
-        }
-    } else {
-        if let Ok(mut g) = runtime().lock() {
-            g.missing_sweeps = 0;
-        }
-        // In front again, on this Space and display, with the keyboard (see
-        // module docs).
-        show_shield_windows(app);
+    if before.is_empty() && after.is_empty() {
+        return;
     }
+    for p in &after {
+        ensure_window(app, p.slot);
+        let old = before.iter().find(|old| old.slot == p.slot);
+        if old.map(|old| &old.page) != Some(&p.page) {
+            if let (Some(window), Ok(url)) =
+                (app.get_webview_window(&label(p.slot)), p.page.parse())
+            {
+                let _ = window.navigate(url);
+            }
+        }
+    }
+    let handle = app.clone();
+    let _ = app.run_on_main_thread(move || apply(&handle));
 }
 
-/// Where the cover goes for `pid`: the display it was just seen full screen
-/// on, else the one remembered for that same app (revealing its menu bar can
-/// hide the display for a sweep). Another app's display is never reused.
-fn cover_display(
-    remembered: Option<(u32, DisplayRect)>,
-    pid: u32,
-    seen: Option<DisplayRect>,
-) -> Option<(u32, DisplayRect)> {
-    seen.map(|d| (pid, d))
-        .or(remembered.filter(|(covered, _)| *covered == pid))
-}
-
-/// True when the primary cover window exists and is on screen.
-fn shield_window_visible(app: &AppHandle) -> bool {
-    app.get_webview_window(SHIELD_LABEL)
-        .is_some_and(|win| win.is_visible().unwrap_or(false))
-}
-
-/// Take the cover down: the frontmost app is no longer a blocked full-screen
-/// one, or nothing is blocked any more.
+/// Take every cover down: nothing is blocked any more.
 pub fn clear(app: Option<&AppHandle>) {
-    let hide = match runtime().lock() {
-        Ok(mut g) => {
-            g.display = None;
-            g.missing_sweeps = 0;
-            // Idle sweeps come through here every few seconds; only touch
-            // the windows if a show was ever asked for.
-            g.tracker.on_clear() || g.maybe_shown
+    update(app, &InView::default(), |_| None);
+}
+
+/// Main thread only, and it looks at the list and the screen again there: the
+/// sweep that asked ran a little earlier, and a cover put up since then must
+/// not be put up twice.
+fn apply(app: &AppHandle) {
+    use tauri_nspanel::ManagerExt;
+
+    let screen = crate::window_inventory::windows_in_view();
+    let mut covers = placed();
+    let front = crate::app_watcher::frontmost_pid();
+    for (label, window) in app.webview_windows() {
+        let Some(slot) = label
+            .strip_prefix(LABEL_PREFIX)
+            .and_then(|slot| slot.parse::<usize>().ok())
+        else {
+            continue;
+        };
+        let Ok(panel) = app.get_webview_panel(&label) else {
+            continue;
+        };
+        let Some(p) = covers.iter_mut().find(|p| p.slot == slot) else {
+            if window.is_visible().unwrap_or(false) {
+                // Hidden, never destroyed: destroying a window turned into an
+                // `NSPanel` throws in AppKit at shutdown.
+                panel.hide();
+            }
+            continue;
+        };
+        if !p.in_view {
+            continue;
         }
-        // Failure direction: with its state unusable the cover is taken
-        // down. One that cannot be dismissed is worse than an uncovered app.
-        Err(_) => {
-            log::error!("allow_shield: cover state is unusable; taking the cover down");
-            true
+        if screen.sliding.contains(&p.cover.display) {
+            // Whatever is where, it is about to move.
+            continue;
         }
-    };
-    if hide {
-        if let Some(app) = app {
-            hide_shield_windows(app);
+        if !is_at_its_place(p, &screen) {
+            // Ordering a window in puts it on the Space its display shows, so
+            // this also moves one that ended up elsewhere, or no longer fits.
+            log::info!("allow_shield: covering '{}'", p.cover.app_name);
+            panel.hide();
+            fit_to(&window, p.cover.frame);
+            panel.order_front_regardless();
+            p.own = window_number(&window);
+        }
+        if front == Some(p.cover.pid) {
+            // Key first: macOS goes to the Space of the key window when it
+            // activates an app, which else is the one with the main window.
+            panel.make_key_window();
+            activate_blocker();
+            panel.make_key_window();
         }
     }
+}
+
+#[allow(deprecated)] // cocoa crate; objc2 migration is separate work
+fn window_number(window: &tauri::WebviewWindow) -> Option<i64> {
+    use objc::{msg_send, sel, sel_impl};
+    let ns_window = window.ns_window().ok()? as cocoa::base::id;
+    let number: isize = unsafe { msg_send![ns_window, windowNumber] };
+    // Zero or less: the window server does not have it yet.
+    (number > 0).then_some(number as i64)
+}
+
+/// Without `ActivateAllWindows`, which would pull Blocker's other windows and
+/// covers along to the Space in view.
+#[allow(deprecated)] // cocoa crate; objc2 migration is separate work
+fn activate_blocker() {
+    use objc::runtime::{Class, BOOL};
+    use objc::{msg_send, sel, sel_impl};
+    // NSApplicationActivateIgnoringOtherApps
+    const IGNORING_OTHER_APPS: usize = 1 << 1;
+    let Some(class) = Class::get("NSRunningApplication") else {
+        return;
+    };
+    let _: BOOL = unsafe {
+        let me: cocoa::base::id = msg_send![class, currentApplication];
+        msg_send![me, activateWithOptions: IGNORING_OTHER_APPS]
+    };
 }
 
 fn block_page_url(app: &AppHandle) -> &'static str {
@@ -340,40 +414,9 @@ fn refuse_to_close(window: &tauri::WebviewWindow) {
     });
 }
 
-fn monitor_logical_size(monitor: &tauri::Monitor) -> LogicalSize<f64> {
-    let scale = monitor.scale_factor();
-    let size = monitor.size();
-    LogicalSize::new(size.width as f64 / scale, size.height as f64 / scale)
-}
-
-/// Returns false when there is no cover window to show, so the caller can
-/// tell the tracker the show did not happen.
-fn show_or_update_shield(app: &AppHandle, page: String) -> bool {
-    if app.get_webview_window(SHIELD_LABEL).is_none() {
-        if let Err(e) = create_shield_window(app) {
-            log::warn!("allow_shield: failed to create shield window: {e}");
-            return false;
-        }
-    }
-    if let Ok(mut g) = runtime().lock() {
-        g.maybe_shown = true;
-        if g.page.as_ref() != Some(&page) {
-            if let (Some(win), Ok(url)) = (app.get_webview_window(SHIELD_LABEL), page.parse()) {
-                let _ = win.navigate(url);
-            }
-            g.page = Some(page);
-        }
-    }
-    // One path shows the cover, new window or old: it places the window and
-    // decides about key focus on the main thread.
-    show_shield_windows(app);
-    true
-}
-
-fn create_shield_window(app: &AppHandle) -> tauri::Result<()> {
-    let primary = app.primary_monitor()?;
+fn create_shield_window(app: &AppHandle, slot: usize) -> tauri::Result<()> {
     let blank = Url::parse("about:blank").map_err(tauri::Error::InvalidUrl)?;
-    let mut builder = WebviewWindowBuilder::new(app, SHIELD_LABEL, WebviewUrl::External(blank))
+    let window = WebviewWindowBuilder::new(app, label(slot), WebviewUrl::External(blank))
         .title("Digital Habits: Blocker")
         // That of the page, so the app is out of sight before it has loaded.
         .background_color(Color(0xf5, 0xf1, 0xea, 0xff))
@@ -383,45 +426,24 @@ fn create_shield_window(app: &AppHandle) -> tauri::Result<()> {
         .focused(false)
         .accept_first_mouse(true)
         .always_on_top(true)
-        .skip_taskbar(true);
-
-    let primary_pos = primary.as_ref().map(|m| *m.position());
-    if let Some(m) = &primary {
-        let size = monitor_logical_size(m);
-        let pos = m.position().to_logical::<f64>(m.scale_factor());
-        builder = builder
-            .inner_size(size.width, size.height)
-            .position(pos.x, pos.y);
-    } else {
-        builder = builder.inner_size(1440.0, 900.0).center();
-    }
-
-    let window = builder.build()?;
+        .skip_taskbar(true)
+        .build()?;
     refuse_to_close(&window);
-    if let Some(pos) = primary_pos {
-        let _ = window.set_position(PhysicalPosition::new(pos.x, pos.y));
-    }
-
     configure_shield_panel(&window);
-
     Ok(())
 }
 
-/// Move the cover over `display` if it is not there already. Main thread
-/// only: it sets the window's frame directly, so the move has happened by
-/// the time the caller orders the window front. (Tauri's own position and
-/// size setters queue the change for later, which let the cover appear on
-/// the old display first.)
-///
-/// The window's real frame is what is compared, not a remembered one:
+/// Put the cover where the blocked app is. Main thread only: it sets the
+/// window's frame directly, so the move has happened by the time the caller
+/// orders the window front. The window's real frame is what is compared:
 /// macOS relocates a window when its display is unplugged.
 #[allow(deprecated)] // cocoa crate; objc2 migration is separate work
-fn fit_to_display(window: &tauri::WebviewWindow, display: DisplayRect) {
+fn fit_to(window: &tauri::WebviewWindow, frame: DisplayRect) {
     use cocoa::appkit::NSWindow;
     use cocoa::base::{id, YES};
     use cocoa::foundation::{NSPoint, NSRect, NSSize};
 
-    let (x, y, width, height) = display;
+    let (x, y, width, height) = frame;
     // Failure direction for both: the cover stays where it is.
     let Some(main_height) = crate::window_inventory::main_display_height() else {
         log::warn!("allow_shield: main display unknown; cover not moved");
@@ -449,11 +471,19 @@ fn fit_to_display(window: &tauri::WebviewWindow, display: DisplayRect) {
     }
 }
 
-/// Convert the shield window into a non-activating NSPanel scoped to the
-/// *single* active Space (`move_to_active_space` + `full_screen_auxiliary`,
-/// deliberately NOT `can_join_all_spaces`). That way the shield attaches to
-/// the disallowed app's full-screen Space instead of riding back onto the
-/// user's Desktop Space when they swipe away.
+#[allow(deprecated)] // cocoa crate; objc2 migration is separate work
+fn show_without_animation(window: &tauri::WebviewWindow) {
+    use objc::{msg_send, sel, sel_impl};
+    // NSWindowAnimationBehaviorNone
+    const NONE: isize = 2;
+    if let Ok(ns_window) = window.ns_window() {
+        let ns_window = ns_window as cocoa::base::id;
+        let _: () = unsafe { msg_send![ns_window, setAnimationBehavior: NONE] };
+    }
+}
+
+/// Turn the cover into a panel that may sit in another app's full-screen Space
+/// and stays in the one it was put in.
 fn configure_shield_panel(window: &tauri::WebviewWindow) {
     use tauri_nspanel::{
         objc2_app_kit::NSWindowStyleMask, CollectionBehavior, PanelLevel, WebviewWindowExt,
@@ -465,69 +495,23 @@ fn configure_shield_panel(window: &tauri::WebviewWindow) {
             panel.set_style_mask(NSWindowStyleMask::NonactivatingPanel);
             panel.set_level(PanelLevel::Floating.value());
             panel.set_collection_behavior(
+                // Managed: a floating panel else counts as passing, and macOS
+                // takes it out of the Space when the user slides away.
                 CollectionBehavior::new()
-                    .move_to_active_space()
+                    .managed()
                     .full_screen_auxiliary()
                     .ignores_cycle()
                     .into(),
             );
-            // Never shown from here: `show_shield_windows` is the one place
-            // that decides whether the cover may appear and take the keyboard.
+            // Panels hide while their app is not the active one. A cover that
+            // did would be gone from its Space when the user slides back.
+            panel.set_hides_on_deactivate(false);
+            // Up at once, without the usual fade and zoom.
+            show_without_animation(&target);
             panel.hide();
         }
         Err(e) => {
             log::warn!("allow_shield: failed to convert window to AllowShieldPanel: {e:?}");
-        }
-    });
-}
-
-/// Show the cover: place it, put it in front, and give it the keyboard.
-/// Everything is decided and done in one step on the main thread, at the
-/// moment it happens, because the sweep that asked ran a little earlier.
-fn show_shield_windows(app: &AppHandle) {
-    use tauri_nspanel::ManagerExt;
-
-    let handle = app.clone();
-    let _ = app.run_on_main_thread(move || {
-        let (covered, display) = match runtime().lock() {
-            Ok(g) => (g.tracker.active_pid, g.display.map(|(_, d)| d)),
-            Err(_) => return,
-        };
-        if !should_show(covered, crate::app_watcher::frontmost_pid()) {
-            return;
-        }
-        let Some(window) = handle.get_webview_window(SHIELD_LABEL) else {
-            return;
-        };
-        if let Some(display) = display {
-            fit_to_display(&window, display);
-        }
-        if let Ok(panel) = handle.get_webview_panel(SHIELD_LABEL) {
-            panel.order_front_regardless();
-            panel.make_key_window();
-        } else {
-            // Not a panel (the conversion failed).
-            let _ = window.show();
-        }
-    });
-}
-
-/// Hide (never destroy) the cover window, so the shield
-/// never lingers on a full-screen Space you left or in Mission Control.
-/// Destroying a window swizzled into an `NSPanel` via `tauri_nspanel::to_panel`
-/// triggers an uncaught AppKit/ObjC exception during event-loop teardown.
-fn hide_shield_windows(app: &AppHandle) {
-    use tauri_nspanel::ManagerExt;
-
-    if let Ok(mut g) = runtime().lock() {
-        g.maybe_shown = false;
-    }
-    let handle = app.clone();
-    let _ = app.run_on_main_thread(move || {
-        if let Ok(panel) = handle.get_webview_panel(SHIELD_LABEL) {
-            panel.hide();
-        } else if let Some(win) = handle.get_webview_window(SHIELD_LABEL) {
-            let _ = win.hide();
         }
     });
 }
@@ -537,58 +521,155 @@ mod tests {
     use super::*;
     use serde_json::json;
 
-    #[test]
-    fn a_full_screen_app_is_covered_at_once_and_uncovered_when_focus_leaves() {
-        let mut tracker = ShieldTracker::default();
-        assert_eq!(tracker.on_fullscreen_frontmost(42), ShieldDecision::Show);
-        assert!(tracker.is_active());
-        // Later sweeps do not redraw or re-read the saved data.
-        assert_eq!(tracker.on_fullscreen_frontmost(42), ShieldDecision::Keep);
-        // Another full-screen app takes over: the cover is updated for it.
-        assert_eq!(tracker.on_fullscreen_frontmost(43), ShieldDecision::Show);
-        assert_eq!(tracker.on_fullscreen_frontmost(43), ShieldDecision::Keep);
-        // Only the app it is up for counts as covered.
-        assert!(tracker.is_covering(43));
-        assert!(!tracker.is_covering(42));
-        // Focus leaves: the cover comes down, once.
-        assert!(tracker.on_clear());
-        assert!(!tracker.is_covering(43));
-        assert!(!tracker.is_active());
-        assert!(!tracker.on_clear());
+    const LAPTOP: (u32, DisplayRect) = (1, (0.0, 0.0, 1728.0, 1117.0));
+    const EXTERNAL: (u32, DisplayRect) = (3, (-284.0, -1080.0, 1920.0, 1080.0));
+
+    fn window(
+        number: i64,
+        pid: u32,
+        display: (u32, DisplayRect),
+        frame: DisplayRect,
+    ) -> FullscreenWindow {
+        FullscreenWindow {
+            number,
+            pid,
+            display,
+            frame,
+        }
+    }
+
+    /// Apps up to 99 are blocked.
+    fn blocked(pid: u32) -> Option<(String, PathBuf, bool)> {
+        (pid < 100).then(|| {
+            (
+                format!("App {pid}"),
+                PathBuf::from(format!("/Applications/App {pid}.app")),
+                true,
+            )
+        })
+    }
+
+    fn frames(windows: &[FullscreenWindow]) -> Vec<(u32, DisplayRect)> {
+        covers_for(windows, blocked)
+            .into_iter()
+            .map(|cover| (cover.pid, cover.frame))
+            .collect()
     }
 
     #[test]
-    fn the_cover_never_goes_on_another_apps_display() {
-        let a = (0.0, 0.0, 1440.0, 900.0);
-        let b = (1440.0, 0.0, 1920.0, 1080.0);
-        // Seen: that display.
-        assert_eq!(cover_display(None, 1, Some(b)), Some((1, b)));
-        // Same app, display unknown this sweep: keep its own.
-        assert_eq!(cover_display(Some((1, b)), 1, None), Some((1, b)));
-        // Another app with an unknown display does not inherit app 1's.
-        assert_eq!(cover_display(Some((1, b)), 2, None), None);
-        assert_eq!(cover_display(Some((1, b)), 2, Some(a)), Some((2, a)));
+    fn every_blocked_app_in_full_screen_gets_a_cover_of_its_own() {
+        // Below the notch on the laptop; the cover takes the whole height.
+        let on_laptop = window(1, 7, LAPTOP, (0.0, 33.0, 1728.0, 1084.0));
+        let on_external = window(2, 8, EXTERNAL, EXTERNAL.1);
+        let mut both = frames(&[on_laptop, on_external]);
+        both.sort_by_key(|(pid, _)| *pid);
+        assert_eq!(both, vec![(7, LAPTOP.1), (8, EXTERNAL.1)]);
+
+        let allowed = window(3, 100, EXTERNAL, EXTERNAL.1);
+        assert_eq!(frames(&[on_laptop, allowed]), vec![(7, LAPTOP.1)]);
     }
 
     #[test]
-    fn a_show_that_did_not_happen_is_asked_for_again() {
-        let mut tracker = ShieldTracker::default();
-        assert_eq!(tracker.on_fullscreen_frontmost(7), ShieldDecision::Show);
-        // The window could not be shown. Without this the tracker answers
-        // `Keep` from here on and the app stays uncovered.
-        tracker.on_show_failed();
-        assert!(!tracker.is_active());
-        assert_eq!(tracker.on_fullscreen_frontmost(7), ShieldDecision::Show);
+    fn in_split_view_only_the_blocked_half_is_covered() {
+        let left = window(1, 7, LAPTOP, (0.0, 33.0, 860.0, 1084.0));
+        let right = window(2, 100, LAPTOP, (868.0, 33.0, 860.0, 1084.0));
+        assert_eq!(frames(&[left, right]), vec![(7, (0.0, 0.0, 860.0, 1117.0))]);
     }
 
     #[test]
-    fn the_cover_is_shown_only_over_the_app_it_covers() {
-        assert!(should_show(Some(7), Some(7)));
-        // The user moved on between the sweep and the show: nothing appears
-        // over the allowed app or the desktop they are on now.
-        assert!(!should_show(Some(7), Some(8)));
-        assert!(!should_show(Some(7), None));
-        assert!(!should_show(None, Some(7)));
+    fn a_dialog_over_a_covered_window_needs_no_cover_of_its_own() {
+        let main = window(1, 7, LAPTOP, (0.0, 33.0, 1728.0, 1084.0));
+        let dialog = window(2, 7, LAPTOP, (500.0, 300.0, 600.0, 400.0));
+        assert_eq!(frames(&[dialog, main]), vec![(7, LAPTOP.1)]);
+    }
+
+    fn in_view(windows: &[FullscreenWindow]) -> Vec<(Cover, String)> {
+        covers_for(windows, blocked)
+            .into_iter()
+            .map(|cover| (cover, String::new()))
+            .collect()
+    }
+
+    /// One cover, up over app 7 on the laptop as window 50.
+    fn one_cover_up(now: Instant) -> Vec<Placed> {
+        let app = window(1, 7, LAPTOP, (0.0, 33.0, 1728.0, 1084.0));
+        let mut placed = reconcile(Vec::new(), in_view(&[app]), &InView::default(), now, |_| {
+            true
+        });
+        assert_eq!(placed.len(), 1);
+        placed[0].own = Some(50);
+        placed
+    }
+
+    fn screen(own: &[(i64, DisplayRect)], sliding: &[u32]) -> InView {
+        InView {
+            own: own.iter().copied().collect(),
+            sliding: sliding.iter().copied().collect(),
+            ..InView::default()
+        }
+    }
+
+    #[test]
+    fn a_cover_stays_in_its_space_while_that_is_out_of_view() {
+        let start = Instant::now();
+        let mut placed = one_cover_up(start);
+        // The slide, its last moment (the app is off the list already, the
+        // cover not yet), and then a long time on another Space.
+        let steps = [
+            (0, screen(&[(50, (400.0, 0.0, 1728.0, 1117.0))], &[1])),
+            (3000, screen(&[(50, (1747.0, 0.0, 1728.0, 1117.0))], &[1])),
+            (3100, screen(&[(50, LAPTOP.1)], &[])),
+            (3200, screen(&[], &[])),
+            (60_000, screen(&[], &[])),
+        ];
+        for (ms, screen) in steps {
+            let now = start + Duration::from_millis(ms);
+            placed = reconcile(placed, Vec::new(), &screen, now, |_| true);
+            assert_eq!(placed.len(), 1, "after {ms} ms");
+            assert_eq!(placed[0].own, Some(50));
+        }
+        assert!(!placed[0].in_view && placed[0].alone_since.is_none());
+    }
+
+    #[test]
+    fn a_cover_left_alone_on_a_desktop_goes() {
+        let start = Instant::now();
+        let alone = screen(&[(50, LAPTOP.1)], &[]);
+        let placed = reconcile(one_cover_up(start), Vec::new(), &alone, start, |_| true);
+        assert_eq!(placed.len(), 1);
+        let later = start + ALONE_LIMIT;
+        assert!(reconcile(placed, Vec::new(), &alone, later, |_| true).is_empty());
+    }
+
+    #[test]
+    fn a_cover_goes_at_once_when_its_app_quits_or_is_no_longer_blocked() {
+        let now = Instant::now();
+        for screen in [screen(&[(50, LAPTOP.1)], &[]), screen(&[], &[])] {
+            let placed = reconcile(one_cover_up(now), Vec::new(), &screen, now, |_| false);
+            assert!(placed.is_empty());
+        }
+    }
+
+    #[test]
+    fn a_second_app_takes_a_free_window_and_leaves_the_first_alone() {
+        let now = Instant::now();
+        let first = window(1, 7, LAPTOP, (0.0, 33.0, 1728.0, 1084.0));
+        let second = window(2, 8, EXTERNAL, EXTERNAL.1);
+        let up = screen(&[(50, LAPTOP.1)], &[]);
+        let placed = reconcile(
+            one_cover_up(now),
+            in_view(&[first, second]),
+            &up,
+            now,
+            |_| true,
+        );
+        let slots: Vec<_> = placed.iter().map(|p| (p.slot, p.own)).collect();
+        assert_eq!(slots, vec![(0, Some(50)), (1, None)]);
+        assert!(is_at_its_place(&placed[0], &up));
+        assert!(!is_at_its_place(&placed[1], &up));
+        // The display got another size: the cover has to be fitted again.
+        let resized = screen(&[(50, (0.0, 0.0, 1470.0, 956.0))], &[]);
+        assert!(!is_at_its_place(&placed[0], &resized));
     }
 
     fn page_for(tag: &str, data: Option<serde_json::Value>, app: &str, named: bool) -> String {

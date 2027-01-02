@@ -455,6 +455,7 @@ For the overlap check, choose an allowed app that can safely close.
 - [ ] Stop the space and repeat with natural expiry. Windows put away by Blocker return with their contents intact. Independently hidden or minimised windows stay put. Apps remain usable afterwards.
 - [ ] While Allow is active, explicitly block one allowed app. Only that app gets a quit warning and the 30-second countdown after acknowledgement. The other allowed app stays usable and the excluded app stays running.
 - [ ] Blocker and protected system apps remain available. On macOS, check a non-allowed full-screen app is covered and becomes usable again on release.
+- [ ] macOS, two displays, a blocked app in full screen on each, and Blocker's window open: both are covered whichever display you click. Slide each away and back; the app never shows, not even during the slide. Open Spotlight over a cover and type for a few seconds: it keeps the text. Put a blocked and an allowed app side by side in Split View: only the blocked half is covered and you can type in the other.
 
 The **Live desktop enforcement** workflow also checks fresh launches,
 overlapping spaces and an app hidden or minimised before the session.
