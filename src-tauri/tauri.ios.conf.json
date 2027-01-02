@@ -6,7 +6,12 @@
             "developmentTeam": "JD647S9RT6"
         },
         "externalBin": [],
-        "resources": []
+        "resources": [
+            "licences/LICENSE.txt",
+            "licences/OFL-SchibstedGrotesk.txt",
+            "licences/lucide-LICENSE.txt",
+            "licences/tabler-LICENSE.txt"
+        ]
     },
     "build": {
         "beforeBuildCommand": "pnpm vite:build"

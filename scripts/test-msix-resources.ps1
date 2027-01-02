@@ -20,6 +20,7 @@ try {
     $Stage = Join-Path $TestRoot 'package with spaces'
     New-Item -ItemType Directory -Path (Join-Path $Fixture 'src-tauri') -Force | Out-Null
     Copy-Item -LiteralPath (Join-Path $ProjectRoot 'src-tauri/blocked') -Destination (Join-Path $Fixture 'src-tauri') -Recurse
+    Copy-Item -LiteralPath (Join-Path $ProjectRoot 'src-tauri/licences') -Destination (Join-Path $Fixture 'src-tauri') -Recurse
     Copy-Item -LiteralPath (Join-Path $ProjectRoot 'src-tauri/tauri.conf.json') -Destination (Join-Path $Fixture 'src-tauri')
 
     # No release/resources directory exists: exercise the exact staging script
@@ -32,6 +33,9 @@ try {
         if (-not (Test-SameFile $source $dest)) {
             throw "Wrong contents: $dest"
         }
+    }
+    if (-not (Test-Path -LiteralPath (Join-Path $Stage 'licences/LICENSE.txt') -PathType Leaf)) {
+        throw 'The licence text must ship in the package'
     }
     if (Test-Path -LiteralPath (Join-Path $Stage 'resources/blocked')) { throw 'Resources staged one directory too deep' }
     Write-Host 'PASS: all runtime assets staged beside the executable, with matching hashes'

@@ -1,7 +1,8 @@
 [package]
 name = "tauri-plugin-screentime"
 version = "0.1.0"
-authors = [ "You" ]
+authors = [ "Centre for Digital Habits <team@digitalhabits.org>" ]
+license = "GPL-3.0-only"
 description = ""
 edition = "2021"
 rust-version = "1.77.2"

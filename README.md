@@ -63,3 +63,16 @@ You can [report a problem or suggest an improvement](https://github.com/digitalh
 The Android app is developed separately in [digitalhabits/dh-blocker-android](https://github.com/digitalhabits/dh-blocker-android).
 
 See the [developer guide](DEVELOPMENT.md) for local setup and builds, the [architecture guide](architecture.md) for implementation details, and the [testing guide](testing.md) for checks and test instructions.
+
+## Contributing
+
+Issues and pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md)
+first: we ask you to accept a short contributor agreement.
+
+## Licence
+
+Copyright © Centre for Digital Habits CIC and contributors.
+
+The code is licensed under the GNU General Public License, version 3 only
+(`GPL-3.0-only`). See [`LICENSE`](LICENSE). The licence does not cover our name,
+logos and icons, or those of others. See [`NOTICE.md`](NOTICE.md).
