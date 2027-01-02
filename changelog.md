@@ -66,6 +66,8 @@ plus platform-relevant tags; strips markdown).
   browser if blocking is bypassed” right away.
 - On desktop and iPad, the Week Schedule is now folded away. Click its title
   to open it. It stays the way you left it.
+- On desktop and iPad, the list of Focus Spaces now fills the window while the
+  Week Schedule is folded away, also while you edit one.
 - [desktop] The “Finish setting up your browsers” reminder no longer appears
   just because closing browsers that bypass blocking is turned off. You can
   still turn it on in Settings.
