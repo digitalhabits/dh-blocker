@@ -341,7 +341,7 @@ fn is_allow_mode_exempt(proc_name: &str, proc_exe: Option<&std::path::Path>) -> 
     }
     ALLOW_MODE_NEVER_CLOSE
         .iter()
-        .any(|label| process_matches_app_label(label, proc_name, proc_exe))
+        .any(|label| app_is_let_through(label, proc_name, proc_exe))
 }
 
 #[cfg(target_os = "macos")]
@@ -596,7 +596,69 @@ fn process_is_allowed(
 ) -> bool {
     allowed
         .iter()
-        .any(|label| process_matches_app_label(label, proc_name, proc_exe))
+        .any(|label| app_is_let_through(label, proc_name, proc_exe))
+}
+
+/// `process_matches_app_label`, for letting an app through. Renaming an app to
+/// an allowed one in Finder must not open it (#365).
+fn app_is_let_through(label: &str, proc_name: &str, proc_exe: Option<&std::path::Path>) -> bool {
+    process_matches_app_label(label, proc_name, proc_exe)
+        && !proc_exe.is_some_and(|exe| only_the_file_name_matches(label, exe))
+}
+
+/// Whether `label` is what the `.app` around `exe` is called in Finder, but not
+/// what the app calls itself in its Info.plist. Text added after its own name
+/// is fine, as in "PyCharm 2026.1" or "Notes copy".
+///
+/// Failure direction: an app whose own names cannot be read is let through, so
+/// an allowed app is never hidden over a file we could not open.
+#[cfg(target_os = "macos")]
+fn only_the_file_name_matches(label: &str, exe: &std::path::Path) -> bool {
+    let label = strip_invisible_marks(label);
+    if exe_file_name_matches_label(&label, Some(exe)) {
+        return false;
+    }
+    let Some(bundle) = exe.ancestors().find(|path| {
+        path.extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("app"))
+            && path
+                .file_stem()
+                .and_then(std::ffi::OsStr::to_str)
+                .is_some_and(|stem| strip_invisible_marks(stem).eq_ignore_ascii_case(&label))
+    }) else {
+        return false;
+    };
+    own_app_names(bundle).is_some_and(|names| !is_own_app_name(&label, &names))
+}
+
+#[cfg(not(target_os = "macos"))]
+fn only_the_file_name_matches(_label: &str, _exe: &std::path::Path) -> bool {
+    false
+}
+
+/// What the `.app` at `bundle` calls itself, which renaming it in Finder does
+/// not change. `None` when that cannot be read.
+#[cfg(target_os = "macos")]
+pub(crate) fn own_app_names(bundle: &std::path::Path) -> Option<Vec<String>> {
+    let info = plist::Value::from_file(bundle.join("Contents/Info.plist")).ok()?;
+    let info = info.as_dictionary()?;
+    let names: Vec<String> = ["CFBundleExecutable", "CFBundleName", "CFBundleDisplayName"]
+        .iter()
+        .filter_map(|key| info.get(key)?.as_string())
+        .map(|name| strip_invisible_marks(name).into_owned())
+        .filter(|name| !name.is_empty())
+        .collect();
+    (!names.is_empty()).then_some(names)
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn is_own_app_name(label: &str, own_names: &[String]) -> bool {
+    own_names.iter().any(|name| {
+        label
+            .get(..name.len())
+            .is_some_and(|start| start.eq_ignore_ascii_case(name))
+            && !label[name.len()..].starts_with(char::is_alphanumeric)
+    })
 }
 
 /// Whether an executable, or an `.app` itself, lies inside a second `.app`.

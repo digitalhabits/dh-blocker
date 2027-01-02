@@ -126,6 +126,99 @@ fn bundle_path_match_does_not_fire_on_a_longer_bundle_name() {
     assert!(!process_matches_app_label("Code", "Codex", Some(exe)));
 }
 
+/// A folder that is removed again when the test ends.
+#[cfg(target_os = "macos")]
+struct TestFolder(std::path::PathBuf);
+
+#[cfg(target_os = "macos")]
+impl TestFolder {
+    fn new(name: &str) -> Self {
+        let path = std::env::temp_dir().join(format!("redd-{name}-{}", std::process::id()));
+        std::fs::create_dir_all(&path).unwrap();
+        Self(path)
+    }
+}
+
+#[cfg(target_os = "macos")]
+impl Drop for TestFolder {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// An `.app` on disk, called `file_name` in Finder and `own_name` inside.
+/// Returns its executable.
+#[cfg(target_os = "macos")]
+fn app_on_disk(
+    folder: &std::path::Path,
+    file_name: &str,
+    own_name: &str,
+    executable: &str,
+) -> std::path::PathBuf {
+    let contents = folder.join(format!("{file_name}.app/Contents"));
+    std::fs::create_dir_all(contents.join("MacOS")).unwrap();
+    let mut info = plist::Dictionary::new();
+    info.insert("CFBundleName".into(), own_name.into());
+    info.insert("CFBundleExecutable".into(), executable.into());
+    plist::Value::Dictionary(info)
+        .to_file_xml(contents.join("Info.plist"))
+        .unwrap();
+    contents.join("MacOS").join(executable)
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn renaming_an_app_to_an_allowed_one_does_not_allow_it() {
+    // Regression for #365.
+    let folder = TestFolder::new("renamed");
+    let exe = app_on_disk(&folder.0, "Notes", "Notion", "Notion");
+    let allowed = ["Notes".to_string()];
+    assert!(!process_is_allowed(&allowed, "Notion", Some(&exe)));
+    // An app without a display name is reported by its file name.
+    assert!(!process_is_allowed(&allowed, "Notes", Some(&exe)));
+    // A helper inside the renamed app.
+    let helper = folder
+        .0
+        .join("Notes.app/Contents/Frameworks/Notion Helper.app/Contents/MacOS/Notion Helper");
+    assert!(!process_is_allowed(
+        &allowed,
+        "Notion Helper",
+        Some(&helper)
+    ));
+    // Nor does naming it after an app that allow mode always leaves alone.
+    let exe = app_on_disk(&folder.0, "Installer", "Notion", "Notion");
+    assert!(!is_allow_mode_exempt("Notion", Some(&exe)));
+    // A block by the name it goes by still holds.
+    assert!(process_matches_blocked("Installer", "Notion", Some(&exe)));
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn an_allowed_app_stays_allowed_by_any_of_its_own_names() {
+    let folder = TestFolder::new("own-names");
+    let allows = |label: &str, name: &str, exe: &std::path::Path| {
+        process_is_allowed(&[label.to_string()], name, Some(exe))
+    };
+    let studio = app_on_disk(&folder.0, "Android Studio", "Android Studio", "studio");
+    assert!(allows("Android Studio", "studio", &studio));
+    assert!(allows("studio", "Android Studio", &studio));
+    // Renamed by its owner, it is still the app they allowed.
+    let renamed = app_on_disk(&folder.0, "Work", "Android Studio", "studio");
+    assert!(allows("studio", "Android Studio", &renamed));
+    assert!(allows("Android Studio", "Android Studio", &renamed));
+    // A version after the name, and a name in the user's language.
+    let versioned = app_on_disk(&folder.0, "PyCharm 2026.1", "PyCharm", "pycharm");
+    assert!(allows("PyCharm 2026.1", "PyCharm", &versioned));
+    let notes = app_on_disk(&folder.0, "Notes", "Notes", "Notes");
+    assert!(allows("Noter", "Noter", &notes));
+    // Only whole names count.
+    let mail = app_on_disk(&folder.0, "Mailspring", "Mail", "Mail");
+    assert!(!allows("Mailspring", "Mail", &mail));
+    // Its own names cannot be read.
+    let unreadable = folder.0.join("Unknown.app/Contents/MacOS/x");
+    assert!(allows("Unknown", "x", &unreadable));
+}
+
 #[test]
 fn label_matches_executable_filename_when_display_name_differs() {
     // Regression for #296: the macOS app picker stores CFBundleExecutable
