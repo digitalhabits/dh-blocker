@@ -732,18 +732,17 @@ pub fn derive_allowed_apps(data_path: &std::path::Path) -> Vec<String> {
         .collect()
 }
 
-/// What the allowed apps call themselves, as (app, name inside), for the apps
-/// where that was saved when they were picked (Windows, `appOwnNames`).
-pub fn derive_allowed_own_names(data_path: &std::path::Path) -> Vec<(String, String)> {
+/// What the apps in the spaces that are on call themselves, as (app, name
+/// inside), for the apps where that was saved when they were picked (Windows,
+/// `appOwnNames`). An empty name is an app known to have none.
+pub fn derive_saved_own_names(data_path: &std::path::Path) -> Vec<(String, String)> {
     let Some(data) = crate::data_cache::read(data_path) else {
         return vec![];
     };
     let blocks = derive_payload(data_path).1;
     let is_on = |space: &Value| {
-        blocks.iter().any(|block| {
-            blocklist_mode_is_allowlist(&block.mode)
-                && space["id"].as_str() == Some(&block.blocklist_id)
-        })
+        let id = space["id"].as_str();
+        blocks.iter().any(|block| id == Some(&block.blocklist_id))
     };
     let spaces = data["blocklists"].as_array().into_iter().flatten();
     spaces

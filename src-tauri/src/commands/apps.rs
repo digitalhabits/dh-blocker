@@ -9,7 +9,8 @@ pub struct InstalledApp {
     pub process_name: String,
     /// Where it is installed, shown so that similar apps can be told apart
     pub path: String,
-    /// What the app calls itself inside its file, if it says (Windows only)
+    /// What the app calls itself inside its file (Windows only). Empty when it
+    /// does not say, and left out when the file could not be read.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub own_name: Option<String>,
 }
@@ -23,8 +24,8 @@ pub struct PickedApp {
     pub own_name: Option<String>,
 }
 
-/// What the app at `path` calls itself, saved with it so that another app
-/// cannot pass as it by taking its file name.
+/// What the app at `path` calls itself, saved with it so that it is known
+/// after a rename, and no other app passes as it by taking its file name.
 fn own_name_of(_path: &std::path::Path) -> Option<String> {
     #[cfg(target_os = "windows")]
     return crate::app_watcher::own_name_to_save(_path);
@@ -81,7 +82,7 @@ pub async fn open_app_picker(app: tauri::AppHandle) -> Result<Vec<PickedApp>, St
 /// The name to save for an app chosen in the file dialog: what it is called
 /// there. On macOS only if the app calls itself that too, since allow mode does
 /// not trust other file names. Visual Studio Code.app calls itself "Code".
-/// Windows likewise, for an .exe that clearly calls itself something else.
+/// Windows saves that beside the file name instead (`own_name_of`).
 fn picked_app_name(path: &std::path::Path) -> String {
     let name = path.file_stem().unwrap_or(path.as_os_str());
     let name = name.to_string_lossy().into_owned();
@@ -91,8 +92,6 @@ fn picked_app_name(path: &std::path::Path) -> String {
     {
         return macos_bundle_executable(path).unwrap_or(name);
     }
-    #[cfg(target_os = "windows")]
-    let name = crate::app_watcher::name_to_save(path).unwrap_or(name);
     name
 }
 
@@ -504,7 +503,7 @@ mod windows_tests {
     use super::*;
 
     #[test]
-    fn a_renamed_exe_is_saved_by_the_name_it_calls_itself() {
+    fn a_picked_exe_keeps_its_file_name_beside_what_it_calls_itself() {
         let folder = std::env::temp_dir().join(format!("redd-picked-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         let charmap = std::path::Path::new(&std::env::var_os("SystemRoot").unwrap())
@@ -512,14 +511,17 @@ mod windows_tests {
         let picked = |file_name: &str| {
             let exe = folder.join(file_name);
             std::fs::copy(&charmap, &exe).unwrap();
-            picked_app_name(&exe)
+            (picked_app_name(&exe), own_name_of(&exe))
         };
         let renamed = picked("work.exe");
-        let same_app = picked("charmap-arm64.exe");
-        let unreadable = picked_app_name(&folder.join("Unknown.exe"));
+        let nameless = folder.join("plain.exe");
+        std::fs::write(&nameless, "no version info").unwrap();
+        let nameless = own_name_of(&nameless);
+        let unreadable = own_name_of(&folder.join("Unknown.exe"));
         std::fs::remove_dir_all(&folder).unwrap();
-        assert_eq!(renamed, "charmap");
-        assert_eq!(same_app, "charmap-arm64");
-        assert_eq!(unreadable, "Unknown");
+        assert_eq!(renamed.0, "work");
+        assert_eq!(renamed.1.unwrap().to_lowercase(), "charmap");
+        assert_eq!(nameless.as_deref(), Some(""));
+        assert_eq!(unreadable, None);
     }
 }

@@ -271,15 +271,12 @@ fn renaming_a_blocked_exe_does_not_unblock_it() {
 
 #[cfg(target_os = "windows")]
 #[test]
-fn renaming_an_exe_to_an_allowed_one_does_not_allow_it() {
+fn an_allowed_app_we_know_nothing_about_goes_by_its_file_name() {
+    // Typed by hand, or in a space from before #365: never hide it by mistake.
     let folder = TestFolder::new("allowed-exe");
     for (label, file_name) in [("notepad", "notepad.exe"), ("Microsoft Outlook", "olk.exe")] {
         let exe = renamed_charmap(&folder, file_name);
-        assert_eq!(
-            origin_of(&[], &[label], &exe),
-            Some(EntryOrigin::Allowlist),
-            "{file_name}"
-        );
+        assert_eq!(origin_of(&[], &[label], &exe), None, "{file_name}");
     }
 }
 
@@ -370,7 +367,7 @@ fn an_allowed_exe_is_not_hidden_over_an_odd_original_name() {
 
 #[cfg(target_os = "windows")]
 #[test]
-fn an_exe_without_a_name_cannot_pass_as_an_app_that_has_one() {
+fn another_app_cannot_pass_as_a_picked_one_by_its_file_name() {
     // No other test uses these labels: what is saved is shared by all tests.
     let folder = TestFolder::new("nameless-exe");
     let nameless = |file_name: &str| {
@@ -382,7 +379,22 @@ fn an_exe_without_a_name_cannot_pass_as_an_app_that_has_one() {
         ("Known365".to_string(), "Known365".to_string()),
         ("odd365".to_string(), "charmap".to_string()),
         ("msinfo32".to_string(), "msinfo32".to_string()),
+        ("plain365".to_string(), String::new()),
     ]);
+    // An app with another name inside, whether the picked one had a name or not.
+    for (label, file_name) in [("Known365", "known365.exe"), ("plain365", "plain365.exe")] {
+        let exe = renamed_charmap(&folder, file_name);
+        assert_eq!(
+            origin_of(&[], &[label], &exe),
+            Some(EntryOrigin::Allowlist),
+            "{file_name}"
+        );
+    }
+    // The picked app without a name.
+    assert_eq!(
+        origin_of(&[], &["plain365"], &nameless("plain365.exe")),
+        None
+    );
     assert_eq!(
         origin_of(&[], &["Known365"], &nameless("known365.exe")),
         Some(EntryOrigin::Allowlist)
@@ -405,6 +417,11 @@ fn an_exe_without_a_name_cannot_pass_as_an_app_that_has_one() {
     // The app that was picked, under any file name.
     let exe = renamed_charmap(&folder, "work365.exe");
     assert_eq!(origin_of(&[], &["odd365"], &exe), None);
+    assert_eq!(
+        origin_of(&["odd365"], &[], &exe),
+        Some(EntryOrigin::Blocklist)
+    );
+    assert_eq!(origin_of(&["Known365"], &[], &exe), None);
 }
 
 #[cfg(target_os = "windows")]

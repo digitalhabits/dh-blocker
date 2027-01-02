@@ -24,16 +24,17 @@ export function canOfferTypedAppName(filter, installedApps = []) {
 }
 
 /** What to save beside a space's apps: what each calls itself inside its .exe,
- *  which renaming does not change. Only Windows apps that say so have one; an
- *  app picked since launch replaces what `saved` (the space so far) has.
- *  Left out when empty, and from exported files: an app on another computer
- *  may call itself something else. */
+ *  which renaming does not change. Empty for an app that does not say, and left
+ *  out when unknown: typed names, and every app on other platforms. An app
+ *  picked since launch replaces what `saved` (the space so far) has. Exported
+ *  files leave these out: an app on another computer may call itself something
+ *  else. */
 export function appOwnNamesToSave(apps, saved = {}) {
     const names = {};
     for (const app of apps) {
         const picked = state.pickedAppOwnNames[app.toLowerCase()];
         const name = picked === undefined ? saved?.[app] : picked;
-        if (name) names[app] = name;
+        if (typeof name === 'string') names[app] = name;
     }
     return Object.keys(names).length > 0 ? names : undefined;
 }

@@ -131,7 +131,7 @@ pub fn list_pending_blocking_warnings() -> Vec<app_watcher::PendingBlockingWarni
 /// Only Windows saves and uses what an app calls itself.
 fn sync_saved_own_names(_data_path: &std::path::Path) {
     #[cfg(target_os = "windows")]
-    app_watcher::set_saved_own_names(crate::native_host::derive_allowed_own_names(_data_path));
+    app_watcher::set_saved_own_names(crate::native_host::derive_saved_own_names(_data_path));
 }
 
 /// Re-read `redd-block-data.json` and push the effective blocked/allowed

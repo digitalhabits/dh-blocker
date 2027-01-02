@@ -644,16 +644,19 @@ fn find_blocked<'a>(
         .or_else(|| find_by_own_name(blocked, proc_exe))
 }
 
-/// The one of `labels` that the app calls itself, whatever its file is called.
+/// The one of `labels` that the app calls itself, or that called itself the
+/// same when it was picked, whatever its file is called.
 #[cfg(target_os = "windows")]
 fn find_by_own_name<'a>(labels: &'a [String], exe: Option<&Path>) -> Option<&'a String> {
     if labels.is_empty() {
         return None;
     }
     let own_name = windows_names::own_name(exe?)?;
-    labels
-        .iter()
-        .find(|label| process_matches_app_label(label, &own_name, None))
+    labels.iter().find(|label| {
+        process_matches_app_label(label, &own_name, None)
+            || windows_names::saved_name(label)
+                .is_some_and(|saved| saved.eq_ignore_ascii_case(&own_name))
+    })
 }
 
 #[cfg(not(target_os = "windows"))]
@@ -673,22 +676,6 @@ fn process_is_allowed(
         .iter()
         .any(|label| app_is_let_through(label, proc_name, proc_exe))
         || find_by_own_name(allowed, proc_exe).is_some()
-        || is_a_picked_app(allowed, proc_exe)
-}
-
-/// Whether the app calls itself what an allowed app did when it was picked.
-#[cfg(target_os = "windows")]
-fn is_a_picked_app(allowed: &[String], exe: Option<&Path>) -> bool {
-    exe.and_then(windows_names::own_name).is_some_and(|own| {
-        allowed.iter().any(|label| {
-            windows_names::saved_name(label).is_some_and(|saved| saved.eq_ignore_ascii_case(&own))
-        })
-    })
-}
-
-#[cfg(not(target_os = "windows"))]
-fn is_a_picked_app(_allowed: &[String], _exe: Option<&std::path::Path>) -> bool {
-    false
 }
 
 /// `process_matches_app_label`, for letting an app through. Renaming an app to
@@ -723,36 +710,30 @@ fn only_the_file_name_matches(label: &str, exe: &std::path::Path) -> bool {
     own_app_names(bundle).is_some_and(|names| !is_own_app_name(&label, &names))
 }
 
-/// The name to save for the program in `exe`: its file name, or what it calls
-/// itself when that is something else, since allow mode does not trust a file
-/// name then.
-#[cfg(target_os = "windows")]
-pub(crate) fn name_to_save(exe: &Path) -> Option<String> {
-    if windows_names::is_renamed(exe) {
-        return windows_names::own_name(exe);
-    }
-    Some(exe.file_stem()?.to_string_lossy().into_owned())
-}
-
-/// What the app in `exe` calls itself, to save with a picked app.
+/// What the app in `exe` calls itself, to save with a picked app. Empty when
+/// it does not say, and `None` when the file cannot be read.
 #[cfg(target_os = "windows")]
 pub(crate) fn own_name_to_save(exe: &Path) -> Option<String> {
     windows_names::name_inside(exe)
 }
 
-/// Replace what the allowed apps are known to call themselves.
+/// Replace what the picked apps are known to call themselves.
 #[cfg(target_os = "windows")]
 pub(crate) fn set_saved_own_names(names: Vec<(String, String)>) {
     windows_names::set_saved_names(names);
 }
 
 /// Whether the file name is all that `exe` has in common with the allowed app
-/// `label`. That app may be known to have a name inside; then a file without
-/// one is not it.
+/// `label`, going by what was saved when that app was picked.
+///
+/// Failure direction: when nothing was saved (an older space, a typed name, a
+/// list from another computer) the file name is enough. That leaves a rename
+/// open there, but never hides an allowed app by mistake.
 #[cfg(target_os = "windows")]
 fn only_the_file_name_matches(label: &str, exe: &std::path::Path) -> bool {
-    windows_names::is_renamed(exe)
-        || (windows_names::saved_name(label).is_some() && windows_names::says_nothing(exe))
+    windows_names::saved_name(label).is_some_and(|saved| {
+        windows_names::is_renamed(exe) || (!saved.is_empty() && windows_names::says_nothing(exe))
+    })
 }
 
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]

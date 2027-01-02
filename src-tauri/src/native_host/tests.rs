@@ -871,7 +871,7 @@ fn open_settings_flag_rides_on_a_full_payload() {
 }
 
 #[test]
-fn saved_own_names_are_read_for_the_allow_spaces_that_are_on() {
+fn saved_own_names_are_read_for_the_spaces_that_are_on() {
     let space = |id: &str, mode: &str| {
         json!({
             "id": id, "name": id, "mode": mode, "websites": [], "apps": [id, "nameless"],
@@ -893,7 +893,8 @@ fn saved_own_names_are_read_for_the_allow_spaces_that_are_on() {
             "schedules": [],
         }),
     );
-    let names = derive_allowed_own_names(&path);
+    let names = derive_saved_own_names(&path);
     let _ = fs::remove_file(&path);
-    assert_eq!(names, vec![("on".to_string(), "on inside".to_string())]);
+    let name = |id: &str| (id.to_string(), format!("{id} inside"));
+    assert_eq!(names, vec![name("on"), name("blocks")]);
 }

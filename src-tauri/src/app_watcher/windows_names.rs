@@ -61,16 +61,17 @@ pub(super) fn own_name(exe: &Path) -> Option<String> {
     if is_in_windows_folder(exe) {
         return None;
     }
-    name_inside(exe)
-}
-
-/// `own_name`, also for the programs of Windows itself.
-pub(super) fn name_inside(exe: &Path) -> Option<String> {
     version_info(exe)?.own_name
 }
 
-/// What the allowed apps called themselves when they were picked, by the name
-/// they are saved under, in lower case.
+/// `own_name`, also for the programs of Windows itself. Empty when there is
+/// none, and `None` when the file cannot be read.
+pub(super) fn name_inside(exe: &Path) -> Option<String> {
+    Some(version_info(exe)?.own_name.unwrap_or_default())
+}
+
+/// What the picked apps called themselves then, by the name they are saved
+/// under, in lower case.
 static SAVED_NAMES: RwLock<Option<HashMap<String, String>>> = RwLock::new(None);
 
 pub(super) fn set_saved_names(names: impl IntoIterator<Item = (String, String)>) {

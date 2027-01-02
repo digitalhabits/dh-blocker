@@ -64,9 +64,8 @@ plus platform-relevant tags; strips markdown).
 - [macos] In an Allow Focus Space, renaming an app to one you allowed no longer
   opens it. If an allowed app is now hidden, choose it again under “Add apps”.
 - [windows] Renaming an app’s .exe file no longer gets it around a block or into
-  an Allow Focus Space, for most apps. If an allowed app is now hidden, choose
-  it again under “Add apps”. For spaces you already have, removing an allowed
-  app and adding it again also keeps out apps that do not say what they are.
+  an Allow Focus Space, for most apps. For Allow Focus Spaces you already have,
+  remove each allowed app and add it again under “Add apps”.
 - On desktop and iPad, the Week Schedule is now folded away. Click its title
   to open it. It stays the way you left it.
 - [desktop] The “Finish setting up your browsers” reminder no longer appears

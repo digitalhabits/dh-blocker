@@ -306,7 +306,8 @@ describe('what an app calls itself (Windows)', () => {
         state.pickedAppOwnNames = {};
         state.installedAppsCache = [
             { display_name: 'Git Bash', process_name: 'git-bash', own_name: 'git' },
-            { display_name: 'Tauri app', process_name: 'tauri-app' },
+            { display_name: 'Tauri app', process_name: 'tauri-app', own_name: '' },
+            { display_name: 'Unreadable', process_name: 'unreadable' },
         ];
     });
 
@@ -314,12 +315,14 @@ describe('what an app calls itself (Windows)', () => {
         await openInstalledAppsPicker();
         row('git-bash').click();
         row('tauri-app').click();
+        row('unreadable').click();
         tauriAPI.openAppPicker.mockResolvedValue([{ name: 'notepad', own_name: 'NOTEPAD' }]);
         await document.getElementById('app-picker-browse-btn').onclick();
         addSelected();
 
-        // An app without a name inside adds nothing.
-        expect(appOwnNamesToSave(window.modalApps)).toEqual({ 'git-bash': 'git', notepad: 'NOTEPAD' });
+        // Empty for an app without a name inside; nothing when we could not tell.
+        expect(appOwnNamesToSave(window.modalApps))
+            .toEqual({ 'git-bash': 'git', 'tauri-app': '', notepad: 'NOTEPAD' });
         // Only for the apps in the space.
         expect(appOwnNamesToSave(['notepad'])).toEqual({ notepad: 'NOTEPAD' });
     });
@@ -340,7 +343,7 @@ describe('what an app calls itself (Windows)', () => {
         row('git-bash').click();
         row('tauri-app').click();
         addSelected();
-        expect(appOwnNamesToSave(['git-bash', 'tauri-app'], saved)).toEqual({ 'git-bash': 'git' });
+        expect(appOwnNamesToSave(['git-bash', 'tauri-app'], saved)).toEqual({ 'git-bash': 'git', 'tauri-app': '' });
     });
 
     test('adds nothing to a space saved before, or on another platform', () => {
