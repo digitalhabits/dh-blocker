@@ -639,7 +639,7 @@ fn only_the_file_name_matches(_label: &str, _exe: &std::path::Path) -> bool {
 /// What the `.app` at `bundle` calls itself, which renaming it in Finder does
 /// not change. `None` when that cannot be read.
 #[cfg(target_os = "macos")]
-fn own_app_names(bundle: &std::path::Path) -> Option<Vec<String>> {
+pub(crate) fn own_app_names(bundle: &std::path::Path) -> Option<Vec<String>> {
     let info = plist::Value::from_file(bundle.join("Contents/Info.plist")).ok()?;
     let info = info.as_dictionary()?;
     let names: Vec<String> = ["CFBundleExecutable", "CFBundleName", "CFBundleDisplayName"]
@@ -652,7 +652,7 @@ fn own_app_names(bundle: &std::path::Path) -> Option<Vec<String>> {
 }
 
 #[cfg(target_os = "macos")]
-fn is_own_app_name(label: &str, own_names: &[String]) -> bool {
+pub(crate) fn is_own_app_name(label: &str, own_names: &[String]) -> bool {
     own_names.iter().any(|name| {
         label
             .get(..name.len())

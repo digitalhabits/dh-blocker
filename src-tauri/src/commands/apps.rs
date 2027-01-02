@@ -45,17 +45,28 @@ pub async fn open_app_picker(app: tauri::AppHandle) -> Result<Vec<String>, Strin
             let mut app_names = Vec::new();
             for file_path in file_paths {
                 if let Ok(path) = file_path.into_path() {
-                    if let Some(name) = path.file_stem() {
-                        app_names.push(name.to_string_lossy().to_string());
-                    } else {
-                        app_names.push(path.to_string_lossy().to_string());
-                    }
+                    app_names.push(picked_app_name(&path));
                 }
             }
             Ok(app_names)
         }
         None => Ok(Vec::new()),
     }
+}
+
+/// The name to save for an app chosen in the file dialog: what it is called
+/// there. On macOS only if the app calls itself that too, since allow mode does
+/// not trust other file names. Visual Studio Code.app calls itself "Code".
+fn picked_app_name(path: &std::path::Path) -> String {
+    let name = path.file_stem().unwrap_or(path.as_os_str());
+    let name = name.to_string_lossy().into_owned();
+    #[cfg(target_os = "macos")]
+    if crate::app_watcher::own_app_names(path)
+        .is_some_and(|own| !crate::app_watcher::is_own_app_name(&name, &own))
+    {
+        return macos_bundle_executable(path).unwrap_or(name);
+    }
+    name
 }
 
 /// Return a list of installed applications for the in-app picker.
@@ -433,5 +444,29 @@ mod tests {
         }
         // Where Blocker's access to other apps can be switched off.
         assert!(!listed.iter().any(|app| app == "System Settings"));
+    }
+
+    #[test]
+    fn a_picked_app_is_saved_by_a_name_it_calls_itself() {
+        let folder = std::env::temp_dir().join(format!("redd-picked-{}", std::process::id()));
+        let picked = |file_name: &str, own_name: &str, executable: &str| {
+            let app = folder.join(format!("{file_name}.app"));
+            std::fs::create_dir_all(app.join("Contents")).unwrap();
+            let mut info = plist::Dictionary::new();
+            info.insert("CFBundleName".into(), own_name.into());
+            info.insert("CFBundleExecutable".into(), executable.into());
+            plist::Value::Dictionary(info)
+                .to_file_xml(app.join("Contents/Info.plist"))
+                .unwrap();
+            picked_app_name(&app)
+        };
+        let code = picked("Visual Studio Code", "Code", "Code");
+        // Chrome's web apps all share one executable name.
+        let web_app = picked("Facebook", "Facebook", "app_mode_loader");
+        let unreadable = picked_app_name(&folder.join("Unknown.app"));
+        std::fs::remove_dir_all(&folder).unwrap();
+        assert_eq!(code, "Code");
+        assert_eq!(web_app, "Facebook");
+        assert_eq!(unreadable, "Unknown");
     }
 }
