@@ -869,3 +869,32 @@ fn open_settings_flag_rides_on_a_full_payload() {
         serde_json::from_slice(&payload_json(&domains, &[], false).unwrap()).unwrap();
     assert!(without.get("openExtensionSettings").is_none());
 }
+
+#[test]
+fn saved_own_names_are_read_for_the_spaces_that_are_on() {
+    let space = |id: &str, mode: &str| {
+        json!({
+            "id": id, "name": id, "mode": mode, "websites": [], "apps": [id, "nameless"],
+            "appOwnNames": { id: format!("{id} inside") },
+        })
+    };
+    let block = |id: &str| {
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_millis() as u64;
+        json!({ "id": id, "blocklistId": id, "startTime": now - 1_000, "endTime": now + 60_000 })
+    };
+    let path = write_temp_json(
+        "own-names",
+        &json!({
+            "blocklists": [space("on", "allowlist"), space("off", "allowlist"), space("blocks", "blocklist")],
+            "activeBlocks": [block("on"), block("blocks")],
+            "schedules": [],
+        }),
+    );
+    let names = derive_saved_own_names(&path);
+    let _ = fs::remove_file(&path);
+    let name = |id: &str| (id.to_string(), format!("{id} inside"));
+    assert_eq!(names, vec![name("on"), name("blocks")]);
+}

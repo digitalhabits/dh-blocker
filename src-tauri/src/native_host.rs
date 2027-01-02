@@ -732,6 +732,27 @@ pub fn derive_allowed_apps(data_path: &std::path::Path) -> Vec<String> {
         .collect()
 }
 
+/// What the apps in the spaces that are on call themselves, as (app, name
+/// inside), for the apps where that was saved when they were picked (Windows,
+/// `appOwnNames`). An empty name is an app known to have none.
+pub fn derive_saved_own_names(data_path: &std::path::Path) -> Vec<(String, String)> {
+    let Some(data) = crate::data_cache::read(data_path) else {
+        return vec![];
+    };
+    let blocks = derive_payload(data_path).1;
+    let is_on = |space: &Value| {
+        let id = space["id"].as_str();
+        blocks.iter().any(|block| id == Some(&block.blocklist_id))
+    };
+    let spaces = data["blocklists"].as_array().into_iter().flatten();
+    spaces
+        .filter(|space| is_on(space))
+        .filter_map(|space| space["appOwnNames"].as_object())
+        .flatten()
+        .filter_map(|(app, name)| Some((app.clone(), name.as_str()?.to_string())))
+        .collect()
+}
+
 #[derive(Debug, Clone, Copy)]
 struct ScheduleMatch {
     started_at: Option<u64>,

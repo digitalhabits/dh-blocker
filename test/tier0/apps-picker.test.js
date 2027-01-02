@@ -9,9 +9,11 @@ const ensureInstalledAppsCache = vi.fn(async () => {});
 vi.mock('../../src/blocking-platform.js', () => ({ ensureInstalledAppsCache }));
 
 const { state } = await import('../../src/state.js');
-const { canOfferTypedAppName, openInstalledAppsPicker } = await import('../../src/apps-picker.js');
+const { appOwnNamesToSave, canOfferTypedAppName, openInstalledAppsPicker } = await import('../../src/apps-picker.js');
 const { setBlocklistModalMode } = await import('../../src/list-mode.js');
 
+// What the file dialog gives back for these app names.
+const browsed = (names) => names.map((name) => ({ name }));
 const modal = () => document.getElementById('app-picker-modal');
 const row = (name) => document.querySelector(`#app-picker-list input[data-process="${name}"]`);
 
@@ -42,7 +44,7 @@ test('browsing manually keeps earlier ticks and adds nothing until Add Selected'
     await openInstalledAppsPicker();
     row('Slack').click();
 
-    tauriAPI.openAppPicker.mockResolvedValue(['Photoshop', 'Google Chrome']);
+    tauriAPI.openAppPicker.mockResolvedValue(browsed(['Photoshop', 'Google Chrome']));
     await document.getElementById('app-picker-browse-btn').onclick();
 
     // Still open, nothing written to the editor behind the user's back.
@@ -62,7 +64,7 @@ test('browsing manually keeps earlier ticks and adds nothing until Add Selected'
 
 test('browsing manually cannot select the blocker itself', async () => {
     await openInstalledAppsPicker();
-    tauriAPI.openAppPicker.mockResolvedValue(['Digital Habits Blocker']);
+    tauriAPI.openAppPicker.mockResolvedValue(browsed(['Digital Habits Blocker']));
     await document.getElementById('app-picker-browse-btn').onclick();
 
     expect(row('Digital Habits Blocker')).toBeNull();
@@ -75,7 +77,7 @@ test('a browsed macOS bundle ticks its installed executable exactly once', async
     await openInstalledAppsPicker();
     row('Slack').click();
 
-    tauriAPI.openAppPicker.mockResolvedValue(['Visual Studio Code', 'visual studio code']);
+    tauriAPI.openAppPicker.mockResolvedValue(browsed(['Visual Studio Code', 'visual studio code']));
     await document.getElementById('app-picker-browse-btn').onclick();
 
     expect(row('Code').checked).toBe(true);
@@ -92,7 +94,7 @@ test('browsing matches Windows executable stems, even when a shortcut has the sa
     state.installedAppsCache.push({ display_name: 'Contoso', process_name: 'ContosoLauncher' });
     await openInstalledAppsPicker();
 
-    tauriAPI.openAppPicker.mockResolvedValue(['Contoso', 'CONTOSO', 'contosolauncher']);
+    tauriAPI.openAppPicker.mockResolvedValue(browsed(['Contoso', 'CONTOSO', 'contosolauncher']));
     await document.getElementById('app-picker-browse-btn').onclick();
 
     expect(row('Contoso')?.checked).toBe(true);
@@ -262,7 +264,7 @@ test('a browsed macOS app listed under a translated name ticks that row', async 
     state.isMacOSDesktop = true;
     state.installedAppsCache.push({ display_name: 'Noter', process_name: 'Notes' });
     await openInstalledAppsPicker();
-    tauriAPI.openAppPicker.mockResolvedValue(['Notes']);
+    tauriAPI.openAppPicker.mockResolvedValue(browsed(['Notes']));
     await document.getElementById('app-picker-browse-btn').onclick();
 
     expect(document.querySelectorAll('#app-picker-list input[data-process="Notes"]')).toHaveLength(1);
@@ -295,4 +297,56 @@ test('the line below the list shows where the app you point at is installed', as
     row('Notes').dispatchEvent(new Event('focusin', { bubbles: true }));
     row('Photoshop').dispatchEvent(new Event('focusin', { bubbles: true }));
     expect(line()).toBe(hint);
+});
+
+describe('what an app calls itself (Windows)', () => {
+    const addSelected = () => document.getElementById('app-picker-add-btn').click();
+
+    beforeEach(() => {
+        state.pickedAppOwnNames = {};
+        state.installedAppsCache = [
+            { display_name: 'Git Bash', process_name: 'git-bash', own_name: 'git' },
+            { display_name: 'Tauri app', process_name: 'tauri-app', own_name: '' },
+            { display_name: 'Unreadable', process_name: 'unreadable' },
+        ];
+    });
+
+    test('is kept for the apps picked from the list or browsed to', async () => {
+        await openInstalledAppsPicker();
+        row('git-bash').click();
+        row('tauri-app').click();
+        row('unreadable').click();
+        tauriAPI.openAppPicker.mockResolvedValue([{ name: 'notepad', own_name: 'NOTEPAD' }]);
+        await document.getElementById('app-picker-browse-btn').onclick();
+        addSelected();
+
+        // Empty for an app without a name inside; nothing when we could not tell.
+        expect(appOwnNamesToSave(window.modalApps))
+            .toEqual({ 'git-bash': 'git', 'tauri-app': '', notepad: 'NOTEPAD' });
+        // Only for the apps in the space.
+        expect(appOwnNamesToSave(['notepad'])).toEqual({ notepad: 'NOTEPAD' });
+    });
+
+    test('is not kept for an app that was ticked but never added', async () => {
+        await openInstalledAppsPicker();
+        row('git-bash').click();
+        document.getElementById('app-picker-cancel-btn').click();
+        expect(appOwnNamesToSave(['git-bash'])).toBeUndefined();
+    });
+
+    test('stays as saved until the app is picked again', async () => {
+        const saved = { 'git-bash': 'old name', 'tauri-app': 'old name', gone: 'Gone' };
+        expect(appOwnNamesToSave(['git-bash', 'tauri-app'], saved))
+            .toEqual({ 'git-bash': 'old name', 'tauri-app': 'old name' });
+
+        await openInstalledAppsPicker();
+        row('git-bash').click();
+        row('tauri-app').click();
+        addSelected();
+        expect(appOwnNamesToSave(['git-bash', 'tauri-app'], saved)).toEqual({ 'git-bash': 'git', 'tauri-app': '' });
+    });
+
+    test('adds nothing to a space saved before, or on another platform', () => {
+        expect(appOwnNamesToSave(['Notes', 'Mail'])).toBeUndefined();
+    });
 });

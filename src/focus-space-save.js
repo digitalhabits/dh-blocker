@@ -1,5 +1,6 @@
 import { generateId } from './app.js';
 import { ensureIOSAllowlistStartable } from './allowlist-ios.js';
+import { appOwnNamesToSave } from './apps-picker.js';
 import { updateBlockedApps } from './blocking-platform.js';
 import { ensureIOSBlocklistSelectionReady, getBlocklistIOSScreenTimeSelection, resolveIOSScreenTimeSelectionForSave } from './blocklist-utils.js';
 import { expandBlocklistCard, isBlocklistEditFrictionRequired, renderBlocklists, truncateBlocklistName } from './blocklists.js';
@@ -94,6 +95,8 @@ function readFocusSpace(tags) {
         },
     );
 
+    const appOwnNames = appOwnNamesToSave(tags.apps, existingBlocklistForSave?.appOwnNames);
+
     // IMPORTANT: Create copies of the arrays, not references!
     return {
         id: state.editingBlocklistId || generateId(),
@@ -103,6 +106,7 @@ function readFocusSpace(tags) {
         emoji,
         websites: [...tags.websites],
         apps: [...tags.apps],
+        ...(appOwnNames ? { appOwnNames } : {}),
         iosScreenTimeSelection: iosScreenTimeSelectionForSave,
         showItemDetails,
         alwaysShowInSchedule,

@@ -42,6 +42,7 @@ export const state = {
     notificationPermission: null,
     /** True from a Screen Time grant until the start-warnings screen is answered. Not saved: every grant shows it. */
     iosNotificationOnboardingPending: false,
+    pickedAppOwnNames: {}, // What apps picked since launch call themselves, by process name in lower case (Windows)
     installedAppsCache: null, // Cache the installed-apps list so we don't re-scan every open
     /** Focus-space editor: Daily / Weekly / Manual choice shown in the form. */
     editorKind: 'manual',

@@ -9,6 +9,28 @@ pub struct InstalledApp {
     pub process_name: String,
     /// Where it is installed, shown so that similar apps can be told apart
     pub path: String,
+    /// What the app calls itself inside its file (Windows only). Empty when it
+    /// does not say, and left out when the file could not be read.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub own_name: Option<String>,
+}
+
+/// An app chosen in the file dialog.
+#[derive(Debug, Clone, Serialize)]
+pub struct PickedApp {
+    pub name: String,
+    /// As in `InstalledApp`
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub own_name: Option<String>,
+}
+
+/// What the app at `path` calls itself, saved with it so that it is known
+/// after a rename, and no other app passes as it by taking its file name.
+fn own_name_of(_path: &std::path::Path) -> Option<String> {
+    #[cfg(target_os = "windows")]
+    return crate::app_watcher::own_name_to_save(_path);
+    #[cfg(not(target_os = "windows"))]
+    None
 }
 
 /// Open a file picker dialog to select one or more applications.
@@ -23,7 +45,7 @@ pub struct InstalledApp {
 /// process introspection lives in app_watcher (sysinfo-based) and
 /// in the enforcer's quit_browser path.
 #[tauri::command]
-pub async fn open_app_picker(app: tauri::AppHandle) -> Result<Vec<String>, String> {
+pub async fn open_app_picker(app: tauri::AppHandle) -> Result<Vec<PickedApp>, String> {
     #[cfg(target_os = "macos")]
     let default_path = std::path::Path::new("/Applications");
 
@@ -42,13 +64,16 @@ pub async fn open_app_picker(app: tauri::AppHandle) -> Result<Vec<String>, Strin
 
     match files {
         Some(file_paths) => {
-            let mut app_names = Vec::new();
+            let mut apps = Vec::new();
             for file_path in file_paths {
                 if let Ok(path) = file_path.into_path() {
-                    app_names.push(picked_app_name(&path));
+                    apps.push(PickedApp {
+                        name: picked_app_name(&path),
+                        own_name: own_name_of(&path),
+                    });
                 }
             }
-            Ok(app_names)
+            Ok(apps)
         }
         None => Ok(Vec::new()),
     }
@@ -57,6 +82,7 @@ pub async fn open_app_picker(app: tauri::AppHandle) -> Result<Vec<String>, Strin
 /// The name to save for an app chosen in the file dialog: what it is called
 /// there. On macOS only if the app calls itself that too, since allow mode does
 /// not trust other file names. Visual Studio Code.app calls itself "Code".
+/// Windows saves that beside the file name instead (`own_name_of`).
 fn picked_app_name(path: &std::path::Path) -> String {
     let name = path.file_stem().unwrap_or(path.as_os_str());
     let name = name.to_string_lossy().into_owned();
@@ -142,8 +168,7 @@ fn list_installed_apps_windows() -> Result<Vec<InstalledApp>, String> {
                 // Only include .exe targets
                 match target.extension().and_then(|e| e.to_str()) {
                     Some(ext) if ext.eq_ignore_ascii_case("exe") => {
-                        let stem = target.file_stem().unwrap_or(OsStr::new(""));
-                        (stem.to_string_lossy().to_string(), target_path)
+                        (picked_app_name(target), target_path)
                     }
                     _ => continue, // Skip non-exe shortcuts (e.g., URLs, folders)
                 }
@@ -169,6 +194,7 @@ fn list_installed_apps_windows() -> Result<Vec<InstalledApp>, String> {
         apps.push(InstalledApp {
             display_name,
             process_name,
+            own_name: own_name_of(std::path::Path::new(&path)),
             path,
         });
     }
@@ -357,6 +383,7 @@ fn list_installed_apps_macos() -> Result<Vec<InstalledApp>, String> {
         apps.push(InstalledApp {
             display_name: macos_display_name(&path).unwrap_or_else(|| name.to_string()),
             process_name: macos_bundle_executable(&path).unwrap_or_else(|| name.to_string()),
+            own_name: None,
             path: path.to_string_lossy().into_owned(),
         });
     }
@@ -468,5 +495,33 @@ mod tests {
         assert_eq!(code, "Code");
         assert_eq!(web_app, "Facebook");
         assert_eq!(unreadable, "Unknown");
+    }
+}
+
+#[cfg(all(test, target_os = "windows"))]
+mod windows_tests {
+    use super::*;
+
+    #[test]
+    fn a_picked_exe_keeps_its_file_name_beside_what_it_calls_itself() {
+        let folder = std::env::temp_dir().join(format!("redd-picked-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let charmap = std::path::Path::new(&std::env::var_os("SystemRoot").unwrap())
+            .join(r"System32\charmap.exe");
+        let picked = |file_name: &str| {
+            let exe = folder.join(file_name);
+            std::fs::copy(&charmap, &exe).unwrap();
+            (picked_app_name(&exe), own_name_of(&exe))
+        };
+        let renamed = picked("work.exe");
+        let nameless = folder.join("plain.exe");
+        std::fs::write(&nameless, "no version info").unwrap();
+        let nameless = own_name_of(&nameless);
+        let unreadable = own_name_of(&folder.join("Unknown.exe"));
+        std::fs::remove_dir_all(&folder).unwrap();
+        assert_eq!(renamed.0, "work");
+        assert_eq!(renamed.1.unwrap().to_lowercase(), "charmap");
+        assert_eq!(nameless.as_deref(), Some(""));
+        assert_eq!(unreadable, None);
     }
 }

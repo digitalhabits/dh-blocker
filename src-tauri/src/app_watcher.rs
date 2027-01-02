@@ -54,6 +54,8 @@ use tauri::{AppHandle, Emitter};
 mod minimize_attempts;
 #[cfg(target_os = "windows")]
 mod windows_block;
+#[cfg(target_os = "windows")]
+mod windows_names;
 
 pub type BlockedApps = Arc<RwLock<HashSet<String>>>;
 
@@ -342,6 +344,7 @@ fn is_allow_mode_exempt(proc_name: &str, proc_exe: Option<&std::path::Path>) -> 
     ALLOW_MODE_NEVER_CLOSE
         .iter()
         .any(|label| app_is_let_through(label, proc_name, proc_exe))
+        && !only_borrows_a_protected_name(proc_name, proc_exe)
 }
 
 #[cfg(target_os = "macos")]
@@ -389,7 +392,13 @@ fn is_windows_upgrade_install_or_accessibility_tool(
     ) || stem
         .strip_prefix("windows10upgrade")
         .is_some_and(|build| build.len() <= 5 && build.bytes().all(|byte| byte.is_ascii_digit()));
-    if update_assistant || is_blocker_windows_setup_filename(&filename) {
+    let renamed = || executable.is_some_and(windows_names::is_renamed);
+    // We do not know what every version of the assistants calls itself, and
+    // putting one away is worse than letting another Microsoft app through.
+    if (update_assistant
+        && (!renamed() || executable.is_some_and(windows_names::is_from_microsoft)))
+        || (is_blocker_windows_setup_filename(&filename) && !renamed())
+    {
         return true;
     }
 
@@ -397,10 +406,8 @@ fn is_windows_upgrade_install_or_accessibility_tool(
     match stem {
         "narrator" | "magnify" | "osk" => {
             // When the path cannot be queried, favour keeping the in-box
-            // assistive tool running. A known path must be in System32.
-            executable.is_none()
-                || windows_system_root()
-                    .is_some_and(|root| windows_parent_is(parent, &root.join("System32")))
+            // assistive tool running. A known path must be one of Windows' own.
+            executable.map_or(true, windows_names::is_in_windows_folder)
         }
         "setup" | "setuphost" | "setupprep" | "setupplatform" => {
             windows_system_root().is_some_and(|root| {
@@ -496,8 +503,43 @@ fn is_self_pid(pid: sysinfo::Pid) -> bool {
     std::process::id() == pid.as_u32()
 }
 
-fn is_protected_process(name: &str, pid: sysinfo::Pid) -> bool {
-    is_self_pid(pid) || is_protected(name)
+fn is_protected_process(name: &str, exe: Option<&std::path::Path>, pid: sysinfo::Pid) -> bool {
+    is_self_pid(pid) || (is_protected(name) && !only_borrows_a_protected_name(name, exe))
+}
+
+/// Whether the program in `exe` was given a protected name by renaming it.
+///
+/// Failure direction: where a program runs from cannot always be read, least
+/// of all for Windows' own. Those stay protected.
+#[cfg(target_os = "windows")]
+fn only_borrows_a_protected_name(name: &str, exe: Option<&Path>) -> bool {
+    const PARTS_OF_WINDOWS: &[&str] = &[
+        "explorer",
+        "dwm",
+        "winlogon",
+        "svchost",
+        "ApplicationFrameHost",
+        "Taskmgr",
+        "msiexec",
+        "wusa",
+    ];
+    let Some(exe) = exe else {
+        return false;
+    };
+    let stem = strip_exe_suffix(name);
+    if PARTS_OF_WINDOWS
+        .iter()
+        .any(|part| stem.eq_ignore_ascii_case(part))
+    {
+        !windows_names::is_in_windows_folder(exe)
+    } else {
+        windows_names::is_renamed(exe)
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+fn only_borrows_a_protected_name(_name: &str, _exe: Option<&std::path::Path>) -> bool {
+    false
 }
 
 /// `name` without a trailing `.exe`, whatever its case — Windows reports
@@ -589,6 +631,42 @@ fn process_matches_blocked(
     process_matches_app_label(blocked, proc_name, proc_exe)
 }
 
+/// The blocked app that this process is, by its file name or, on Windows, by
+/// what it calls itself.
+fn find_blocked<'a>(
+    blocked: &'a [String],
+    proc_name: &str,
+    proc_exe: Option<&std::path::Path>,
+) -> Option<&'a String> {
+    blocked
+        .iter()
+        .find(|label| process_matches_blocked(label, proc_name, proc_exe))
+        .or_else(|| find_by_own_name(blocked, proc_exe))
+}
+
+/// The one of `labels` that the app calls itself, or that called itself the
+/// same when it was picked, whatever its file is called.
+#[cfg(target_os = "windows")]
+fn find_by_own_name<'a>(labels: &'a [String], exe: Option<&Path>) -> Option<&'a String> {
+    if labels.is_empty() {
+        return None;
+    }
+    let own_name = windows_names::own_name(exe?)?;
+    labels.iter().find(|label| {
+        process_matches_app_label(label, &own_name, None)
+            || windows_names::saved_name(label)
+                .is_some_and(|saved| saved.eq_ignore_ascii_case(&own_name))
+    })
+}
+
+#[cfg(not(target_os = "windows"))]
+fn find_by_own_name<'a>(
+    _labels: &'a [String],
+    _exe: Option<&std::path::Path>,
+) -> Option<&'a String> {
+    None
+}
+
 fn process_is_allowed(
     allowed: &[String],
     proc_name: &str,
@@ -597,10 +675,11 @@ fn process_is_allowed(
     allowed
         .iter()
         .any(|label| app_is_let_through(label, proc_name, proc_exe))
+        || find_by_own_name(allowed, proc_exe).is_some()
 }
 
 /// `process_matches_app_label`, for letting an app through. Renaming an app to
-/// an allowed one in Finder must not open it (#365).
+/// an allowed one must not open it (#365).
 fn app_is_let_through(label: &str, proc_name: &str, proc_exe: Option<&std::path::Path>) -> bool {
     process_matches_app_label(label, proc_name, proc_exe)
         && !proc_exe.is_some_and(|exe| only_the_file_name_matches(label, exe))
@@ -631,7 +710,33 @@ fn only_the_file_name_matches(label: &str, exe: &std::path::Path) -> bool {
     own_app_names(bundle).is_some_and(|names| !is_own_app_name(&label, &names))
 }
 
-#[cfg(not(target_os = "macos"))]
+/// What the app in `exe` calls itself, to save with a picked app. Empty when
+/// it does not say, and `None` when the file cannot be read.
+#[cfg(target_os = "windows")]
+pub(crate) fn own_name_to_save(exe: &Path) -> Option<String> {
+    windows_names::name_inside(exe)
+}
+
+/// Replace what the picked apps are known to call themselves.
+#[cfg(target_os = "windows")]
+pub(crate) fn set_saved_own_names(names: Vec<(String, String)>) {
+    windows_names::set_saved_names(names);
+}
+
+/// Whether the file name is all that `exe` has in common with the allowed app
+/// `label`, going by what was saved when that app was picked.
+///
+/// Failure direction: when nothing was saved (an older space, a typed name, a
+/// list from another computer) the file name is enough. That leaves a rename
+/// open there, but never hides an allowed app by mistake.
+#[cfg(target_os = "windows")]
+fn only_the_file_name_matches(label: &str, exe: &std::path::Path) -> bool {
+    windows_names::saved_name(label).is_some_and(|saved| {
+        windows_names::is_renamed(exe) || (!saved.is_empty() && windows_names::says_nothing(exe))
+    })
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
 fn only_the_file_name_matches(_label: &str, _exe: &std::path::Path) -> bool {
     false
 }
@@ -699,9 +804,7 @@ impl<'a> HideRule<'a> {
     /// True when the app is hidden because it is named, not because allow
     /// mode leaves it out.
     fn names(&self, proc_name: &str, proc_exe: Option<&std::path::Path>) -> bool {
-        self.hidden
-            .iter()
-            .any(|label| process_matches_blocked(label, proc_name, proc_exe))
+        find_blocked(self.hidden, proc_name, proc_exe).is_some()
     }
 
     /// Like `names`, for an app without a Dock icon, which is asked to quit
@@ -1131,10 +1234,7 @@ fn current_entry_origin(
     proc_name: &str,
     proc_exe: Option<&std::path::Path>,
 ) -> Option<EntryOrigin> {
-    if blocked
-        .iter()
-        .any(|label| process_matches_blocked(label, proc_name, proc_exe))
-    {
+    if find_blocked(blocked, proc_name, proc_exe).is_some() {
         Some(EntryOrigin::Blocklist)
     } else if allowlist_on
         && !allowed.is_empty()
@@ -1489,14 +1589,11 @@ fn sweep(
 
     for (pid, proc_) in sys.processes() {
         let name = proc_.name().to_string_lossy().to_string();
-        if name.is_empty() || is_protected_process(&name, *pid) {
+        if name.is_empty() || is_protected_process(&name, proc_.exe(), *pid) {
             continue;
         }
         let proc_exe = proc_.exe();
-        let matched_name = match blocked
-            .iter()
-            .find(|b| process_matches_blocked(b, &name, proc_exe))
-        {
+        let matched_name = match find_blocked(&blocked, &name, proc_exe) {
             Some(n) => n.clone(),
             None => continue,
         };
@@ -1651,7 +1748,7 @@ fn sweep_allowlist(
     let mut sweep_windows: Option<Vec<UserFacingWindow>> = None;
 
     for (pid, proc_name, _, app_exe, is_frontmost) in targets {
-        if left_alone.contains(&pid) || is_protected_process(&proc_name, pid) {
+        if left_alone.contains(&pid) || is_protected_process(&proc_name, app_exe.as_deref(), pid) {
             continue;
         }
         // On macOS, hide a frontmost regular app immediately even before its
@@ -1775,7 +1872,7 @@ fn cover_fullscreen_apps(
         let pid = sysinfo::Pid::from_u32(pid);
         // Ordinary apps only: the Dock fills the display for Mission Control.
         let blocked = pid_has_regular_activation_policy(pid)
-            && !is_protected_process(&name, pid)
+            && !is_protected_process(&name, Some(&path), pid)
             && rule.hides(&name, Some(&path));
         blocked.then(|| {
             let named = rule.names(&name, Some(&path));
@@ -1938,7 +2035,7 @@ fn frontmost_app_unless_protected(
     let Some((pid, proc_name, display_name, app_exe)) = frontmost_app_pid_and_name() else {
         return Vec::new();
     };
-    if proc_name.is_empty() || is_protected_process(&proc_name, pid) {
+    if proc_name.is_empty() || is_protected_process(&proc_name, app_exe.as_deref(), pid) {
         return Vec::new();
     }
     vec![(pid, proc_name, display_name, app_exe)]
@@ -1950,7 +2047,7 @@ fn visible_apps_to_hide(
 ) -> Vec<(sysinfo::Pid, String, String, Option<std::path::PathBuf>)> {
     let mut out = Vec::new();
     for (pid, proc_name, display_name, app_exe) in visible_running_apps() {
-        if is_protected_process(&proc_name, pid) {
+        if is_protected_process(&proc_name, app_exe.as_deref(), pid) {
             continue;
         }
         if !rule.hides(&proc_name, app_exe.as_deref()) {
@@ -2411,7 +2508,7 @@ fn visible_running_apps() -> Vec<(sysinfo::Pid, String, String, Option<std::path
             continue;
         };
         let proc_name = proc_.name().to_string_lossy().to_string();
-        if proc_name.is_empty() || is_protected_process(&proc_name, pid) {
+        if proc_name.is_empty() || is_protected_process(&proc_name, proc_.exe(), pid) {
             continue;
         }
         let proc_path = proc_.exe().map(|p| p.to_path_buf());
@@ -2520,7 +2617,7 @@ fn frontmost_app_pid_and_name() -> Option<(sysinfo::Pid, String, String, Option<
     );
     let proc_ = sys.process(pid)?;
     let proc_name = proc_.name().to_string_lossy().to_string();
-    if proc_name.is_empty() || is_protected_process(&proc_name, pid) {
+    if proc_name.is_empty() || is_protected_process(&proc_name, proc_.exe(), pid) {
         return None;
     }
     let proc_path = proc_.exe().map(|p| p.to_path_buf());

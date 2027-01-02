@@ -44,6 +44,7 @@ pub fn set_blocked_apps(
     let allowed_apps =
         crate::native_host::derive_allowed_apps(&super::canonical_data_path_static());
     let allowlist_active = !allowed_apps.is_empty();
+    sync_saved_own_names(&super::canonical_data_path_static());
     let mut slot = state.0.lock().expect("app-watcher lock");
     if slot.is_none() {
         *slot = Some(app_watcher::start(Some(app)));
@@ -127,6 +128,12 @@ pub fn list_pending_blocking_warnings() -> Vec<app_watcher::PendingBlockingWarni
     Vec::new()
 }
 
+/// Only Windows saves and uses what an app calls itself.
+fn sync_saved_own_names(_data_path: &std::path::Path) {
+    #[cfg(target_os = "windows")]
+    app_watcher::set_saved_own_names(crate::native_host::derive_saved_own_names(_data_path));
+}
+
 /// Re-read `redd-block-data.json` and push the effective blocked/allowed
 /// app sets into the watcher. Mirrors the frontend's `updateBlockedApps`
 /// merge so allowlist enforcement survives periodic syncs and `save_data`.
@@ -135,6 +142,7 @@ pub fn sync_blocked_apps_from_disk(app: &AppHandle) {
     let desired_blocked = crate::native_host::derive_blocked_apps(&path);
     let desired_allowed = crate::native_host::derive_allowed_apps(&path);
     let allowlist_active = !desired_allowed.is_empty();
+    sync_saved_own_names(&path);
     let state = app.state::<AppWatcherState>();
     let mut slot = match state.0.lock() {
         Ok(s) => s,
