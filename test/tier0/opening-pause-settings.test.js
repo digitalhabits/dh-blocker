@@ -8,7 +8,8 @@ vi.mock('../../src/apps-picker.js', async (load) => ({ ...(await load()), openIn
 
 const { state } = await import('../../src/state.js');
 const { setupOpeningPause } = await import('../../src/opening-pause.js');
-const { getOpeningPause, openingPauseHasUnsavedEdits } = await import('../../src/opening-pause-settings.js');
+const { tauriAPI } = await import('../../src/tauri-api.js');
+const { getOpeningPause, openingPauseHasUnsavedEdits, renderOpeningPauseSettings } = await import('../../src/opening-pause-settings.js');
 
 const byId = (id) => document.getElementById(id);
 const save = () => byId('opening-pause-save').click();
@@ -114,4 +115,20 @@ test('a website still in the field is added on Save', () => {
     website.dispatchEvent(new Event('input'));
     save();
     expect(getOpeningPause().websites).toEqual(['reddit.com']);
+});
+
+test('on a Mac without Accessibility access, paused apps come with a note about moving them', async () => {
+    const hidden = () => byId('opening-pause-drag-note').classList.contains('hidden');
+    const trusted = vi.spyOn(tauriAPI, 'accessibilityTrusted').mockResolvedValue(false);
+    const choose = (apps) => { state.appData.settings.openingPause = { apps }; renderOpeningPauseSettings(); };
+    state.isMacOSDesktop = true;
+    choose([]);
+    await Promise.resolve();
+    expect(hidden()).toBe(true);
+    choose(['Slack']);
+    await vi.waitFor(() => expect(hidden()).toBe(false));
+    trusted.mockResolvedValue(true);
+    choose(['Slack']);
+    await vi.waitFor(() => expect(hidden()).toBe(true));
+    state.isMacOSDesktop = false;
 });

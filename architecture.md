@@ -466,6 +466,9 @@ Windows). After "Not now" the window says "Well done" for 2 seconds, and people 
 back in the app they came from. Apps that a focus space blocks are left to `app_watcher`. In doubt the app
 stays open.
 
+Dragging that window moves the app's own window along (`app_pause/drag.rs`). On macOS
+that takes the Accessibility grant; without it, neither moves.
+
 ## 6) macOS Firefox (extension path)
 
 Firefox on macOS follows the Windows-style extension + native-messaging model:

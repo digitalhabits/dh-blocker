@@ -6,10 +6,12 @@ import { openInstalledAppsPicker } from './apps-picker.js';
 import { displayNameForBlockedApp } from './blocklist-utils.js';
 import { deselectBlocklist, syncSchedulerChromeVisibility } from './confirm-modals.js';
 import { enhanceSelect } from './custom-select.js';
+import { requestAccessibilityGrant } from './enforcement.js';
 import { confirmDiscardEditorEdits, editorHasUnsavedEdits } from './focus-space-editor.js';
 import { tSettings, tSettingsFmt } from './i18n.js';
 import { syncOpeningPause } from './opening-pause.js';
 import { saveData } from './persistence.js';
+import { tauriAPI } from './tauri-api.js';
 import { processWebsiteInput, setupWebsitesImportMenu } from './website-input.js';
 
 /** `pauseAgainMinutes`: how long something stays open, or this for "until tomorrow". */
@@ -118,6 +120,13 @@ function renderChosen(kind, title, items, label) {
     }));
 }
 
+/** macOS lets us move an app's window along with its countdown only with this access. */
+async function syncDragNote() {
+    const hasApps = state.isMacOSDesktop && edited().apps.length > 0;
+    const allowed = !hasApps || await tauriAPI.accessibilityTrusted().catch(() => true);
+    byId('opening-pause-drag-note').classList.toggle('hidden', allowed);
+}
+
 export function renderOpeningPauseSettings() {
     if (!isOpeningPauseOpen()) return;
     const { websites, apps, seconds, message, pauseAgainMinutes } = edited();
@@ -135,6 +144,9 @@ export function renderOpeningPauseSettings() {
     byId('opening-pause-website').placeholder = tSettings('placeholderWebsiteBlock');
     renderChosen('websites', tSettings('pauseWebsites'), websites, (website) => website);
     renderChosen('apps', tSettings('pauseApps'), apps, displayNameForBlockedApp);
+    setText('opening-pause-drag-text', tSettings('pauseDragNote'));
+    setText('opening-pause-drag-allow', tSettings('firefoxAxSettingsGrantBtn'));
+    void syncDragNote();
 
     showWait(seconds);
     const messageInput = byId('opening-pause-message');
@@ -203,6 +215,7 @@ export function setupOpeningPauseSettings() {
             onAdd: (added) => change({ apps: [...apps, ...added] }),
         });
     });
+    byId('opening-pause-drag-allow').addEventListener('click', () => void requestAccessibilityGrant().then(syncDragNote));
     const wait = byId('opening-pause-wait');
     wait.addEventListener('input', () => showWait(Number(wait.value)));
     wait.addEventListener('change', () => change({ seconds: Number(wait.value) }));

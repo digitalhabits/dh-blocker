@@ -122,6 +122,10 @@ window.showPause = (params) => {
 
   // It stays up. The browser's own Back button still leads to the site, and
   // from there to a new countdown.
+  // An app's window moves along with its countdown (src/app_pause/drag.rs).
+  if (params.has("app")) addEventListener("mousedown", (event) => {
+    if (event.button === 0 && !event.target.closest("button")) location.href = "blocker-drag:";
+  });
   addEventListener("keydown", (event) => {
     if (event.key === "Escape") byId("pause-not-now").click();
   });

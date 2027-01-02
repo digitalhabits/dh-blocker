@@ -123,7 +123,7 @@ fn evented_safety_net() -> Option<Duration> {
 
 /// Raise the wake flag and notify — from `set_policy`, `stop`, and OS
 /// events (macOS launch/activation/screen wake; Windows foreground/restore).
-fn notify_wake(wake: &WakePair) {
+pub(crate) fn notify_wake(wake: &WakePair) {
     let (flag, cvar) = wake;
     if let Ok(mut raised) = flag.lock() {
         *raised = true;

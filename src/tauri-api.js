@@ -35,6 +35,7 @@ export const tauriAPI = {
     // App operations
     openAppPicker: () => invoke('open_app_picker'),
     listInstalledApps: () => invoke('list_installed_apps'),
+    accessibilityTrusted: () => invoke('accessibility_trusted'),
     setBlockedApps: (
         apps,
         newlyAdded = [],

@@ -3513,6 +3513,24 @@ body.dark-mode .blocklists-create-btn--secondary .blocklists-create-btn-icon{
     gap: 10px;
 }
 
+.opening-pause-drag-note{
+    /* Below the chosen apps. */
+    order: 1;
+    flex-basis: 100%;
+    margin: 0;
+}
+
+.opening-pause-drag-note button{
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--accent-color);
+    font: inherit;
+    font-weight: 600;
+    text-decoration: underline;
+    cursor: pointer;
+}
+
 .opening-pause-items > .website-field{
     flex-basis: 220px;
 }
