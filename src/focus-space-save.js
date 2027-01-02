@@ -118,8 +118,15 @@ export async function saveFocusSpace(tags) {
 
     // Daily / Weekly spaces activate on save, so the same platform checks
     // that used to guard "Start schedule" apply here.
-    if (getWhenToBlockKind() !== 'manual') {
-        if (!ensureIOSBlocklistSelectionReady(blocklist, 'saving this schedule')) return;
+    // A paused manual space can resume without another start-time check.
+    const nowMs = Date.now();
+    const pendingRestart = state.isIOS && blocklist.mode === 'allowlist'
+        && state.appData.activeBlocks.some(b => b.blocklistId === blocklist.id
+            && b.isPaused && b.pauseEndTime && b.pauseEndTime < b.endTime && b.endTime > nowMs);
+    const scheduled = getWhenToBlockKind() !== 'manual';
+    if (scheduled || pendingRestart) {
+        const action = scheduled ? 'saving this schedule' : 'saving this focus space';
+        if (!ensureIOSBlocklistSelectionReady(blocklist, action)) return;
         if (!await ensureIOSAllowlistStartable(blocklist)) return;
     }
 

@@ -467,12 +467,12 @@ export function normalizeBlocklist(blocklist) {
  * manual store must still be cleared when the last manual block ends,
  * otherwise the extension re-applies the stale record at every boundary.
  */
-export function iosManualSyncAction({ hasActiveBlocks, hasActiveScheduleSegments }) {
+export function iosManualSyncAction({ hasActiveBlocks, hasSchedules }) {
     if (hasActiveBlocks) return 'start';
-    return hasActiveScheduleSegments ? 'clear-manual' : 'clear-all';
+    return hasSchedules ? 'clear-manual' : 'clear-all';
 }
 
-export function collectActiveIOSManualBlockPayload(now = Date.now()) {
+export function collectActiveIOSManualBlockPayload(now = Date.now(), { resuming = null } = {}) {
     const allDomains = new Set();
     const allowedDomains = new Set();
     const allowedAppTokenData = new Set();
@@ -483,7 +483,7 @@ export function collectActiveIOSManualBlockPayload(now = Date.now()) {
     let allowlistDisplayWinner = null;
 
     for (const block of state.appData.activeBlocks || []) {
-        if (block.startTime > now || block.endTime <= now || block.isPaused) continue;
+        if (block.startTime > now || block.endTime <= now || (block.isPaused && block !== resuming)) continue;
         const blocklist = state.appData.blocklists.find(bl => bl.id === block.blocklistId);
         if (!blocklist) continue;
 
@@ -530,10 +530,8 @@ export function collectActiveIOSManualBlockPayload(now = Date.now()) {
         for (const token of iosPayload.categoryTokenData) categoryTokenData.add(token);
     }
 
-    // Blocklist wins on overlap: an explicitly blocked item is never an exception.
-    for (const domain of allDomains) allowedDomains.delete(domain);
-    for (const token of appTokenData) allowedAppTokenData.delete(token);
-
+    // Swift subtracts blocked items after detecting allow mode per channel.
+    // Subtracting here would turn zero exceptions into no allowlist at all.
     const out = {
         domains: Array.from(allDomains).sort(),
         allowedDomains: Array.from(allowedDomains).sort(),
