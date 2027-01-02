@@ -27,7 +27,9 @@ export function canOfferTypedAppName(filter, installedApps = []) {
 // (app.js) and is shared with this picker via `window.modalApps`. Keep a
 // fallback to `window.getModalApps()` so the picker still works if only the
 // getter bridge exists during a refactor.
-export async function openInstalledAppsPicker() {
+//
+// Other callers pass `{ title, chosen, onAdd }` and get the added names back.
+export async function openInstalledAppsPicker(caller = null) {
     const modal = document.getElementById('app-picker-modal');
     const listEl = document.getElementById('app-picker-list');
     const searchInput = document.getElementById('app-picker-search');
@@ -40,7 +42,7 @@ export async function openInstalledAppsPicker() {
     // The picker serves both kinds of focus space, so its title says which.
     const title = document.getElementById('app-picker-title');
     if (title) {
-        title.textContent = tSettings(
+        title.textContent = caller?.title ?? tSettings(
             getSelectedBlocklistModalMode() === 'allowlist' ? 'appPickerTitleAllow' : 'appPickerTitleBlock',
         );
     }
@@ -58,6 +60,7 @@ export async function openInstalledAppsPicker() {
 
     let apps = state.installedAppsCache || [];
     const getModalApps = () => {
+        if (caller) return caller.chosen;
         if (Array.isArray(window.modalApps)) return window.modalApps;
         if (typeof window.getModalApps === 'function') {
             const sharedApps = window.getModalApps();
@@ -239,7 +242,9 @@ export async function openInstalledAppsPicker() {
         const toAdd = [...selectedProcessNames].filter(
             p => !getModalApps().some(a => a.toLowerCase() === p.toLowerCase())
         );
-        if (toAdd.length > 0) {
+        if (caller) {
+            caller.onAdd(toAdd);
+        } else if (toAdd.length > 0) {
             const modalApps = getModalApps();
             const toAddCopy = [...toAdd];
             pushModalUndo('app', () => {

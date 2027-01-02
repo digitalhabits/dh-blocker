@@ -3477,6 +3477,93 @@ body.dark-mode .blocklists-create-btn--secondary .blocklists-create-btn-icon{
     color: var(--text-muted);
 }
 
+.opening-pause-row.selected{
+    border-color: var(--accent-color);
+    box-shadow: 0 0 0 1px var(--accent-color);
+}
+
+/* Its settings on macOS and Windows are made of the focus-space editor's parts;
+   only what the editor does not have is styled here. */
+.opening-pause-panel.hidden{
+    display: none;
+}
+
+/* A space's chips take its own colour; these take that of the row's icon. */
+.opening-pause-panel{
+    --blocklist-tint: rgba(var(--accent-rgb), 0.14);
+    --blocklist-tag-text: var(--text-primary);
+}
+
+/* Only two sections, so they do not fold. */
+.opening-pause-panel .editor-section-title{
+    margin: 0;
+    font-family: inherit;
+    padding: 12px 14px 10px;
+}
+
+.opening-pause-intro{
+    margin: 4px 0 0;
+    font-size: 14px;
+    color: var(--text-muted);
+}
+
+.opening-pause-items{
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.opening-pause-items > .website-field{
+    flex-basis: 220px;
+}
+
+/* The labels keep to one line. Without room beside one, its control goes below. */
+.opening-pause-panel .settings-row:not(.override-slider-row){
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 12px;
+}
+
+.opening-pause-panel .settings-row-label{
+    white-space: nowrap;
+}
+
+.opening-pause-message-row .form-input{
+    flex: 1 1 150px;
+    width: auto;
+    min-width: 0;
+    max-width: 260px;
+}
+
+/* In a narrow window it is a page of its own, like the editor there. */
+@media (max-width: 718px) {
+    .scheduler-section:has(.opening-pause-panel:not(.hidden)),
+    .scheduler-section:has(.opening-pause-panel:not(.hidden)) .scheduler-content{
+        display: block !important;
+    }
+
+    .time-picker-container.opening-pause-panel{
+        position: fixed;
+        inset: var(--title-bar-height) 0 0;
+        z-index: 30;
+        overflow-y: auto;
+        margin: 0;
+        border-radius: 0;
+    }
+
+    .opening-pause-panel .editor-panel-back-btn{
+        display: inline-flex;
+        margin-left: -4px;
+        padding: 4px;
+        border: 0;
+        background: none;
+        color: var(--text-muted);
+        cursor: pointer;
+    }
+}
+
 /* Schedule heading row: SCHEDULE title on the left, status chips pushed to the right. */
 .section-header.schedule-header-row{
     justify-content: space-between;
@@ -12522,7 +12609,8 @@ body.handset-device #override-modal .start-confirm-header-room h3{
 /* Editor panel footer: always there, stuck to the bottom of the scrolling
    page (or sheet) so Save is reachable however tall the form is. While
    nothing changed only a disabled Save shows. */
-#editor-panel-footer{
+#editor-panel-footer,
+#opening-pause-footer{
     position: sticky;
     bottom: 0;
     z-index: 3;
@@ -12539,7 +12627,8 @@ body.ios:not(.ios-phone) #editor-panel-footer{
     bottom: calc(-1 * var(--app-footer-height) / var(--ui-zoom, 1));
 }
 
-#editor-panel-footer::before{
+#editor-panel-footer::before,
+#opening-pause-footer::before{
     content: '';
     position: absolute;
     inset: 0;

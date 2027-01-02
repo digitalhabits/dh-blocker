@@ -77,6 +77,7 @@ import { DEFAULT_OVERRIDE_WORDS, normalizeOverrideType } from './override-challe
 import { escapeHtml } from './utils.js';
 import { setupWeekScheduleToggle } from './week-schedule-toggle.js';
 import { setupOpeningPause, syncOpeningPause } from './opening-pause.js';
+import { closeOpeningPauseSettings, isOpeningPauseOpen, leaveOpeningPauseSettings } from './opening-pause-settings.js';
 import { getSettingsLanguage, tSettings, tSettingsFmt, LANGUAGE_FLAG_SVG, languageNativeLabel, SUPPORTED_LANGUAGE_CODES } from './i18n.js';
 
 // Where the current pointer press began. A drag that starts in a field and
@@ -415,6 +416,7 @@ function setupEventListeners() {
     // Click on background to deselect blocklists
     document.addEventListener('click', (e) => {
         if (!isBackgroundClick(e.target, lastPressTarget)) return;
+        if (isOpeningPauseOpen()) void leaveOpeningPauseSettings();
 
         // Deselect blocklist if one is selected (asks first when there are unsaved edits)
         if (state.selectedBlocklistId) {
@@ -441,6 +443,7 @@ function setupEventListeners() {
             deselectBlocklist();
             e.preventDefault();
         }
+        closeOpeningPauseSettings();
     });
 
     // Ctrl+Z / Cmd+Z: undo in blocklist add/edit modal (session-scoped).
@@ -1204,15 +1207,6 @@ export function applySettingsLanguage() {
     updateOverridePreview();
     setText('blocklist-emoji-label', tSettings('emoji'));
     setText('blocklist-color-label', tSettings('color'));
-    setText('websites-import-menu-text-file-label', tSettings('importWebsitesFromFile'));
-    setText('websites-import-menu-section-label', tSettings('importWebsitesPreMadeList'));
-    setText('websites-import-menu-email', tSettings('importPresetEmail'));
-    setText('websites-import-menu-gambling', tSettings('importPresetGambling'));
-    setText('websites-import-menu-news', tSettings('importPresetNews'));
-    setText('websites-import-menu-porn', tSettings('importPresetPorn'));
-    setText('websites-import-menu-search-engines', tSettings('importPresetSearchEngines'));
-    setText('websites-import-menu-shopping', tSettings('importPresetShopping'));
-    setText('websites-import-menu-social-media', tSettings('importPresetSocialMedia'));
     const importWebsitesBtn = document.getElementById('modal-import-websites-btn');
     if (importWebsitesBtn) {
         importWebsitesBtn.title = tSettings('importWebsitesTitle');

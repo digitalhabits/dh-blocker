@@ -4,7 +4,7 @@
  * "the background", even when nothing in them handles it.
  */
 export const KEEP_SELECTION_WITHIN = [
-    '.blocklist-card', '.scheduler-section', '.time-picker-container', '.schedule-block-panel',
+    '.blocklist-card', '.opening-pause-row', '.scheduler-section', '.time-picker-container', '.schedule-block-panel',
     '.repeat-dropdown-wrapper', '.repeat-dropdown-menu', '.modal-overlay', '.section-header',
     '.footer', '.title-bar', '.week-calendar-section', '.time-popover', '.segment-time-field',
     '.undo-toast', '.zoom-toast', '.update-banner',

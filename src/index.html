@@ -645,38 +645,6 @@
                                 <path d="M12 5v14M5 12h14"></path>
                             </svg>
                         </button>
-                    <div class="websites-import-menu hidden" id="websites-import-menu" role="menu">
-                        <button type="button" class="websites-import-menu-item"
-                            id="websites-import-menu-text-file" data-import-action="text-file" role="menuitem">
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                                stroke-linecap="round" stroke-linejoin="round">
-                                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
-                                <polyline points="14 2 14 8 20 8"></polyline>
-                            </svg>
-                            <span id="websites-import-menu-text-file-label">From text file…</span>
-                        </button>
-                        <div class="websites-import-menu-divider" role="separator"></div>
-                        <div class="websites-import-menu-section-label" id="websites-import-menu-section-label">
-                            Pre-made lists</div>
-                        <button type="button" class="websites-import-menu-item" id="websites-import-menu-email"
-                            data-preset="email" role="menuitem">Email</button>
-                        <button type="button" class="websites-import-menu-item"
-                            id="websites-import-menu-gambling" data-preset="gambling"
-                            role="menuitem">Gambling</button>
-                        <button type="button" class="websites-import-menu-item" id="websites-import-menu-news"
-                            data-preset="news" role="menuitem">News</button>
-                        <button type="button" class="websites-import-menu-item" id="websites-import-menu-porn"
-                            data-preset="porn" role="menuitem">Porn</button>
-                        <button type="button" class="websites-import-menu-item"
-                            id="websites-import-menu-search-engines" data-preset="search-engines"
-                            role="menuitem">Search engines</button>
-                        <button type="button" class="websites-import-menu-item"
-                            id="websites-import-menu-shopping" data-preset="shopping"
-                            role="menuitem">Shopping</button>
-                        <button type="button" class="websites-import-menu-item"
-                            id="websites-import-menu-social-media" data-preset="social-media"
-                            role="menuitem">Social media</button>
-                    </div>
                     </div>
                     <span id="website-input-error" class="input-error-msg hidden">Please enter a valid domain (e.g. reddit.com)</span>
                     <div class="chosen-line">
@@ -895,6 +863,99 @@
     </div>
 </div>
 </div>
+                        <!-- "Pause before opening" on macOS and Windows (opening-pause-settings.js).
+                             Built from the focus-space editor's parts, so the two look the same. -->
+                        <div class="time-picker-container opening-pause-panel hidden" id="opening-pause-panel">
+                            <div class="opening-pause-header">
+                                <div class="editor-panel-title-group">
+                                    <button type="button" class="editor-panel-back-btn" id="opening-pause-back" aria-label="Back">
+                                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            <path d="M15 18l-6-6 6-6"></path>
+                                        </svg>
+                                    </button>
+                                    <h2 class="editor-panel-title" id="opening-pause-heading"></h2>
+                                </div>
+                                <p class="opening-pause-intro" id="opening-pause-intro"></p>
+                            </div>
+
+                            <div class="editor-section">
+                                <h3 class="editor-section-title" id="opening-pause-what-title"></h3>
+                                <div class="editor-section-body">
+                                    <div class="opening-pause-items">
+                                        <div class="website-field" id="opening-pause-website-field">
+                                            <input type="text" id="opening-pause-website" placeholder=" " autocomplete="off" autocorrect="off"
+                                                autocapitalize="off" spellcheck="false" writingsuggestions="false">
+                                            <button type="button" id="opening-pause-lists" class="website-lists-btn" aria-haspopup="menu" aria-expanded="false">
+                                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                                    stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                                                    <path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"></path>
+                                                </svg>
+                                                <span id="opening-pause-lists-label"></span>
+                                            </button>
+                                            <button type="button" id="opening-pause-add-website" class="website-add-btn" tabindex="-1" aria-label="Add website">
+                                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                                    stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                                                    <path d="M12 5v14M5 12h14"></path>
+                                                </svg>
+                                            </button>
+                                        </div>
+                                        <button type="button" id="opening-pause-add-apps" class="add-app-btn">
+                                            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                                                <circle cx="5" cy="5" r="2"></circle><circle cx="12" cy="5" r="2"></circle><circle cx="19" cy="5" r="2"></circle>
+                                                <circle cx="5" cy="12" r="2"></circle><circle cx="12" cy="12" r="2"></circle><circle cx="19" cy="12" r="2"></circle>
+                                                <circle cx="5" cy="19" r="2"></circle><circle cx="12" cy="19" r="2"></circle><circle cx="19" cy="19" r="2"></circle>
+                                            </svg>
+                                            <span id="opening-pause-add-apps-label"></span>
+                                        </button>
+                                        <span id="opening-pause-website-error" class="input-error-msg hidden"></span>
+                                        <div class="chosen-line hidden" id="opening-pause-websites">
+                                            <p class="chosen-text"></p>
+                                            <div class="tags-container"></div>
+                                        </div>
+                                        <div class="chosen-line hidden" id="opening-pause-apps">
+                                            <p class="chosen-text"></p>
+                                            <div class="tags-container"></div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="editor-section">
+                                <h3 class="editor-section-title" id="opening-pause-countdown-title"></h3>
+                                <div class="editor-section-body">
+                                    <div class="settings-panel">
+                                        <div class="settings-panel-rows">
+                                            <div class="settings-row override-slider-row">
+                                                <div class="override-slider-header">
+                                                    <span class="settings-row-label" id="opening-pause-wait-label"></span>
+                                                    <span class="exit-difficulty-time-estimate" id="opening-pause-wait-value"></span>
+                                                </div>
+                                                <input type="range" id="opening-pause-wait" class="editor-slider" min="5" max="120" step="5" aria-labelledby="opening-pause-wait-label">
+                                            </div>
+                                            <label class="settings-row opening-pause-message-row">
+                                                <span class="settings-row-label" id="opening-pause-message-label"></span>
+                                                <input type="text" id="opening-pause-message" class="form-input" maxlength="80" autocomplete="off">
+                                            </label>
+                                            <div class="settings-row">
+                                                <label class="settings-row-label" for="opening-pause-again" id="opening-pause-again-label"></label>
+                                                <div class="settings-row-control">
+                                                    <select id="opening-pause-again" class="form-select"></select>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="editor-panel-footer" id="opening-pause-footer">
+                                <div class="schedule-pending-bar is-clean" id="opening-pause-pending-bar">
+                                    <span class="schedule-pending-label" id="opening-pause-pending-label"></span>
+                                    <div class="schedule-pending-actions">
+                                        <button type="button" class="schedule-pending-discard" id="opening-pause-discard"></button>
+                                        <button type="button" class="schedule-pending-save" id="opening-pause-save"></button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
                     </div>
                 </div>
 

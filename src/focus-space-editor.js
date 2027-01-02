@@ -33,6 +33,7 @@ import { deleteBlocklist, duplicateBlocklist, isBlocklistEditFrictionRequired } 
 import { normalizeOverrideCount, normalizeOverrideType } from './override-challenge.js';
 import { PAUSE_MINUTE_OPTIONS, normalizeUnlockMinutes } from './unlock-duration.js';
 import { getSelectedBlocklistModalMode, setBlocklistModalMode } from './list-mode.js';
+import { discardOpeningPauseEdits, openingPauseHasUnsavedEdits } from './opening-pause-settings.js';
 import { isFocusSpaceOn } from './focus-space-switch.js';
 import { handleTimeChange, populateBlocklistFormFields, resetBlocklistFormState, syncBlocklistEditFrictionUi } from './confirm-modals.js';
 import { syncSelectedControlState } from './render.js';
@@ -434,14 +435,17 @@ export function formatScheduleWhenSummary(kind, schedule, options) {
  * to go ahead; nothing to lose never asks.
  */
 export function editorHasUnsavedEdits() {
-    return !isEditorInCreateModal() && !!state.editingBlocklistId && isEditorDirty();
+    return openingPauseHasUnsavedEdits()
+        || (!isEditorInCreateModal() && !!state.editingBlocklistId && isEditorDirty());
 }
 
 export async function confirmDiscardEditorEdits() {
     // Callers check editorHasUnsavedEdits() first so a clean form never
     // yields to a microtask (the card click must close the sheet synchronously).
     if (!editorHasUnsavedEdits()) return true;
-    return showEditorDiscardConfirmModal();
+    const ok = await showEditorDiscardConfirmModal();
+    if (ok && openingPauseHasUnsavedEdits()) discardOpeningPauseEdits();
+    return ok;
 }
 
 let editorDiscardResolver = null;
@@ -453,14 +457,15 @@ let editorDiscardResolver = null;
  */
 export function showEditorDiscardConfirmModal() {
     const modal = document.getElementById('editor-discard-modal');
-    if (!modal) return Promise.resolve(window.confirm(tSettings('discardChangesBody')));
+    const body = tSettings(openingPauseHasUnsavedEdits() ? 'discardPauseChangesBody' : 'discardChangesBody');
+    if (!modal) return Promise.resolve(window.confirm(body));
     bindEditorDiscardModal(modal);
     const setText = (id, text) => {
         const el = document.getElementById(id);
         if (el) el.textContent = text;
     };
     setText('editor-discard-title', tSettings('discardChangesTitle'));
-    setText('editor-discard-body', tSettings('discardChangesBody'));
+    setText('editor-discard-body', body);
     setText('cancel-editor-discard-btn', tSettings('discardChangesCancel'));
     setText('confirm-editor-discard-btn', tSettings('discardChangesOk'));
     // A second request while one is open answers the first as Keep editing.
