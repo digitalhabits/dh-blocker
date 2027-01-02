@@ -5,7 +5,6 @@ import { state } from './state.js';
 import { createWarningDelivery } from './warning-delivery.js';
 
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import snoozeIconUrl from './images/snooze.png';
 import { tauriAPI, openUrl } from './tauri-api.js';
 import { escapeHtml } from './utils.js';
 import { tSettings, tSettingsFmt } from './i18n.js';
@@ -14,8 +13,7 @@ import { isSchedulePausedNow, scheduleHasFutureSingleOccurrence, syncIOSSchedule
 import { saveData, syncBlockingState } from './persistence.js';
 
 import { renderBlocklists } from './blocklists.js';
-import { SCHEDULE_SNOOZE_MS, isScheduleSegmentActiveNow } from './schedule-editor.js';
-import { applyScheduleStartOverlayPresentation, getScheduleStartOverlayForWarningApps, playAppBlockingLetsGoVoice, warningCopyKey } from './schedule-overlay.js';
+import { isScheduleSegmentActiveNow } from './schedule-editor.js';
 
 
 import { CURRENT_EULA_REVISION, getAcceptedEulaRevision, hasAcceptedEula, isFirstRunOnboardingInProgress } from './onboarding.js';
@@ -103,17 +101,10 @@ export async function updateBlockedApps() {
 // shows in the overlay while the previously-acked PIDs continue
 // counting down in the banner.
 
-/** @type {Map<number, { name: string, intentionOnly: boolean, dismissed?: boolean, ackedDeadlineMs?: number }>} */
+/** @type {Map<number, { name: string, process?: string, ackedDeadlineMs?: number }>} */
 export const appBlockingWarningRows = new Map();
-/** Rust's pid-0 row for an allow-mode start with nothing to close: the card explains, nothing counts down. */
-const ALLOWLIST_INTENTION_WARNING_NAME = '__allowlist_intention__';
-export const newWarningRow = (pid, name, origin, process) => ({
-    name: name || 'App',
-    origin,
-    process,
-    intentionOnly: pid === 0 || name === ALLOWLIST_INTENTION_WARNING_NAME,
-});
-const isWarningRowAwaitingAck = (row) => !row.ackedDeadlineMs && !row.dismissed;
+export const newWarningRow = (pid, name, process) => ({ name: name || 'App', process });
+const isWarningRowAwaitingAck = (row) => !row.ackedDeadlineMs;
 let appBlockingWarningUiAttached = false;
 let appBlockingClosedownTickInterval = null;
 
@@ -122,12 +113,6 @@ let appBlockingClosedownTickInterval = null;
 /// `app_watcher.rs`. Kept in JS too so the banner can show the right
 /// countdown without a server round-trip.
 export const APP_BLOCKING_CLOSEDOWN_PREQUIT_MS = 30 * 1000;
-
-export function buildAppBlockingSnoozeIconImg(size) {
-    return `<img src="${snoozeIconUrl}" alt="" class="app-blocking-snooze-icon" width="${size}" height="${size}" aria-hidden="true">`;
-}
-
-export const APP_BLOCKING_SNOOZE_ICON_IMG_12 = buildAppBlockingSnoozeIconImg(12);
 
 /** `source:blocklistId` keys of the spaces running at the last sync; null before the first. */
 let appBlockingPreviousSpaceKeys = null;
@@ -139,22 +124,13 @@ function pendingWarningAppNames() {
     const unknownApp = tSettings('appBlockingUnknownApp');
     const rows = [];
     for (const [, row] of appBlockingWarningRows) {
-        if (!isWarningRowAwaitingAck(row) || row.intentionOnly) continue;
+        if (!isWarningRowAwaitingAck(row)) continue;
         rows.push([(row.name || unknownApp).trim() || unknownApp, row.process]);
     }
     return uniqueBlockedAppDisplayNames(rows);
 }
 
-/** Modes that raised the warnings still awaiting the user ('blocklist' / 'allowlist'). */
-function pendingWarningOrigins() {
-    const origins = new Set();
-    for (const [, row] of appBlockingWarningRows) {
-        if (isWarningRowAwaitingAck(row) && row.origin) origins.add(row.origin);
-    }
-    return origins;
-}
-
-export function formatAppBlockingSnoozeStartsIn(remainingMs) {
+export function formatStartsIn(remainingMs) {
     const mins = Math.max(1, Math.ceil(remainingMs / 60000));
     if (mins < 60) {
         return tSettingsFmt('blocklistScheduleStartsInMinutesFmt', { n: String(mins) });
@@ -237,88 +213,23 @@ function collectRunningSpaces(now = Date.now(), nowDate = new Date(now)) {
     return out;
 }
 
-/** Whether this space is the one that closes `appName`, given the modes that
- *  raised the warnings on screen. A space only ever speaks for its own mode:
- *  an allow-mode space closes everything it does not list, so "not listed" is
- *  true of every blocklist-mode warning too, and it used to claim those as
- *  well — naming a space that was not responsible. With the mode known there
- *  is nothing left to match by name for allow mode, which also settles Windows,
- *  where the warning carries a window title and the space lists executables.
- *  `origins` empty means the watcher did not say (a replay from an older
- *  build): fall back to the name test rather than claim nothing. */
-function spaceClosesApp(blocklist, appName, origins) {
-    const isAllow = isAllowlistBlocklist(blocklist);
-    if (origins.size > 0 && !origins.has(isAllow ? 'allowlist' : 'blocklist')) return false;
-    if (isAllow && origins.size > 0) return true;
-    const target = normalizeBlockedAppKey(appName);
-    const listed = (blocklist.apps || []).some((a) => normalizeBlockedAppKey(a) === target);
-    return isAllow ? !listed : listed;
-}
-
-/** The spaces the start card speaks for, as [{ blocklist, source }]: those that just
- *  started and close one of `appNames`, else any running space that does — never a
- *  stopped one. With no app names (allow mode, nothing to close) the allow-mode spaces. */
-function findResponsibleSpacesForWarningApps(appNames, now = Date.now(), origins = pendingWarningOrigins()) {
+/** The block spaces the start card speaks for: those that just started and list
+ *  one of `appNames`, else any running space that does — never a stopped one. */
+export function findResponsibleBlocklistsForWarningApps(appNames, now = Date.now()) {
     const running = collectRunningSpaces(now);
     const runningKeys = new Set(running.map(spaceKey));
-    const pick = (spaces) => spaces.flatMap((s) => {
-        const blocklist = state.appData.blocklists.find((bl) => bl.id === s.blocklistId);
-        if (!blocklist || !runningKeys.has(spaceKey(s))) return [];
-        const closes = (appNames.length ? appNames : ['']).some((a) => spaceClosesApp(blocklist, a, origins));
-        return closes ? [{ blocklist, source: s.source }] : [];
-    });
+    const targets = new Set(appNames.map(normalizeBlockedAppKey));
+    const pick = (spaces) => spaces.filter((s) => runningKeys.has(spaceKey(s)))
+        .map((s) => state.appData.blocklists.find((bl) => bl.id === s.blocklistId))
+        .filter((bl) => bl && !isAllowlistBlocklist(bl)
+            && (bl.apps || []).some((app) => targets.has(normalizeBlockedAppKey(app))));
     const started = pick(appBlockingJustStarted);
-    return started.length ? started : pick(running);
-}
-
-export function findResponsibleBlocklistsForWarningApps(appNames, origins) {
-    return [...new Set(findResponsibleSpacesForWarningApps(appNames, Date.now(), origins).map((s) => s.blocklist))];
-}
-
-/** Snooze is for schedule starts, once each: offered only when every space on the card started from its schedule and was not already snoozed. */
-export function isAppBlockingWarningScheduleEligible(appNames) {
-    const spaces = findResponsibleSpacesForWarningApps(appNames);
-    return spaces.length > 0 && spaces.every((s) => s.source === 'schedule')
-        && !schedulesOfSpaces(spaces).some((s) => s.snoozedUntil);
-}
-
-const schedulesOfSpaces = (spaces) => (state.appData.schedules || [])
-    .filter((s) => spaces.some(({ blocklist }) => blocklist.id === s.blocklistId));
-
-/**
- * Put off the start on the card. `snoozedUntil` is saved on the schedule so
- * everything that enforces it waits, and so it can be used only once per start.
- * Not a pause: that would also unlock the space for editing.
- */
-export async function snoozeScheduledStart(now = Date.now()) {
-    const schedules = schedulesOfSpaces(findResponsibleSpacesForWarningApps(pendingWarningAppNames(), now))
-        .filter((s) => isScheduleSegmentActiveNow(s, new Date(now)));
-    for (const schedule of schedules) schedule.snoozedUntil = now + SCHEDULE_SNOOZE_MS;
-    try {
-        await saveData();
-    } catch (e) {
-        for (const schedule of schedules) delete schedule.snoozedUntil;
-        console.warn('[app-blocking-ui] snooze:', e);
-        return;
-    }
-    await syncBlockingState();
-    await updateBlockedApps();
-}
-
-/** Forget a snooze once its block has ended, been stopped or moved, so the next start offers one. Returns whether any were. */
-export function clearFinishedSnoozes(now = Date.now()) {
-    const finished = (state.appData.schedules || [])
-        .filter((s) => s.snoozedUntil && !isScheduleSegmentActiveNow({ ...s, snoozedUntil: 0 }, new Date(now)));
-    for (const schedule of finished) delete schedule.snoozedUntil;
-    return finished.length > 0;
+    return [...new Set(started.length ? started : pick(running))];
 }
 
 export function setupAppBlockingWarningOverlay() {
     if (state.isIOS || appBlockingWarningUiAttached) return;
     appBlockingWarningUiAttached = true;
-
-    const snoozeIconEl = document.querySelector('#app-blocking-snooze-btn .app-blocking-snooze-icon');
-    if (snoozeIconEl) snoozeIconEl.src = snoozeIconUrl;
 
     // Resolve friendly app names (e.g. "Microsoft Edge") when the warning UI needs them.
     void ensureInstalledAppsCache().then(() => {
@@ -342,7 +253,7 @@ export function setupAppBlockingWarningOverlay() {
             for (const row of pending) {
                 const pid = Number(row?.pid);
                 if (!Number.isFinite(pid) || appBlockingWarningRows.has(pid)) continue;
-                appBlockingWarningRows.set(pid, newWarningRow(pid, row.name, row.origin, row.process));
+                appBlockingWarningRows.set(pid, newWarningRow(pid, row.name, row.process));
             }
             renderAppBlockingWarningOverlay();
             renderAppBlockingClosedownBanner();
@@ -381,10 +292,6 @@ export function setupAppBlockingWarningOverlay() {
     // so replay any still-awaiting PIDs from Rust, then reconcile chrome.
     void refreshPending().finally(() => reconcileBlockingWarningShell());
 
-    // Once the snooze is saved the watcher drops the warnings itself.
-    document.getElementById('app-blocking-snooze-btn')
-        ?.addEventListener('click', () => void snoozeScheduledStart());
-
     // "Let's go!" button — ack every currently-awaiting row, hide the
     // full-screen overlay immediately, and surface the in-app close-down
     // countdown banner. The watcher's AwaitingUserAck → PreQuit
@@ -394,12 +301,10 @@ export function setupAppBlockingWarningOverlay() {
     const letsGoBtn = document.getElementById('app-blocking-lets-go-btn');
     letsGoBtn?.addEventListener('click', () => {
         delivery.invalidate();
-        void playAppBlockingLetsGoVoice();
         const ackedDeadlineMs = Date.now() + APP_BLOCKING_CLOSEDOWN_PREQUIT_MS;
         for (const row of appBlockingWarningRows.values()) {
             if (!isWarningRowAwaitingAck(row)) continue;
-            if (row.intentionOnly) row.dismissed = true;
-            else row.ackedDeadlineMs = ackedDeadlineMs;
+            row.ackedDeadlineMs = ackedDeadlineMs;
         }
         // `letsGoAcknowledge` owns the native AwaitingUserAck -> PreQuit
         // transition and restores the saved window geometry. Do not ask the
@@ -416,81 +321,24 @@ export function setupAppBlockingWarningOverlay() {
 }
 
 export function renderAppBlockingWarningOverlay() {
-    const overlay = document.getElementById('app-blocking-warning-overlay');
-    if (!overlay) return;
-
-    if (appBlockingWarningRows.size === 0) {
-        state.appBlockingActiveStartOverlay = null;
-        applyWarningOverlayPresence();
-        return;
-    }
-
     const names = pendingWarningAppNames();
-    const hasIntentionOnly = [...appBlockingWarningRows.values()]
-        .some((row) => row.intentionOnly && isWarningRowAwaitingAck(row));
-    if (names.length === 0 && !hasIntentionOnly) {
-        state.appBlockingActiveStartOverlay = null;
-        applyWarningOverlayPresence();
-        return;
+    if (names.length > 0) {
+        const responsible = findResponsibleBlocklistsForWarningApps(names);
+        const spaces = responsible.map((bl) => bl.name);
+        const blocklist = escapeHtml(spaces.length > 1
+            ? `${spaces.slice(0, -1).join(', ')} ${tSettings('andWord')} ${spaces.at(-1)}`
+            : spaces[0] || tSettings('appBlockingFallbackBlocklistName'));
+        const plural = responsible.length > 1 ? 'Plural' : '';
+        const element = (id) => document.getElementById(id);
+        element('app-blocking-warning-heading').innerHTML = tSettingsFmt(`appBlockingWarningHeading${plural}Html`, { name: blocklist });
+        element('app-blocking-warning-summary').innerHTML = tSettingsFmt(
+            `appBlockingWarningSummary${names.length === 1 ? 'Single' : 'Multi'}${plural}Html`,
+            { blocklist, letsGo: escapeHtml(tSettings('appBlockingLetsGo')), apps: joinAppListWithLimit(names, 3) },
+        );
+        element('app-blocking-warning-emoji').textContent = responsible[0]?.emoji || '🎯';
+        element('app-blocking-lets-go-btn').removeAttribute('disabled');
     }
-
-    const responsible = findResponsibleBlocklistsForWarningApps(names);
-    const spaceNames = responsible.map((bl) => bl.name);
-    const blocklistName = spaceNames.length > 1
-        ? `${spaceNames.slice(0, -1).join(', ')} ${tSettings('andWord')} ${spaceNames.at(-1)}`
-        : spaceNames[0] || tSettings('appBlockingFallbackBlocklistName');
-    const blocklistEmoji = responsible[0]?.emoji || '🎯';
-    const startOverlay = getScheduleStartOverlayForWarningApps(names);
-    // The allow-mode card lists what stays open; it applies when every space on the card is allow-mode.
-    const isAllowlistWarning = responsible.length > 0 && responsible.every(isAllowlistBlocklist);
-    const allowedAppNames = isAllowlistWarning
-        ? uniqueBlockedAppDisplayNames(responsible.flatMap((bl) => (bl.apps || []).filter((a) => !isProtectedApp(a))))
-        : [];
-
-    const headingEl = document.getElementById('app-blocking-warning-heading');
-    const summaryEl = document.getElementById('app-blocking-warning-summary');
-    const emojiWrapEl = document.getElementById('app-blocking-warning-emoji-wrap');
-    const emojiEl = document.getElementById('app-blocking-warning-emoji');
-    const imageEl = document.getElementById('app-blocking-warning-image');
-    const letsGoBtn = document.getElementById('app-blocking-lets-go-btn');
-    const letsGoLabelEl = document.getElementById('app-blocking-lets-go-btn-label');
-    const letsGoVoiceIconEl = document.getElementById('app-blocking-lets-go-voice-icon');
-    const snoozeBtn = document.getElementById('app-blocking-snooze-btn');
-
-    letsGoBtn?.removeAttribute('disabled');
-
-    snoozeBtn?.classList.toggle('hidden', !isAppBlockingWarningScheduleEligible(names));
-
-    // Native code enters full-screen warning mode before this handler runs.
-    // Show the overlay immediately so the window is never a blank white shell
-    // while custom overlay assets load.
     applyWarningOverlayPresence();
-
-    void applyScheduleStartOverlayPresentation({
-        overlay: startOverlay,
-        blocklistName,
-        blocklistEmoji,
-        appNames: names,
-        plural: responsible.length > 1,
-        allowedAppNames,
-        isAllowlistWarning,
-        headingEl,
-        summaryEl,
-        allowlistAppsEl: document.getElementById('app-blocking-warning-allowlist-apps'),
-        allowlistPillsEl: document.getElementById('app-blocking-warning-allowlist-pills'),
-        noteEl: document.getElementById('app-blocking-warning-note'),
-        emojiWrapEl,
-        emojiEl,
-        imageEl,
-        letsGoLabelEl,
-        letsGoVoiceIconEl,
-    }).then((activeOverlay) => {
-        state.appBlockingActiveStartOverlay = activeOverlay;
-        applyWarningOverlayPresence();
-    }).catch((err) => {
-        console.warn('[schedule-overlay] warning presentation failed:', err);
-        applyWarningOverlayPresence();
-    });
 }
 
 // ---- Warning-overlay coordinator -----------------------------------------
@@ -558,17 +406,17 @@ export function renderAppBlockingClosedownBanner() {
     const remainingSecs = Math.ceil(remainingMs / 1000);
 
     if (remainingSecs > 0) {
-        text.innerHTML = tSettingsFmt(warningCopyKey('appBlockingClosedownCountdownHtml'), {
+        text.innerHTML = tSettingsFmt('appBlockingClosedownCountdownHtml', {
             apps: appsHtml,
             seconds: String(remainingSecs),
         });
     } else {
-        // PreQuit elapsed — Rust is now hiding (macOS) or minimising (Windows).
+        // PreQuit elapsed — Rust is now minimising.
         // Banner stays up until the watcher's warning-hide event clears the row.
         const finalKey = names.length === 1
             ? 'appBlockingClosedownFinalSingleHtml'
             : 'appBlockingClosedownFinalMultiHtml';
-        text.innerHTML = tSettingsFmt(warningCopyKey(finalKey), { apps: appsHtml });
+        text.innerHTML = tSettingsFmt(finalKey, { apps: appsHtml });
     }
 
     banner.classList.remove('hidden');
@@ -997,7 +845,6 @@ export function setupHandsetModalScreens() {
         'override-all-modal',
         // Desktop single-column reuses this sheet; wrap chrome on every platform.
         'enter-scheduler-modal',
-        'schedule-overlay-customise-modal',
     ];
 
     for (const modalId of modalIds) {
@@ -1086,11 +933,9 @@ export function setupHandsetModalScreens() {
         const keepFooterOutsideScroll =
             modalId === 'blocklist-modal'
             || modalId === 'settings-modal'
-            || modalId === 'schedule-overlay-customise-modal'
             || modalId === 'enter-scheduler-modal';
         // Each sheet names its action row differently.
         const footerClass = {
-            'schedule-overlay-customise-modal': 'schedule-overlay-customise-footer',
             'enter-scheduler-modal': 'editor-panel-footer',
         }[modalId] || 'modal-buttons';
         while (header.nextSibling) {

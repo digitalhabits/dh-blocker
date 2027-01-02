@@ -170,9 +170,6 @@ outside the package and would never see the file.
       writes (`native-host.log` sits next to it). As B, also confirm the file
       is on the real disk at `%APPDATA%\com.reddblock\redd-block-data.json` and
       not only under `%LOCALAPPDATA%\Packages\<package>\LocalCache\Roaming\`
-- [ ] 5b. As either account, set a start-overlay picture on a schedule
-      **before** upgrading; after the upgrade it still shows (the
-      `overlay-assets` folder is imported beside the data file)
 - [ ] 6. Repeat 2–4 on macOS, including one machine that still has
       `/var/lib/redd-block/redd-block-data.json`, to cover the v1.x import path
 - [ ] 7. `%PROGRAMDATA%` / `/var/lib/redd-block` copies are **left in place** —

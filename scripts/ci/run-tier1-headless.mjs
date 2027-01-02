@@ -82,6 +82,7 @@ async function main() {
                 is_firefox_installed: false,
                 list_installed_apps: [],
                 list_pending_blocking_warnings: [],
+                has_legacy_media: false,
                 reconcile_blocking_warning_shell: null,
                 set_start_warning_texts: null,
                 sync_safari_fda_access: null,

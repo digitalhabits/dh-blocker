@@ -77,10 +77,10 @@ export function canEnableAllowEditsBetweenBlocks(schedule = getSelectedSchedule(
 
 /**
  * Active schedule with the opt-in on, and not currently enforcing a time segment
- * (paused schedules count as not enforcing; a snoozed start stays locked).
+ * (paused schedules count as not enforcing).
  */
 export function canEditScheduleBetweenBlocks(schedule = getSelectedSchedule(), nowDate = new Date()) {
-    if (!schedule || !schedule.allowEditsBetweenBlocks || isScheduleSnoozedNow(schedule, nowDate.getTime())) return false;
+    if (!schedule || !schedule.allowEditsBetweenBlocks) return false;
     return !isScheduleSegmentActiveNow(schedule, nowDate);
 }
 
@@ -222,7 +222,7 @@ export function resetSchedulePanelDropdownMenu(menu) {
 }
 
 export function closeSchedulePanelDropdownMenus(exceptMenuId = null) {
-    for (const menuId of ['schedule-panel-overlay-dropdown-menu', 'schedule-strictness-dropdown-menu']) {
+    for (const menuId of ['schedule-strictness-dropdown-menu']) {
         if (menuId !== exceptMenuId) {
             const menu = document.getElementById(menuId);
             menu?.classList.add('hidden');
@@ -274,16 +274,10 @@ export function formatDateForDisplay(date) {
     return `${day} ${month} ${year}`;
 }
 
-/// A scheduled start can be put off once, for this long.
-export const SCHEDULE_SNOOZE_MS = 2 * 60 * 1000;
-
-/** A snooze ending further off than its length means the clock was set back, so it is ignored rather than stretched. */
-export const isScheduleSnoozedNow = (schedule, nowMs) => schedule?.snoozedUntil > nowMs && schedule.snoozedUntil <= nowMs + SCHEDULE_SNOOZE_MS;
-
 export function isScheduleSegmentActiveNow(schedule, nowDate = new Date()) {
     if (!schedule || !schedule.segments || schedule.segments.length === 0) return false;
     const nowMs = nowDate.getTime();
-    if (isSchedulePausedNow(schedule, nowMs) || isScheduleSnoozedNow(schedule, nowMs)) return false;
+    if (isSchedulePausedNow(schedule, nowMs)) return false;
     if (isNonRepeatingSchedule(schedule)) {
         return resolveOneShotOccurrences(schedule).some(occurrence => {
             const startMs = occurrence.start.getTime();

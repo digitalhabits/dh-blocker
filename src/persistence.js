@@ -6,7 +6,6 @@ import { normalizeBlocklist, isProtectedDomain, collectActiveIOSManualBlockPaylo
 import { isSchedulePausedNow, buildPersistedAppData } from './schedule-engine.js';
 import { updateBlockedApps } from './blocking-platform.js';
 import { normalizeLoadedEulaState } from './onboarding.js';
-import { migrateBlocklistStartOverlaysToGlobal, migrateLegacyScheduleStartOverlays } from './schedule-overlay.js';
 import { migrateLegacyRepeatType } from './when-to-block.js';
 import { getMaxOverrideWords, migrateOverrideDifficultyToWords } from './override-challenge.js';
 import { getLastBreakMinutes } from './unlock-duration.js';
@@ -99,12 +98,6 @@ export async function loadData() {
         shouldSave = true;
     }
     if (healWwwWebsiteEntries(state.appData.blocklists)) {
-        shouldSave = true;
-    }
-    if (migrateBlocklistStartOverlaysToGlobal()) {
-        shouldSave = true;
-    }
-    if (migrateLegacyScheduleStartOverlays()) {
         shouldSave = true;
     }
 

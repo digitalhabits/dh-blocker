@@ -6,6 +6,8 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 export const tauriAPI = {
     // Core data operations
     loadData: () => invoke('load_data'),
+    hasLegacyMedia: () => invoke('has_legacy_media'),
+    deleteLegacyMedia: () => invoke('delete_legacy_media'),
     saveData: (data) => invoke('save_data', { data }),
     getAppVersion: () => invoke('get_app_version'),
     isMicrosoftStorePackage: () => invoke('is_microsoft_store_package'),
@@ -121,18 +123,6 @@ export const tauriAPI = {
     /// emitted before JS listeners attached on cold start).
     listPendingBlockingWarnings: () => invoke('list_pending_blocking_warnings'),
 
-    saveOverlayImageAsset: (blocklistId, assetId, sourcePath) =>
-        invoke('save_overlay_image_asset', { blocklistId, assetId, sourcePath }),
-    saveOverlayImageAssetBytes: (blocklistId, assetId, extension, data) =>
-        invoke('save_overlay_image_asset_bytes', { blocklistId, assetId, extension, data: [...data] }),
-    saveOverlayVoiceAsset: (blocklistId, assetId, extension, data) =>
-        invoke('save_overlay_voice_asset', { blocklistId, assetId, extension, data: [...data] }),
-    resolveOverlayAssetPath: (relativePath) =>
-        invoke('resolve_overlay_asset_path', { relativePath }),
-    deleteOverlayAsset: (relativePath) =>
-        invoke('delete_overlay_asset', { relativePath }),
-    readOverlaySourceBytes: (sourcePath) =>
-        invoke('read_overlay_source_bytes', { sourcePath }),
 
     // macOS-only in-app uninstall. Disables launch-at-login, scrubs
     // browser native-messaging manifests, and schedules a delayed

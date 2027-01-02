@@ -23,7 +23,6 @@
  * - T196-T199: Schedule time lists: arrow keys walk the options, Enter commits
  * - T200-T202: Strictness only locks while the space is on (off = fully editable)
  * - T203-T204: Custom Text sits under Method and wraps rather than scrolling
- * - T205: a long Start alert name keeps the customise pencil inside the panel
  * - T206: app chrome is not text-selectable; inputs are
  * - T207: colour-swatch tick / + are inked against the swatch's own colour
  * - T208-T212: Desktop app-watcher payload: allow-mode spaces feed allowedApps, never the kill list
@@ -35,7 +34,7 @@
  * - T247: Stop all switches every schedule off and keeps its days and times
  * - T248-T251: "All day" stores start == end, locks the times, switching it off restores them, and a range keeps its place
  * - T226-T229: iOS allow-mode 50-item cap counted across every running space
- * - T213-T219, T222-T223: The start card names the space that just started and closes the app; allow mode gets its own card
+ * - T214-T216, T218: The Windows start card names the block space that just started and lists the app
  * - T220-T221: Diagnostics reports an allow-mode space as allowing, not blocking
  */
 
@@ -1746,7 +1745,7 @@
         }
     }
 
-    // CATEGORY: START CARD (T213-T219, T222-T223)
+    // CATEGORY: START CARD (T214-T216, T218)
     // ========================================
 
     // The "get ready" card must name the space that just started and closes the
@@ -1760,7 +1759,6 @@
         const saved = internals.appData;
         const realSet = api.setBlockedApps;
         const now = Date.now();
-        const allDay = createMockSegment(0, 0, 0, 0, [0, 1, 2, 3, 4, 5, 6]);
         const live = (id) => createMockBlock(id, now - 1000, now + 60000);
         api.setBlockedApps = () => Promise.resolve(null);
         // Sync the state before the start, then the state after it.
@@ -1770,19 +1768,9 @@
             internals.appData = createMockAppData({ blocklists, ...after });
             void internals.updateBlockedApps();
         };
-        const named = (apps, origins) => internals.findResponsibleBlocklistsForWarningApps(apps, origins).map((bl) => bl.name);
-        // What the watcher puts on a warning event, as the card reads it back.
-        const BLOCKLIST_ORIGIN = new Set(['blocklist']);
-        const ALLOWLIST_ORIGIN = new Set(['allowlist']);
+        const named = (apps) => internals.findResponsibleBlocklistsForWarningApps(apps).map((bl) => bl.name);
         const space = (name, mode, apps) => createMockBlocklist({ name, mode, apps });
         try {
-            (function T213() {
-                const stopped = space('block 1 copy', 'blocklist', ['Chess']);
-                const allow = space('allow 1', 'allowlist', ['Claude']);
-                transition([stopped, allow], {}, { activeBlocks: [live(allow.id)] });
-                assertEqual(named(['Chess']), ['allow 1'], 'T213: an allow-only start is named for itself, not for a stopped space that lists the app');
-            })();
-
             (function T214() {
                 const work = space('Work', 'blocklist', ['Chess']);
                 const evening = space('Evening', 'blocklist', ['Chess']);
@@ -1801,76 +1789,22 @@
             (function T216() {
                 const stopped = space('block 1 copy', 'blocklist', ['Chess']);
                 const allow = space('allow 1', 'allowlist', ['Claude']);
-                const work = space('Work', 'blocklist', ['Slack']);
-                const allowBlock = live(allow.id);
-                transition([stopped, allow, work], { activeBlocks: [allowBlock] }, { activeBlocks: [allowBlock, live(work.id)] });
-                assertEqual(named(['Chess']), ['allow 1'], 'T216: when what just started does not close the app, a running space that does is named, never a stopped one');
+                const work = space('Work', 'blocklist', ['Chess']);
+                const other = space('Other', 'blocklist', ['Slack']);
+                const running = [live(allow.id), live(work.id)];
+                transition([stopped, allow, work, other], { activeBlocks: running }, { activeBlocks: [...running, live(other.id)] });
+                assertEqual(named(['Chess']), ['Work'], 'T216: when what just started does not list the app, a running block space that does is named, never a stopped or an allow-mode one');
             })();
-
-            (function T217() {
-                const allow = space('allow 1', 'allowlist', ['Claude']);
-                transition([allow], {}, { schedules: [createMockSchedule(allow.id, [allDay])] });
-                assertEqual(internals.isAppBlockingWarningScheduleEligible(['Chess']), false, 'T217: a legacy allow schedule cannot offer a snooze');
-                transition([allow], {}, { activeBlocks: [live(allow.id)] });
-                assertEqual(internals.isAppBlockingWarningScheduleEligible(['Chess']), false, 'T217: started by hand, it does not');
-            })();
-
-            // The card itself. Render it from rows built the way the watcher's event builds them.
-            const renderCard = (rows) => {
-                internals.appBlockingWarningRows.clear();
-                for (const [pid, name, origin] of rows) internals.appBlockingWarningRows.set(pid, internals.newWarningRow(pid, name, origin));
-                internals.renderAppBlockingWarningOverlay();
-                const text = (id) => document.getElementById(id)?.textContent || '';
-                return {
-                    heading: text('app-blocking-warning-heading'),
-                    summary: text('app-blocking-warning-summary'),
-                    note: text('app-blocking-warning-note'),
-                    pills: [...document.querySelectorAll('#app-blocking-warning-allowlist-pills .app-blocking-allowlist-pill')].map((el) => el.textContent),
-                    pillsShown: !document.getElementById('app-blocking-warning-allowlist-apps')?.classList.contains('hidden'),
-                    all: text('app-blocking-warning-overlay'),
-                };
-            };
 
             (function T218() {
-                const stopped = space('block 1 copy', 'blocklist', ['Chess']);
-                const allow = space('allow 1', 'allowlist', ['Claude', 'Cursor']);
-                transition([stopped, allow], {}, { activeBlocks: [live(allow.id)] });
-                const card = renderCard([[0, '__allowlist_intention__', 'allowlist']]);
-                assert(card.heading.includes('allow 1'), 'T218: nothing to close — the card is headed with the allow-only space');
-                assertEqual(card.pills, ['CClaude', 'CCursor'], 'T218: the allowed apps show as pills');
-                assert(card.pillsShown, 'T218: the pill row is visible');
-                assert(!card.all.includes('__allowlist_intention__'), 'T218: the watcher placeholder never appears as an app');
-                assert(!card.note.includes('30 seconds'), 'T218: with nothing to close there is no save-your-work countdown');
-            })();
-
-            (function T219() {
-                const stopped = space('block 1 copy', 'blocklist', ['Chess']);
-                const allow = space('allow 1', 'allowlist', ['Claude']);
-                transition([stopped, allow], {}, { activeBlocks: [live(allow.id)] });
-                const card = renderCard([[101, 'Chess', 'allowlist'], [102, 'Google Chrome', 'allowlist']]);
-                assert(card.heading.includes('allow 1') && !card.heading.includes('block 1 copy'), 'T219: closing apps — the card names the allow-only space');
-                assertEqual(card.pills, ['CClaude'], 'T219: the pills are the allowed apps, not the closing ones');
-                assert(card.note.includes('Chess') && card.note.toLowerCase().includes('google chrome'), 'T219: the note names the apps being closed');
-            })();
-
-            // T222-T223: the watcher says which mode raised the warning, so a
-            // space only speaks for its own mode. Working it out from app names
-            // instead made an allow-mode space claim every warning it did not
-            // list — which is every blocklist-mode warning as well as its own.
-            (function T222() {
-                const allow = space('allow 1', 'allowlist', ['Claude']);
                 const work = space('Work', 'blocklist', ['Chess']);
-                const both = { activeBlocks: [live(allow.id), live(work.id)] };
-                transition([allow, work], both, both);
-                assertEqual(named(['Chess'], BLOCKLIST_ORIGIN), ['Work'], 'T222: a blocklist warning names only the blocklist space, not the allow-mode space running beside it');
-            })();
-
-            (function T223() {
-                // Windows sends the window title, which can read exactly like an
-                // allowed app. Matching by name then hid the space from its own card.
-                const allow = space('allow 1', 'allowlist', ['Notepad']);
-                transition([allow], {}, { activeBlocks: [live(allow.id)] });
-                assertEqual(named(['Notepad'], ALLOWLIST_ORIGIN), ['allow 1'], 'T223: an allow-mode space is named even when the closing app reads like one it allows');
+                transition([work], {}, { activeBlocks: [live(work.id)] });
+                internals.appBlockingWarningRows.clear();
+                internals.appBlockingWarningRows.set(101, internals.newWarningRow(101, 'Chess'));
+                internals.renderAppBlockingWarningOverlay();
+                const text = (id) => document.getElementById(id)?.textContent || '';
+                assert(text('app-blocking-warning-heading').includes('Work'), 'T218: the card is headed with the space');
+                assert(text('app-blocking-warning-summary').includes('Chess'), 'T218: and names the app');
             })();
         } finally {
             internals.appBlockingWarningRows.clear();
@@ -3707,68 +3641,6 @@
                 }
             } finally {
                 internals.closeBlocklistModal();
-            }
-        }
-
-        // T205: a long Start alert name truncates inside its dropdown; the
-        // customise pencil stays within the panel. Measured, not class-checked:
-        // the column used to be sized max-content, which ignores the width
-        // available and pushed the pencil out of view.
-        if (typeof internals.openBlocklistModal === 'function' && typeof internals.setupFocusSpaceEditor === 'function') {
-            // Without this the editor has no listeners in the headless page, so
-            // the clicks below open nothing and everything measures 0.
-            internals.setupFocusSpaceEditor();
-            // On Windows (and headless Linux, which the app reads as Windows)
-            // `body.windows:has(.onboarding-screen:not(.hidden)) .modal-overlay`
-            // hides every modal while onboarding is up — so in CI the dialog
-            // below was display:none and everything measured 0.
-            const shownOnboarding = [...document.querySelectorAll('.onboarding-screen:not(.hidden)')];
-            shownOnboarding.forEach((el) => el.classList.add('hidden'));
-            internals.openBlocklistModal();
-            try {
-                // Weekly puts the Start alert row on screen, and Advanced options
-                // holds it: both are driven through the editor's own setters
-                // rather than synthetic clicks, which do not take effect in
-                // headless Linux — the row stayed hidden, everything measured 0
-                // and the guard below caught it on every CI run.
-                if (typeof internals.setWhenToBlockKind === 'function') {
-                    internals.setWhenToBlockKind('weekly', { fromUser: true });
-                } else {
-                    document.getElementById('when-kind-weekly')?.click();
-                }
-                if (typeof internals.setOpenEditorSection === 'function') {
-                    internals.setOpenEditorSection('advanced');
-                } else if (document.getElementById('editor-section-advanced-header')?.getAttribute('aria-expanded') !== 'true') {
-                    document.getElementById('editor-section-advanced-header')?.click();
-                }
-                // A collapsed or hidden row measures 0x0, which would make every
-                // geometry assert below pass blind — the guard is the check.
-                const grid = document.querySelector('#focus-space-editor .schedule-repeat-section');
-                const label = document.getElementById('schedule-panel-overlay-dropdown-text');
-                const pencil = document.getElementById('schedule-panel-overlay-customise-btn');
-                if (!grid || !label || !pencil) {
-                    assert(false, 'T205: the Start alert row is in Advanced options');
-                } else {
-                    const previous = label.textContent;
-                    const previousWidth = grid.style.width;
-                    // Pin a panel-ish width: the headless page is wide enough that
-                    // even a long name fits, and then nothing is being measured.
-                    grid.style.width = '360px';
-                    label.textContent = 'An extremely long start alert name that would once have pushed the pencil off the panel';
-                    const gridRect = grid.getBoundingClientRect();
-                    const pencilRect = pencil.getBoundingClientRect();
-                    assert(gridRect.width > 0 && pencilRect.width > 0,
-                        'T205: the Start alert row is laid out (a collapsed section measures 0 and proves nothing)');
-                    const gridRight = gridRect.right;
-                    const pencilRight = pencilRect.right;
-                    assert(pencilRight <= gridRight + 1,
-                        `T205: the customise pencil stays inside the panel (pencil ${Math.round(pencilRight)} > panel ${Math.round(gridRight)})`);
-                    grid.style.width = previousWidth;
-                    label.textContent = previous;
-                }
-            } finally {
-                internals.closeBlocklistModal();
-                shownOnboarding.forEach((el) => el.classList.remove('hidden'));
             }
         }
 

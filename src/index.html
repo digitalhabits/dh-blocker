@@ -880,35 +880,6 @@
                                             </button>
                                         </div>
                                     </div>
-    <div class="schedule-panel-overlay-group" id="schedule-panel-overlay-section">
-                                        <span class="repeat-label" id="schedule-panel-overlay-label">Start alert:</span>
-                                        <div class="schedule-panel-overlay-controls">
-                                            <div class="repeat-dropdown-wrapper" id="schedule-panel-overlay-dropdown-wrapper">
-                                                <button type="button" class="repeat-dropdown-btn"
-                                                    id="schedule-panel-overlay-dropdown-btn">
-                                                    <span id="schedule-panel-overlay-dropdown-text">Default</span>
-                                                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none"
-                                                        stroke="currentColor" stroke-width="2" stroke-linecap="round"
-                                                        stroke-linejoin="round" aria-hidden="true">
-                                                        <polyline points="6 9 12 15 18 9"></polyline>
-                                                    </svg>
-                                                </button>
-                                                <div class="repeat-dropdown-menu hidden"
-                                                    id="schedule-panel-overlay-dropdown-menu"></div>
-                                            </div>
-                                            <button type="button" id="schedule-panel-overlay-customise-btn"
-                                                class="schedule-panel-overlay-customise-btn"
-                                                aria-label="Customise start alert">
-                                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none"
-                                                    stroke="currentColor" stroke-width="2" stroke-linecap="round"
-                                                    stroke-linejoin="round" aria-hidden="true">
-                                                    <path
-                                                        d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" />
-                                                    <path d="m15 5 4 4" />
-                                                </svg>
-                                            </button>
-                                        </div>
-                                    </div>
 </div>
     </div>
 </div>
@@ -1307,304 +1278,6 @@
             </div>
         </div>
 
-        <!-- Schedule start overlay customisation -->
-        <div id="schedule-overlay-customise-modal" class="modal-overlay hidden">
-            <div class="modal-content schedule-overlay-customise-modal">
-                <button type="button" id="schedule-overlay-customise-close-btn"
-                    class="schedule-overlay-customise-close-btn" aria-label="Close">&times;</button>
-                <div class="schedule-overlay-customise-header">
-                    <div class="schedule-overlay-customise-title-row">
-                        <div class="schedule-overlay-customise-header-text">
-                            <h3 id="schedule-overlay-customise-title">Customise the alert</h3>
-                            <p class="schedule-overlay-customise-subtitle" id="schedule-overlay-customise-subtitle"></p>
-                        </div>
-                    </div>
-                </div>
-                <div class="schedule-overlay-customise-body">
-                    <div class="schedule-overlay-customise-settings">
-                        <section class="schedule-overlay-section schedule-overlay-select-section"
-                            id="schedule-overlay-section-select">
-                            <div class="schedule-overlay-select-label-row">
-                                <label class="schedule-overlay-name-label" for="schedule-overlay-select"
-                                    id="schedule-overlay-select-label">Select alert</label>
-                                <span class="schedule-overlay-badge schedule-overlay-badge--unsaved hidden"
-                                    id="schedule-overlay-select-unsaved-badge">Unsaved</span>
-                            </div>
-                            <div class="start-confirm-overlay-controls">
-                                <select id="schedule-overlay-select"
-                                    class="form-input start-confirm-overlay-select"
-                                    aria-label="Select alert"></select>
-                                <button type="button" id="schedule-overlay-add-new-btn"
-                                    class="modal-btn cancel-btn start-confirm-overlay-customise-btn">Add new alert</button>
-                            </div>
-                            <p class="schedule-overlay-default-notice hidden"
-                                id="schedule-overlay-default-notice"></p>
-                        </section>
-
-                        <div id="schedule-overlay-editable-fields" class="schedule-overlay-editable-fields">
-                        <section class="schedule-overlay-section schedule-overlay-name-section"
-                            id="schedule-overlay-section-name">
-                            <label class="schedule-overlay-name-label" for="schedule-overlay-name-input"
-                                id="schedule-overlay-name-label">Name</label>
-                            <input type="text" id="schedule-overlay-name-input" class="form-input"
-                                placeholder="e.g. Morning nudge" maxlength="48">
-                        </section>
-
-                        <section class="schedule-overlay-section" id="schedule-overlay-section-image">
-                            <div class="schedule-overlay-section-header">
-                                <div class="schedule-overlay-section-title">
-                                    <svg class="schedule-overlay-section-icon" width="16" height="16"
-                                        viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                                        stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                        <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
-                                        <circle cx="8.5" cy="8.5" r="1.5"></circle>
-                                        <polyline points="21 15 16 10 5 21"></polyline>
-                                    </svg>
-                                    <span class="schedule-overlay-section-title-main">
-                                        <span id="schedule-overlay-image-label">Image</span>
-                                        <span class="schedule-overlay-badge schedule-overlay-badge--unsaved hidden"
-                                            id="schedule-overlay-image-badge"></span>
-                                    </span>
-                                </div>
-                                <button type="button" class="schedule-overlay-section-reset hidden"
-                                    id="schedule-overlay-reset-image-btn">Reset</button>
-                            </div>
-                            <div class="schedule-overlay-image-dropzone" id="schedule-overlay-image-dropzone">
-                                <div class="schedule-overlay-image-dropzone-preview">
-                                    <img id="schedule-overlay-image-preview"
-                                        class="schedule-overlay-image-preview hidden" alt="">
-                                    <span class="schedule-overlay-image-default-icon"
-                                        id="schedule-overlay-image-default-icon">📚</span>
-                                </div>
-                                <div class="schedule-overlay-image-dropzone-copy">
-                                    <p class="schedule-overlay-image-status" id="schedule-overlay-image-status"></p>
-                                    <p class="schedule-overlay-image-drop-hint" id="schedule-overlay-image-drop-hint"></p>
-                                </div>
-                                <button type="button" id="schedule-overlay-choose-image-btn"
-                                    class="modal-btn cancel-btn schedule-overlay-upload-btn">Upload</button>
-                            </div>
-                        </section>
-
-                        <section class="schedule-overlay-section" id="schedule-overlay-section-heading">
-                            <div class="schedule-overlay-section-header">
-                                <div class="schedule-overlay-section-title">
-                                    <svg class="schedule-overlay-section-icon" width="16" height="16"
-                                        viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                                        stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                        <path d="M4 12h16"></path>
-                                        <path d="M4 6h16"></path>
-                                        <path d="M4 18h10"></path>
-                                    </svg>
-                                    <span class="schedule-overlay-section-title-main">
-                                        <span id="schedule-overlay-heading-label">Title</span>
-                                        <span class="schedule-overlay-badge schedule-overlay-badge--unsaved hidden"
-                                            id="schedule-overlay-heading-badge"></span>
-                                    </span>
-                                </div>
-                                <button type="button" class="schedule-overlay-section-reset hidden"
-                                    id="schedule-overlay-reset-heading-btn">Reset</button>
-                            </div>
-                            <p class="schedule-overlay-heading-placeholders-note"
-                                id="schedule-overlay-heading-placeholders-note"></p>
-                            <input type="text" id="schedule-overlay-heading-input" class="form-input"
-                                maxlength="100">
-                        </section>
-
-                        <section class="schedule-overlay-section" id="schedule-overlay-section-message">
-                            <div class="schedule-overlay-section-header">
-                                <div class="schedule-overlay-section-title">
-                                    <svg class="schedule-overlay-section-icon" width="16" height="16"
-                                        viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                                        stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
-                                    </svg>
-                                    <span class="schedule-overlay-section-title-main">
-                                        <span id="schedule-overlay-message-label">Message</span>
-                                        <span class="schedule-overlay-badge schedule-overlay-badge--unsaved hidden"
-                                            id="schedule-overlay-message-badge"></span>
-                                    </span>
-                                </div>
-                                <button type="button" class="schedule-overlay-section-reset hidden"
-                                    id="schedule-overlay-reset-message-btn">Reset</button>
-                            </div>
-                            <p class="schedule-overlay-message-placeholders-note"
-                                id="schedule-overlay-message-placeholders-note"></p>
-                            <div id="schedule-overlay-message-editor-wrap"
-                                class="schedule-overlay-message-editor-wrap">
-                                <div id="schedule-overlay-message-editor"></div>
-                            </div>
-                            <p class="schedule-overlay-no-apps-note hidden" id="schedule-overlay-no-apps-note"></p>
-                        </section>
-
-                        <section class="schedule-overlay-section" id="schedule-overlay-section-button">
-                            <div class="schedule-overlay-section-header">
-                                <div class="schedule-overlay-section-title">
-                                    <svg class="schedule-overlay-section-icon" width="16" height="16"
-                                        viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                                        stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                        <rect x="3" y="8" width="18" height="12" rx="2"></rect>
-                                        <path d="M7 8V6a5 5 0 0 1 10 0v2"></path>
-                                    </svg>
-                                    <span class="schedule-overlay-section-title-main">
-                                        <span id="schedule-overlay-lets-go-label">"Let's go" button</span>
-                                        <span class="schedule-overlay-badge schedule-overlay-badge--unsaved hidden"
-                                            id="schedule-overlay-button-badge"></span>
-                                    </span>
-                                </div>
-                                <button type="button" class="schedule-overlay-section-reset hidden"
-                                    id="schedule-overlay-reset-button-btn">Reset</button>
-                            </div>
-                            <div class="schedule-overlay-lets-go-field">
-                                <input type="text" id="schedule-overlay-lets-go-input" class="form-input"
-                                    placeholder="Let's go!" maxlength="24">
-                                <span class="schedule-overlay-char-count"
-                                    id="schedule-overlay-lets-go-count">0 / 24</span>
-                            </div>
-                        </section>
-
-                        <section class="schedule-overlay-section" id="schedule-overlay-section-voice">
-                            <div class="schedule-overlay-section-header">
-                                <div class="schedule-overlay-section-title">
-                                    <svg class="schedule-overlay-section-icon" width="16" height="16"
-                                        viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                                        stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                        <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"></path>
-                                        <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
-                                        <line x1="12" y1="19" x2="12" y2="22"></line>
-                                    </svg>
-                                    <span class="schedule-overlay-section-title-main">
-                                        <span id="schedule-overlay-voice-label">Voice message</span>
-                                        <span class="schedule-overlay-badge schedule-overlay-badge--unsaved hidden"
-                                            id="schedule-overlay-voice-badge"></span>
-                                    </span>
-                                </div>
-                                <button type="button" class="schedule-overlay-section-reset hidden"
-                                    id="schedule-overlay-reset-voice-btn">Reset</button>
-                            </div>
-                            <p class="schedule-overlay-section-desc" id="schedule-overlay-voice-help"></p>
-                            <div class="schedule-overlay-voice-card" id="schedule-overlay-voice-card">
-                                <div class="schedule-overlay-voice-controls">
-                                    <div id="schedule-overlay-record-level"
-                                        class="schedule-overlay-record-level hidden"
-                                        role="meter"
-                                        aria-label="Microphone input level"
-                                        aria-valuemin="0"
-                                        aria-valuemax="100"
-                                        aria-valuenow="0"></div>
-                                    <button type="button" id="schedule-overlay-record-voice-btn"
-                                        class="modal-btn cancel-btn schedule-overlay-record-voice-btn">
-                                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none"
-                                            stroke="currentColor" stroke-width="2" stroke-linecap="round"
-                                            stroke-linejoin="round" aria-hidden="true">
-                                            <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"></path>
-                                            <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
-                                            <line x1="12" y1="19" x2="12" y2="22"></line>
-                                        </svg>
-                                        <span id="schedule-overlay-record-voice-btn-label">Record</span>
-                                    </button>
-                                    <button type="button" id="schedule-overlay-stop-record-voice-btn"
-                                        class="modal-btn cancel-btn schedule-overlay-stop-record-voice-btn hidden">
-                                        <span class="schedule-overlay-voice-record-dot" aria-hidden="true"></span>
-                                        <span id="schedule-overlay-stop-record-voice-btn-label">Stop recording</span>
-                                    </button>
-                                    <button type="button" id="schedule-overlay-choose-voice-btn"
-                                        class="modal-btn cancel-btn schedule-overlay-choose-voice-btn">Choose file…</button>
-                                </div>
-                            </div>
-                            <audio id="schedule-overlay-voice-preview" class="schedule-overlay-voice-preview hidden"
-                                controls></audio>
-                        </section>
-                        </div>
-                    </div>
-
-                    <div class="schedule-overlay-preview-wrap">
-                        <div class="schedule-overlay-preview-label" id="schedule-overlay-preview-label">Preview</div>
-                        <div class="schedule-overlay-preview-stage">
-                            <div class="app-blocking-warning-card schedule-overlay-preview-card"
-                                id="schedule-overlay-preview-card">
-                                <div class="app-blocking-warning-media">
-                                    <div class="app-blocking-warning-emoji" id="schedule-overlay-preview-emoji-wrap">
-                                        <span id="schedule-overlay-preview-emoji">🎯</span>
-                                    </div>
-                                    <img id="schedule-overlay-preview-image"
-                                        class="app-blocking-warning-image hidden" alt="">
-                                </div>
-                                <h2 class="app-blocking-warning-heading" id="schedule-overlay-preview-heading"></h2>
-                                <p class="app-blocking-warning-summary" id="schedule-overlay-preview-summary"></p>
-                                <div class="app-blocking-allowlist-apps hidden"
-                                    id="schedule-overlay-preview-allowlist-apps">
-                                    <div class="app-blocking-allowlist-pills"
-                                        id="schedule-overlay-preview-allowlist-pills"></div>
-                                </div>
-                                <div class="app-blocking-warning-actions schedule-overlay-preview-actions">
-                                    <button type="button" class="modal-btn primary-btn app-blocking-lets-go-btn"
-                                        id="schedule-overlay-preview-lets-go">
-                                        <span class="app-blocking-lets-go-voice-icon hidden"
-                                            id="schedule-overlay-preview-voice-icon" aria-hidden="true">
-                                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none"
-                                                stroke="currentColor" stroke-width="2" stroke-linecap="round"
-                                                stroke-linejoin="round">
-                                                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
-                                                <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
-                                            </svg>
-                                        </span>
-                                        <span id="schedule-overlay-preview-lets-go-label">Let's go!</span>
-                                    </button>
-                                </div>
-                                <p class="app-blocking-warning-note hidden" id="schedule-overlay-preview-note"></p>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-                <div class="schedule-overlay-customise-footer">
-                    <div class="schedule-overlay-customise-footer-left">
-                        <button type="button" id="schedule-overlay-delete-btn"
-                            class="modal-btn danger-btn schedule-overlay-delete-btn hidden">Delete alert</button>
-                    </div>
-                    <div class="schedule-overlay-customise-footer-actions">
-                        <button type="button" id="schedule-overlay-customise-cancel-btn"
-                            class="modal-btn cancel-btn">Cancel</button>
-                        <button type="button" id="schedule-overlay-customise-save-btn"
-                            class="modal-btn black-btn">Save alert</button>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <!-- Discard unsaved start alert changes -->
-        <div id="schedule-overlay-discard-modal" class="modal-overlay hidden">
-            <div class="modal-content schedule-overlay-discard-modal">
-                <h3 id="schedule-overlay-discard-title">Discard unsaved changes?</h3>
-                <div class="override-all-warning schedule-overlay-discard-warning">
-                    <p><strong id="schedule-overlay-discard-warning-strong"></strong></p>
-                    <p id="schedule-overlay-discard-warning-body"></p>
-                </div>
-                <div class="modal-buttons">
-                    <button type="button" id="cancel-schedule-overlay-discard-btn"
-                        class="modal-btn cancel-btn">Keep editing</button>
-                    <button type="button" id="confirm-schedule-overlay-discard-btn"
-                        class="modal-btn danger-btn">Discard changes</button>
-                </div>
-            </div>
-        </div>
-
-        <!-- Delete start alert confirmation -->
-        <div id="schedule-overlay-delete-modal" class="modal-overlay hidden">
-            <div class="modal-content schedule-overlay-delete-modal">
-                <h3 id="schedule-overlay-delete-title">Delete alert?</h3>
-                <div class="override-all-warning schedule-overlay-delete-warning">
-                    <p><strong id="schedule-overlay-delete-warning-strong"></strong></p>
-                    <p id="schedule-overlay-delete-warning-body"></p>
-                </div>
-                <div class="modal-buttons">
-                    <button type="button" id="cancel-schedule-overlay-delete-btn"
-                        class="modal-btn cancel-btn">Cancel</button>
-                    <button type="button" id="confirm-schedule-overlay-delete-btn"
-                        class="modal-btn danger-btn">Delete alert</button>
-                </div>
-            </div>
-        </div>
-
         <div id="store-review-prompt" class="store-review-prompt hidden" role="region">
             <div class="store-review-prompt-content">
                 <div class="store-review-prompt-top">
@@ -1852,6 +1525,17 @@
                                         </svg>
                                         <span id="settings-import-blocklists-btn-label">Import</span>
                                     </button>
+                                </div>
+                            </div>
+
+                            <div id="legacy-media-row" class="settings-row hidden">
+                                <div class="settings-row-copy">
+                                    <span id="legacy-media-label" class="settings-row-label"></span>
+                                    <span id="legacy-media-hint" class="settings-row-hint"></span>
+                                </div>
+                                <div class="settings-row-control">
+                                    <button id="delete-legacy-media-btn" class="settings-override-all-btn" type="button"
+                                        aria-describedby="legacy-media-hint"></button>
                                 </div>
                             </div>
                         </div>
@@ -2284,34 +1968,15 @@
                         <div class="app-blocking-warning-emoji" id="app-blocking-warning-emoji-wrap">
                             <span id="app-blocking-warning-emoji">🎯</span>
                         </div>
-                        <img id="app-blocking-warning-image" class="app-blocking-warning-image hidden" alt="">
                     </div>
                     <h2 id="app-blocking-warning-heading" class="app-blocking-warning-heading"></h2>
                     <p id="app-blocking-warning-summary" class="app-blocking-warning-summary"></p>
-                    <div class="app-blocking-allowlist-apps hidden" id="app-blocking-warning-allowlist-apps">
-                        <div class="app-blocking-allowlist-pills" id="app-blocking-warning-allowlist-pills"></div>
-                    </div>
                     <div class="app-blocking-warning-actions">
-                        <button type="button" id="app-blocking-snooze-btn"
-                            class="modal-btn cancel-btn app-blocking-snooze-btn hidden">
-                            <img class="app-blocking-snooze-icon" width="18" height="18" alt=""
-                                aria-hidden="true">
-                            <span id="app-blocking-snooze-btn-label">Snooze for 2 mins</span>
-                        </button>
                         <button type="button" id="app-blocking-lets-go-btn"
                             class="modal-btn primary-btn app-blocking-lets-go-btn">
-                            <span class="app-blocking-lets-go-voice-icon hidden" id="app-blocking-lets-go-voice-icon"
-                                aria-hidden="true">
-                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                                    stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
-                                    <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
-                                </svg>
-                            </span>
                             <span id="app-blocking-lets-go-btn-label">Let's go!</span>
                         </button>
                     </div>
-                    <p id="app-blocking-warning-note" class="app-blocking-warning-note hidden"></p>
                 </div>
             </div>
         </div>
