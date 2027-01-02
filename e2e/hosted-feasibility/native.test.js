@@ -32,7 +32,7 @@ test('heartbeat does not swallow permanent errors or pass on an old response', a
 });
 
 test('window probes bind the draft to the current request and child PID', async () => {
-    const { windowState } = await import('./native.js');
+    const { windowState, waitForMacWindow } = await import('./native.js');
     const { readFileSync } = await import('node:fs');
     const directory = mkdtempSync(path.join(os.tmpdir(), 'dh-window-unit-'));
     const handle = { directory, name: 'probe', pid: 42, child: { exitCode: null, signalCode: null } };
@@ -50,6 +50,13 @@ test('window probes bind the draft to the current request and child PID', async 
         assert.deepEqual(await windowState(handle), { state: 'visible', draft });
         assert.deepEqual(await windowState(handle, 'hide'), { state: 'hidden', draft });
         assert.deepEqual(await windowState(handle, 'show'), { state: 'visible', draft });
+        // A previous launch may have quit during the baseline installation.
+        handle.quitBefore = 'baseline';
+        writeFileSync(path.join(directory, 'polite-quit'), handle.quitBefore);
+        assert.equal(await waitForMacWindow(handle, 'visible', draft), draft);
+        await assert.rejects(waitForMacWindow(handle, 'visible', 'another draft'), /draft changed/);
+        writeFileSync(path.join(directory, 'polite-quit'), 'new quit');
+        await assert.rejects(waitForMacWindow(handle, 'visible', draft), /asked to quit/);
         pid = 43;
         await assert.rejects(windowState(handle), /Wrong process/);
     } finally {

@@ -36,7 +36,6 @@ pub fn set_blocked_apps(
     newly_added: Vec<String>,
     allowed_apps: Vec<String>,
     allowlist_active: bool,
-    allowlist_newly_started: bool,
     state: State<AppWatcherState>,
 ) {
     // A delayed WebView push must not reinstate an expired allowlist or a
@@ -45,19 +44,12 @@ pub fn set_blocked_apps(
     let allowed_apps =
         crate::native_host::derive_allowed_apps(&super::canonical_data_path_static());
     let allowlist_active = !allowed_apps.is_empty();
-    let allowlist_newly_started = allowlist_active && allowlist_newly_started;
     let mut slot = state.0.lock().expect("app-watcher lock");
     if slot.is_none() {
         *slot = Some(app_watcher::start(Some(app)));
     }
     if let Some(h) = slot.as_ref() {
-        h.set_policy(
-            apps,
-            newly_added,
-            allowed_apps,
-            allowlist_active,
-            allowlist_newly_started,
-        );
+        h.set_policy(apps, newly_added, allowed_apps, allowlist_active);
     }
 }
 
@@ -160,16 +152,11 @@ pub fn sync_blocked_apps_from_disk(app: &AppHandle) {
         .filter(|a| !previous_blocked.contains(*a))
         .cloned()
         .collect();
-    // No explicit block-start flag from disk sync: the watcher derives the
-    // inactive→active transition from its own previous state (see
-    // `app_watcher::allowlist_block_started`), so this sync arms the
-    // warning sweep exactly when the file flips into an allow block.
     handle.set_policy(
         desired_blocked,
         newly_added_blocked,
         desired_allowed,
         allowlist_active,
-        false,
     );
 }
 

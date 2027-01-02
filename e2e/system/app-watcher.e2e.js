@@ -1,10 +1,8 @@
 import {
-    closeFixtureWindow,
     isFixtureAlive,
     killFixture,
     launchFixture,
     isFixtureHidden,
-    quitFixture,
     waitForFixtureExit,
     waitForFixtureReady,
 } from './app-watcher-harness.js';
@@ -46,19 +44,10 @@ async function warningRows() {
     });
 }
 
-async function waitForWarning({ timeout = 12_000, acknowledged = false } = {}) {
+async function waitForHidden(expected = true) {
     await browser.waitUntil(
-        async () => (await warningRows()).some((row) => acknowledged
-            ? Number.isFinite(row.ackedDeadlineMs)
-            : row.name === TARGET_NAME),
-        { timeout, interval: 250, timeoutMsg: 'app-blocking warning row did not appear' },
-    );
-}
-
-async function waitForWarningGone(timeout = 8_000) {
-    await browser.waitUntil(
-        async () => (await warningRows()).every((row) => row.name !== TARGET_NAME),
-        { timeout, interval: 250, timeoutMsg: 'app-blocking warning row did not clear' },
+        async () => isFixtureHidden() === expected,
+        { timeout: 12_000, interval: 500, timeoutMsg: `fixture was not ${expected ? 'hidden' : 'back in view'}` },
     );
 }
 
@@ -68,17 +57,9 @@ async function setBlockedApps(apps, newlyAdded = apps) {
 
 async function clearBlockedApps() {
     await setBlockedApps([], []);
-    await waitForWarningGone().catch(() => {});
-}
-
-async function acknowledgeWarning() {
-    await callTauri('letsGoAcknowledge');
-    await waitForWarning({ acknowledged: true });
 }
 
 suite('macOS app watcher — real fixture', function () {
-    // The slowest path is the 30 s countdown, plus the
-    // two-second idle/one-second active sweep and process scheduling headroom.
     this.timeout(75_000);
 
     let fixture;
@@ -109,98 +90,37 @@ suite('macOS app watcher — real fixture', function () {
         }
     });
 
-    it('raises warning before acknowledgement and keeps a normal app alive', async () => {
+    it('hides an app as soon as its block starts and never quits it', async () => {
         fixture = launchFixture({ mode: 'normal' });
         await waitForFixtureReady(fixture);
         await setBlockedApps([TARGET_NAME], [TARGET_NAME]);
-        await waitForWarning();
-
-        await new Promise((resolve) => setTimeout(resolve, 2_000));
-        if (!isFixtureAlive(fixture)) {
-            throw new Error('normal fixture quit before the user acknowledged the warning');
-        }
-    });
-
-    it('hides an app after the full 30-second countdown and keeps it running', async () => {
-        fixture = launchFixture({ mode: 'normal' });
-        await waitForFixtureReady(fixture);
-        await setBlockedApps([TARGET_NAME], [TARGET_NAME]);
-        await waitForWarning();
-        await acknowledgeWarning();
-
-        await new Promise((resolve) => setTimeout(resolve, 5_000));
-        if (isFixtureHidden()) throw new Error('fixture hidden before the countdown elapsed');
-        await browser.waitUntil(
-            async () => isFixtureHidden(),
-            { timeout: 45_000, interval: 500, timeoutMsg: 'fixture was not hidden after the countdown' },
-        );
-        // Quitting used to follow within ten seconds.
-        if (await waitForFixtureExit(fixture, 12_000)) throw new Error('blocked fixture was quit');
+        await waitForHidden();
+        if ((await warningRows()).length) throw new Error('macOS warned about a blocked app');
+        // Quitting used to follow a countdown of 30 seconds, then ten more.
+        if (await waitForFixtureExit(fixture, 45_000)) throw new Error('blocked fixture was quit');
 
         await clearBlockedApps();
-        await browser.waitUntil(
-            async () => !isFixtureHidden(),
-            { timeout: 8_000, interval: 500, timeoutMsg: 'fixture did not come back when the block ended' },
-        );
+        await waitForHidden(false);
     });
 
-    it('silently hides an app launched in the middle of an active block', async () => {
-        // No newlyAdded entry models a policy that was already active before
-        // the target launched. That path intentionally skips the warning.
+    it('hides an app launched in the middle of an active block', async () => {
         await setBlockedApps([TARGET_NAME], []);
         fixture = launchFixture({ mode: 'normal' });
         await waitForFixtureReady(fixture);
-        await browser.waitUntil(
-            async () => isFixtureHidden(),
-            { timeout: 12_000, interval: 500, timeoutMsg: 'mid-block fixture stayed in view' },
-        );
-        if (await waitForFixtureExit(fixture, 12_000)) throw new Error('mid-block fixture was quit');
-        const rows = await warningRows();
-        if (rows.some((row) => row.name === TARGET_NAME)) {
-            throw new Error('mid-block launch unexpectedly raised a user warning');
+        await waitForHidden();
+    });
+
+    it('brings the app back on pause and expiry, and hides it on resume', async () => {
+        fixture = launchFixture({ mode: 'normal' });
+        await waitForFixtureReady(fixture);
+        // Pause and expiry look the same here: the next effective policy no
+        // longer names the app.
+        for (let round = 0; round < 2; round += 1) {
+            await setBlockedApps([TARGET_NAME], [TARGET_NAME]);
+            await waitForHidden();
+            await clearBlockedApps();
+            await waitForHidden(false);
         }
-    });
-
-    it('syncs effective pause, resume, and expiry policy without losing the target process', async () => {
-        fixture = launchFixture({ mode: 'normal' });
-        await waitForFixtureReady(fixture);
-        await setBlockedApps([TARGET_NAME], [TARGET_NAME]);
-        await waitForWarning();
-
-        // A paused/expired effective policy removes the target from the
-        // watcher. Keep the process alive so resume can exercise a new block.
-        await clearBlockedApps();
-        if (!isFixtureAlive(fixture)) throw new Error('target quit while policy was paused');
-        await new Promise((resolve) => setTimeout(resolve, 1_500));
-        await setBlockedApps([TARGET_NAME], [TARGET_NAME]);
-        await waitForWarning();
-        if (!isFixtureAlive(fixture)) throw new Error('target was not alive for resume policy');
-
-        // Natural expiry has the same native contract: the next effective
-        // policy sync removes the app and hides any outstanding warning.
-        await clearBlockedApps();
-        if (!isFixtureAlive(fixture)) throw new Error('target quit when resumed policy expired');
-    });
-
-    it('keeps enforcement state across Cmd-W and handles Cmd-Q through AppKit', async () => {
-        fixture = launchFixture({ mode: 'normal' });
-        await waitForFixtureReady(fixture);
-        await setBlockedApps([TARGET_NAME], [TARGET_NAME]);
-        await waitForWarning();
-
-        closeFixtureWindow();
-        await new Promise((resolve) => setTimeout(resolve, 1_000));
-        if (!isFixtureAlive(fixture)) throw new Error('Cmd-W terminated the target process');
-        await waitForWarning();
-
-        // Cmd-Q is the target app's normal user exit path. The blocker must
-        // observe the PID disappearing and clear its warning state rather than
-        // retaining stale enforcement state.
-        quitFixture(fixture);
-        await browser.waitUntil(
-            async () => !isFixtureAlive(fixture),
-            { timeout: 8_000, interval: 250, timeoutMsg: 'Cmd-Q did not terminate normal fixture' },
-        );
-        await waitForWarningGone();
+        if (!isFixtureAlive(fixture)) throw new Error('fixture was quit');
     });
 });

@@ -285,7 +285,7 @@ fn pending_quit_follows_the_current_effective_policy() {
     );
 }
 
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "windows")]
 #[test]
 fn stopping_one_block_cancels_its_tracked_app_while_another_block_remains() {
     // Use this test process with deadlines far in the future: sweeping cannot
@@ -310,14 +310,12 @@ fn stopping_one_block_cancels_its_tracked_app_while_another_block_remains() {
                 matched_name: "Previously blocked app".to_string(),
                 phase,
                 warning_raised: false,
-                intention_only: false,
             },
         )]);
         sweep(
             None,
             &apps,
             &allowed,
-            &AtomicBool::new(false),
             &AtomicBool::new(false),
             &pending,
             &mut entries,
@@ -351,63 +349,28 @@ fn stopping_blocklist_while_allowlist_remains_drops_its_countdown() {
     ));
 }
 
-#[cfg(any(target_os = "macos", target_os = "windows"))]
-#[test]
-fn stopping_allow_mode_cancels_its_intention_card_with_another_block_active() {
-    let apps = Arc::new(RwLock::new(HashSet::from([
-        "__dh_unrelated_test_app__".to_string()
-    ])));
-    let mut entries = HashMap::from([(
-        allowlist_intention_pid(),
-        PidEntry {
-            matched_name: ALLOWLIST_INTENTION_NAME.to_string(),
-            phase: PidPhase::AwaitingUserAck,
-            warning_raised: false,
-            intention_only: true,
-        },
-    )]);
-    sweep(
-        None,
-        &apps,
-        &Arc::new(RwLock::new(HashSet::new())),
-        &AtomicBool::new(false),
-        &AtomicBool::new(false),
-        &Arc::new(Mutex::new(HashSet::new())),
-        &mut entries,
-        &mut sysinfo::System::new(),
-    );
-    assert!(
-        entries.is_empty(),
-        "stopped allow mode left its intention card"
-    );
-}
-
 #[test]
 fn window_events_stop_the_fast_allowlist_poll_without_slowing_anything_else() {
     let windows = Some(WINDOW_EVENTS_SAFETY_NET);
     // Quiet allow mode no longer sweeps every 350 ms once the hooks are in.
-    let idle = next_poll_interval(false, false, true, 0, windows);
+    let idle = next_poll_interval(false, true, 0, windows);
     assert_eq!(idle, WINDOW_EVENTS_SAFETY_NET);
     assert!(idle > POLL_INTERVAL_ALLOWLIST_FAST);
     // A foreground change still gets the fast follow-up burst.
     assert_eq!(
-        next_poll_interval(false, false, true, ALLOWLIST_BURST_TICKS, windows),
+        next_poll_interval(false, true, ALLOWLIST_BURST_TICKS, windows),
         POLL_INTERVAL_ALLOWLIST_FAST
     );
     // The hooks do not report a process starting, so a blocked app must be
     // noticed no later than it was without them.
     assert_eq!(
-        next_poll_interval(false, false, false, 0, windows),
-        next_poll_interval(false, false, false, 0, None)
+        next_poll_interval(false, false, 0, windows),
+        next_poll_interval(false, false, 0, None)
     );
-    // Countdowns and the block-start card keep their own cadences.
+    // Countdowns keep their own cadence.
     assert_eq!(
-        next_poll_interval(true, false, true, 0, windows),
+        next_poll_interval(true, true, 0, windows),
         POLL_INTERVAL_ACTIVE
-    );
-    assert_eq!(
-        next_poll_interval(false, true, true, 0, windows),
-        Duration::from_millis(500)
     );
 }
 
@@ -416,7 +379,6 @@ fn tracked(phase: PidPhase) -> PidEntry {
         matched_name: "Notepad".into(),
         phase,
         warning_raised: false,
-        intention_only: false,
     }
 }
 
@@ -439,7 +401,6 @@ fn a_minimized_blocked_app_does_not_hold_the_active_cadence() {
     let interval = |entries: &HashMap<sysinfo::Pid, PidEntry>, events: Option<Duration>| {
         next_poll_interval(
             has_active_entries(entries, events.is_some()),
-            false,
             false,
             0,
             events,
@@ -470,67 +431,22 @@ fn allowlist_poll_cadence_bursts_after_event_wake_then_returns_to_safety_net() {
     // Evented (macOS): short burst catches apps whose window maps slightly
     // after launch, then settles back to EVENTED_SAFETY_NET when quiet.
     assert_eq!(
-        next_poll_interval(false, false, true, ALLOWLIST_BURST_TICKS, mac),
+        next_poll_interval(false, true, ALLOWLIST_BURST_TICKS, mac),
         POLL_INTERVAL_ALLOWLIST_FAST
     );
-    assert_eq!(
-        next_poll_interval(false, false, true, 0, mac),
-        EVENTED_SAFETY_NET
-    );
+    assert_eq!(next_poll_interval(false, true, 0, mac), EVENTED_SAFETY_NET);
     // No events (install failed): fast steady-state allowlist poll so Alt-Tab
     // bounces promptly, normal idle poll when no allowlist is active.
     assert_eq!(
-        next_poll_interval(false, false, true, 0, None),
+        next_poll_interval(false, true, 0, None),
         POLL_INTERVAL_ALLOWLIST_FAST
     );
-    assert_eq!(
-        next_poll_interval(false, false, false, 0, None),
-        POLL_INTERVAL
-    );
+    assert_eq!(next_poll_interval(false, false, 0, None), POLL_INTERVAL);
     // Active blocklist quit countdown keeps its 1 s cadence.
     assert_eq!(
-        next_poll_interval(true, false, true, ALLOWLIST_BURST_TICKS, mac),
+        next_poll_interval(true, true, ALLOWLIST_BURST_TICKS, mac),
         POLL_INTERVAL_ACTIVE
     );
-}
-
-// ---- allow mode: block start ------------------------------------
-
-#[test]
-fn an_allow_block_starting_arms_the_block_start_sweep() {
-    // The watcher sees the transition in its own previous state: the
-    // last policy had no allowlist, this one does. Nothing on the wire
-    // ever says "newly started", so this is the only way the "save your
-    // work" warning can fire for a manual or scheduled allow block.
-    assert!(allowlist_block_started(false, false, true, false));
-}
-
-#[test]
-fn an_unchanged_allow_policy_does_not_re_arm_the_sweep() {
-    // The disk sync pushes the same policy every 2 s. Active→active must
-    // stay quiet, otherwise the warning would be raised on every sync for
-    // as long as the block runs.
-    assert!(!allowlist_block_started(false, true, true, false));
-    // Ending an allow block is not a start either.
-    assert!(!allowlist_block_started(false, true, false, false));
-    assert!(!allowlist_block_started(false, false, false, false));
-}
-
-#[test]
-fn the_first_policy_after_start_is_baseline_not_a_transition() {
-    // The app launched while an allow block was already running. Mirrors
-    // the frontend's first-sync rule: what was open before we got here is
-    // not something the user just did.
-    assert!(!allowlist_block_started(true, false, true, false));
-    assert!(!allowlist_block_started(true, false, false, false));
-}
-
-#[test]
-fn the_explicit_newly_started_flag_still_arms_the_sweep() {
-    // The wire contract is unchanged: a caller that says so is believed,
-    // even when the derived state would not have counted it.
-    assert!(allowlist_block_started(false, true, true, true));
-    assert!(allowlist_block_started(true, false, true, true));
 }
 
 // ---- allow mode: things that must never be closed -----------------
@@ -979,10 +895,10 @@ fn the_hide_rule_covers_named_apps_and_everything_outside_an_allow_list() {
 }
 
 /// Blocked apps used to get SIGTERM as soon as they were seen mid-block, and
-/// SIGKILL ten seconds after a countdown.
+/// SIGKILL ten seconds after a countdown. Now there is no countdown either.
 #[cfg(target_os = "macos")]
 #[test]
-fn a_blocked_app_on_macos_is_never_quit() {
+fn a_blocked_app_on_macos_is_never_quit_and_never_warned_about() {
     let name = format!("dh-hide-test-{}", std::process::id());
     let copy = std::env::temp_dir().join(&name);
     std::fs::copy("/bin/sleep", &copy).unwrap();
@@ -993,34 +909,28 @@ fn a_blocked_app_on_macos_is_never_quit() {
         .output();
     assert!(signed.is_ok_and(|out| out.status.success()));
     let mut child = std::process::Command::new(&copy).arg("30").spawn().unwrap();
-    let pid = sysinfo::Pid::from_u32(child.id());
 
     let apps = Arc::new(RwLock::new(HashSet::from([name.clone()])));
     let allowed = Arc::new(RwLock::new(HashSet::new()));
-    let pending = Arc::new(Mutex::new(HashSet::new()));
+    // Just added to the blocked set, as when a block starts.
+    let pending = Arc::new(Mutex::new(HashSet::from([name])));
+    let mut entries = HashMap::new();
     let mut sys = sysinfo::System::new();
-    let elapsed = Instant::now();
-    // Opened mid-block, then one whose countdown has just run out.
-    for entries in [
-        HashMap::new(),
-        HashMap::from([(pid, tracked(PidPhase::PreQuit { quit_at: elapsed }))]),
-    ] {
-        let mut entries = entries;
-        for _ in 0..2 {
-            sweep(
-                None,
-                &apps,
-                &allowed,
-                &AtomicBool::new(false),
-                &AtomicBool::new(false),
-                &pending,
-                &mut entries,
-                &mut sys,
-            );
-        }
-        assert!(sys.process(pid).is_some(), "the sweep never saw the app");
-        assert!(entries.is_empty(), "still counting down: {entries:?}");
+    for _ in 0..2 {
+        sweep(
+            None,
+            &apps,
+            &allowed,
+            &AtomicBool::new(false),
+            &pending,
+            &mut entries,
+            &mut sys,
+        );
     }
+    assert!(
+        entries.is_empty(),
+        "a start warning was raised: {entries:?}"
+    );
     std::thread::sleep(Duration::from_millis(300));
     let still_running = child.try_wait().unwrap().is_none();
     let _ = child.kill();
@@ -1055,4 +965,24 @@ fn a_helper_inside_a_blocked_app_is_not_asked_to_quit() {
     ] {
         assert!(rule.names_menu_bar_app("Tray", Some(std::path::Path::new(exe))));
     }
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn unavailable_appkit_quit_does_not_signal_the_process() {
+    // This child has no NSRunningApplication, so AppKit cannot deliver a quit.
+    let mut child = std::process::Command::new("/bin/sleep")
+        .arg("30")
+        .spawn()
+        .unwrap();
+    let pid = sysinfo::Pid::from_u32(child.id());
+    request_graceful_quit(pid, "sleep");
+    std::thread::sleep(Duration::from_millis(300));
+    let exit = child.try_wait().unwrap();
+    let _ = child.kill();
+    let _ = child.wait();
+    assert!(
+        exit.is_none(),
+        "failed AppKit quit terminated child: {exit:?}"
+    );
 }

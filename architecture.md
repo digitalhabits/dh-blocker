@@ -535,16 +535,17 @@ or only in the tray does not count, unless the window hooks failed to install.
 On macOS, NSWorkspace launch/activation
 events wake it instead, with a 15 s safety-net sweep.
 
-When a block starts, each running explicitly blocked app waits for “Let’s go!”
-and gets 30 s to save work. Apps opened mid-block skip that warning.
-
-On macOS the watcher then hides the app, in the same sweep as allow mode (see
-below), and never quits it. Unsaved work survives, sound keeps playing, and the
+On macOS the watcher hides a blocked app at once, in the same sweep as allow
+mode (see below), and never quits it. There is no start warning: nothing is lost. Unsaved work survives, sound keeps playing, and the
 app comes back once no space blocks it. macOS cannot hide an app that lives
 only in the menu bar: when a block names one, it is asked to quit once and is
 never forced. Helpers inside a blocked app's bundle are left alone.
 
-On Windows, `app_watcher/windows_block.rs` tracks each explicitly blocked PID.
+On Windows a blocked app can still end up closed, so when a block starts, each
+running one waits for “Let’s go!” and gets 30 s to save work. Apps opened
+mid-block skip that warning.
+
+There, `app_watcher/windows_block.rs` tracks each explicitly blocked PID.
 The general `Microsoft Outlook` label matches both `olk.exe` and `OUTLOOK.EXE`.
 Executable-specific rules remain independent.
 
@@ -577,8 +578,7 @@ user can restore the window. A process exit clears its pending work.
 Protected apps (Digital Habits: Blocker itself, Finder, shell processes) are never targeted.
 Schedule and manual app lists merge in the frontend, which sends
 `app_blocking::set_blocked_apps` the full mode-aware
-policy: `apps`, `newly_added`, `allowed_apps`, `allowlist_active`,
-`allowlist_newly_started`.
+policy: `apps`, `newly_added`, `allowed_apps`, `allowlist_active`.
 
 **Snoozing a scheduled start** ("Snooze for 2 mins") saves `snoozedUntil` on the
 schedule. `match_schedule_now` and `isScheduleSegmentActiveNow` both treat the
@@ -604,16 +604,11 @@ non-destructively (`sweep_allowlist`) rather than quit:
   those windows on Windows (`SW_RESTORE`). Best effort: anything it cannot
   bring back stays hidden or minimised, one click away.
 - **Blocklist wins on overlap:** if an app is also matched by an active
-  blocklist, it is blocked even if the allow list names it. While its start
-  countdown runs, `sweep_allowlist` leaves it alone. If that blocklist ends
-  while allow mode stays active, the countdown is cancelled and allow mode
-  hides it.
-- **At allow-mode start** (one-shot): `allowlist_block_started` (derived from
-  inactive→active, or explicit `allowlist_newly_started`) raises the
-  `__allowlist_intention__` sentinel (PID 0) so optional start-of-session
-  overlays still run with no "apps about to be closed" countdown. The first
-  policy after `start()` is a baseline, not a transition, and active→active
-  never re-arms.
+  blocklist, it is blocked even if the allow list names it. On Windows
+  `sweep_allowlist` leaves such an app to `windows_block`; if that blocklist
+  ends while allow mode stays active, a pending countdown is cancelled and
+  allow mode minimises it.
+- **No start warning**, on either platform: nothing is closed.
 - **Every sweep hides all visible non-allowed regular apps** (not only the
   frontmost app), catching apps opened behind an allowed window. On macOS, a
   frontmost regular app is hidden immediately without waiting for

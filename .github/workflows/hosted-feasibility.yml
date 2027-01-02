@@ -24,6 +24,11 @@ jobs:
       matrix:
         os: [macos-15, windows-2025]
         scenario: [recovery, pending, overlap, postquit, stale, expiry, restart]
+        # Only Windows has acknowledgement, countdown and post-quit phases.
+        exclude:
+          - { os: macos-15, scenario: pending }
+          - { os: macos-15, scenario: postquit }
+          - { os: macos-15, scenario: stale }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     env:

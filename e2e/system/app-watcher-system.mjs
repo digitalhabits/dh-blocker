@@ -17,12 +17,10 @@ import { setTimeout } from 'node:timers';
 import { URL } from 'node:url';
 import { remote } from 'webdriverio';
 import {
-    closeFixtureWindow,
     isFixtureAlive,
     killFixture,
     launchFixture,
     isFixtureHidden,
-    quitFixture,
     waitForFixtureExit,
     waitForFixtureReady,
     fixtureBinary,
@@ -160,27 +158,6 @@ async function clearBlocked(driver) {
     ).catch(() => {});
 }
 
-async function warning(driver, acknowledged = false) {
-    await waitUntil(
-        driver,
-        async () => (await warningRows(driver)).some((row) => row.name === TARGET_NAME
-            && (acknowledged ? Number.isFinite(row.ackedDeadlineMs) : true)),
-        12_000,
-        'app-blocking warning row did not appear',
-    );
-}
-
-async function acknowledgeWarning(driver) {
-    const clicked = await driver.execute(() => {
-        const button = window.document.getElementById('app-blocking-lets-go-btn');
-        if (!button) return false;
-        button.click();
-        return true;
-    });
-    if (!clicked) throw new Error("app-blocking Let's go button is unavailable");
-    await warning(driver, true);
-}
-
 async function runCase(name, driver, fn) {
     let fixture;
     try {
@@ -211,28 +188,18 @@ export async function runAppWatcherSystemSuite(options = {}) {
             'Tauri frontend internals never attached',
         );
 
-        await runCase('warning before acknowledgement', driver, async (start) => {
-            const fixture = start('normal');
-            await waitForFixtureReady(fixture);
-            await setBlocked(driver, [TARGET_NAME]);
-            await warning(driver);
-            await sleep(2_000);
-            if (!isFixtureAlive(fixture)) throw new Error('normal fixture quit before acknowledgement');
-            return fixture;
-        });
+        const hidden = (expected, label) => waitUntil(driver, () => isFixtureHidden() === expected, 12_000, label);
 
-        await runCase('hidden after the 30-second countdown', driver, async (start) => {
+        await runCase('hidden at block start, never quit', driver, async (start) => {
             const fixture = start('normal');
             await waitForFixtureReady(fixture);
             await setBlocked(driver, [TARGET_NAME]);
-            await warning(driver);
-            await acknowledgeWarning(driver);
-            await sleep(5_000);
-            if (isFixtureHidden()) throw new Error('fixture hidden before the countdown elapsed');
-            await waitUntil(driver, () => isFixtureHidden(), 45_000, 'fixture was not hidden after the countdown');
-            if (await waitForFixtureExit(fixture, 12_000)) throw new Error('blocked fixture was quit');
+            await hidden(true, 'fixture was not hidden');
+            if ((await warningRows(driver)).length) throw new Error('macOS warned about a blocked app');
+            // Quitting used to follow a countdown of 30 seconds, then ten more.
+            if (await waitForFixtureExit(fixture, 45_000)) throw new Error('blocked fixture was quit');
             await clearBlocked(driver);
-            await waitUntil(driver, () => !isFixtureHidden(), 8_000, 'fixture did not come back when the block ended');
+            await hidden(false, 'fixture did not come back when the block ended');
             return fixture;
         });
 
@@ -240,42 +207,23 @@ export async function runAppWatcherSystemSuite(options = {}) {
             await setBlocked(driver, [TARGET_NAME]);
             const fixture = start('normal');
             await waitForFixtureReady(fixture);
-            await waitUntil(driver, () => isFixtureHidden(), 12_000, 'mid-block fixture stayed in view');
-            if (await waitForFixtureExit(fixture, 12_000)) throw new Error('mid-block fixture was quit');
-            if ((await warningRows(driver)).some((row) => row.name === TARGET_NAME)) {
-                throw new Error('mid-block launch unexpectedly raised a warning');
-            }
+            await hidden(true, 'mid-block fixture stayed in view');
             return fixture;
         });
 
         await runCase('effective pause/resume/expiry policy sync', driver, async (start) => {
             const fixture = start('normal');
             await waitForFixtureReady(fixture);
-            await setBlocked(driver, [TARGET_NAME]);
-            await warning(driver);
-            await clearBlocked(driver);
-            if (!isFixtureAlive(fixture)) throw new Error('target quit while policy was paused');
-            await sleep(1_500);
-            await setBlocked(driver, [TARGET_NAME]);
-            await warning(driver);
-            await clearBlocked(driver);
-            if (!isFixtureAlive(fixture)) throw new Error('target quit when policy expired');
+            for (const label of ['pause', 'expiry']) {
+                await setBlocked(driver, [TARGET_NAME]);
+                await hidden(true, 'fixture was not hidden');
+                await clearBlocked(driver);
+                await hidden(false, `fixture did not come back on ${label}`);
+            }
+            if (!isFixtureAlive(fixture)) throw new Error('fixture was quit');
             return fixture;
         });
-
-        await runCase('Cmd-W/Cmd-Q lifecycle', driver, async (start) => {
-            const fixture = start('normal');
-            await waitForFixtureReady(fixture);
-            await setBlocked(driver, [TARGET_NAME]);
-            await warning(driver);
-            closeFixtureWindow();
-            await sleep(1_000);
-            if (!isFixtureAlive(fixture)) throw new Error('Cmd-W terminated the target');
-            quitFixture();
-            await waitUntil(driver, () => !isFixtureAlive(fixture), 8_000, 'Cmd-Q did not terminate target');
-            return fixture;
-        });
-        console.log('[system-test] app watcher: 5 cases passed');
+        console.log('[system-test] app watcher: 3 cases passed');
     } catch (error) {
         const dir = artifactDir(options);
         writeFileSync(path.join(dir, 'app-watcher-system-failure.json'), JSON.stringify({

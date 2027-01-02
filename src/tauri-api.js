@@ -36,13 +36,12 @@ export const tauriAPI = {
     setBlockedApps: (
         apps,
         newlyAdded = [],
-        { allowedApps = [], allowlistActive = false, allowlistNewlyStarted = false } = {},
+        { allowedApps = [], allowlistActive = false } = {},
     ) => invoke('set_blocked_apps', {
         apps,
         newlyAdded,
         allowedApps,
         allowlistActive,
-        allowlistNewlyStarted,
     }),
 
     // Screen Time API (iOS only - provided by tauri-plugin-screentime)

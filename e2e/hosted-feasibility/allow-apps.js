@@ -95,24 +95,32 @@ export async function testAllowApps(driver, context, existing) {
     assert.equal(saved.activeBlocks.find(b => b.id === 'hosted-allow')?.endTime, deadline);
     event('allow-policy-persisted', { deadline, target: target.name, allowed: [control.name, overlap.name] });
     await check('allow-start', hidden);
-    await until(async () => {
-        const rows = await warningRows();
-        assert(!rows.some(r => [target.pid, control.pid].includes(Number(r.pid))), 'Allow mode queued a quit');
-        return rows.some(r => Number(r.pid) === overlap.pid && !r.ackedDeadlineMs);
-    }, 10_000, 'Explicit block did not win over allow mode');
-    assert.equal((await windowState(overlap)).state, 'visible');
-    await driver.saveScreenshot(path.join(artifacts, 'allow-overlap.png'));
-    const acknowledgedAt = Date.now();
-    assert(await driver.execute(() => {
-        const button = document.querySelector('#app-blocking-lets-go-btn');
-        if (!button?.getClientRects().length || button.disabled) return false;
-        button.click();
-        return true;
-    }), 'Overlap acknowledgement unavailable');
+    const mac = process.platform === 'darwin';
+    let acknowledgedAt;
+    if (mac) {
+        // Hidden at once, without a warning, even though the allow list names it.
+        await until(async () => (await windowState(overlap)).state === hidden, 10_000, 'Explicit block did not win over allow mode');
+        assert.equal((await warningRows()).length, 0, 'macOS warned about a blocked app');
+    } else {
+        await until(async () => {
+            const rows = await warningRows();
+            assert(!rows.some(r => [target.pid, control.pid].includes(Number(r.pid))), 'Allow mode queued a quit');
+            return rows.some(r => Number(r.pid) === overlap.pid && !r.ackedDeadlineMs);
+        }, 10_000, 'Explicit block did not win over allow mode');
+        assert.equal((await windowState(overlap)).state, 'visible');
+        await driver.saveScreenshot(path.join(artifacts, 'allow-overlap.png'));
+        acknowledgedAt = Date.now();
+        assert(await driver.execute(() => {
+            const button = document.querySelector('#app-blocking-lets-go-btn');
+            if (!button?.getClientRects().length || button.disabled) return false;
+            button.click();
+            return true;
+        }), 'Overlap acknowledgement unavailable');
+    }
     await recordInteraction(control, 'allowed-during-enforcement');
     assert.deepEqual(await windowState(target, 'show'), initial, 'Owned app could not show its window');
     await check('allow-reenforced', hidden);
-    // Use the pre-quit countdown to exercise launch and union behaviour.
+    // Exercise launch and union behaviour, on Windows during the countdown.
     const fresh = launch(report.fixtures.fresh);
     await ready(fresh);
     const draft = (await windowState(fresh)).draft;
@@ -142,11 +150,10 @@ export async function testAllowApps(driver, context, existing) {
     assert.equal(remaining.find(b => b.blocklistId === 'hosted-allow')?.endTime, deadline);
     await expectFresh('second-space-stopped', hidden);
     await check('first-space-still-active', hidden);
-    if (process.platform === 'darwin') {
-        // Hidden, never quit, even though the allow list names it.
-        await until(async () => (await windowState(overlap)).state === hidden, 45_000, 'Explicitly blocked app stayed in view');
-        assert(Date.now() - acknowledgedAt >= 29_000, 'Overlap hidden before countdown');
+    if (mac) {
+        // Quitting used to follow within ten seconds.
         await delay(12_000);
+        assert.equal((await windowState(overlap)).state, hidden);
         assert(alive(overlap) && !existsSync(path.join(overlap.directory, 'polite-quit')), 'Blocked app was asked to quit');
     } else {
         await until(() => !alive(overlap), 45_000, 'Explicitly blocked app stayed open');

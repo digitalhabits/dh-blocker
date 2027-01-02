@@ -28,13 +28,15 @@ failure. There are no automatic scenario retries.
    native Windows `IUIAutomationInvokePattern::Invoke`. The button persists the nonce marker; the report names the actual activation method.
 4. Use the visible Blocker UI to create a Manual focus space, select only the
    target through **Add apps → Add … anyway**, and keep its ordinary 15-word challenge. Turn it on and accept its start confirmation.
-5. Observe the target's warning and continued liveness before acknowledging
+5. On macOS, verify that the target hides immediately, with no warning or
+   quit request. On Windows, observe the target's warning and continued liveness before acknowledging
    **Let's go!**. Observe actual target termination after the normal 30-second
    pre-quit interval, within a 45-second total budget, including its polite-close
    marker. Keep the original control PID alive and responsive throughout.
 6. Turn off that space through its switch, select a five-minute pause, type the
    real displayed challenge with WebDriver key events and confirm normally.
-   Relaunch the target, check saved state and a fresh event-loop response within
+   On macOS, verify the original window and unsaved draft return on the same PID.
+   On Windows, relaunch the target. Check saved state and a fresh event-loop response within
    the proposed ten-second release budget, and independently press its button.
 7. For at least 75 further seconds, sample target warnings and both nonce
    responses periodically with a one-second minimum delay. The report timestamps
@@ -136,8 +138,13 @@ control or all legacy application providers.
 
 ## Pending cancellation and overlap scenarios
 
-The workflow runs `recovery`, `pending` and `overlap` in separate fresh hosted VMs
-on each OS. Rules are created inactive, fixtures launched, then rules started
+Both platforms run `recovery` and `overlap` in fresh hosted VMs. On macOS,
+overlap verifies that the surviving rule hides the original window again
+after an explicit unhide, then checks that stopping the last rule restores
+the same draft. The control and released target must stay responsive for 75 seconds.
+
+The following countdown and quit scenarios (`pending`, `postquit`, `stale`
+and the Windows variant of `overlap`) apply only to Windows. Rules are created inactive, fixtures launched, then rules started
 through their visible switches. Launching into an already-active rule intentionally
 uses immediate close instead of the block-start warning; the first attempt
 incorrectly assumed otherwise and remains preserved in Actions history.
@@ -207,7 +214,7 @@ later second-target acknowledgement, sustained survival and external GUI checks.
 ## Expiry and process restart
 
 The `expiry` case configures a real daily window ending 10–15 minutes after setup begins through visible UI,
-proves acknowledged native termination, waits for the actual wall-clock end (no
+proves hiding on macOS or acknowledged termination on Windows, waits for the actual wall-clock end (no
 clock changes), and requires release within ten seconds plus 75 seconds of GUI
 usability. It then starts a fresh Blocker process and verifies that the expired
 schedule does not block a newly launched target.
@@ -236,7 +243,9 @@ version must be newer. No data is seeded or cleared by the runner.
 Three rows run independently on hosted macOS 15 and Windows Server 2025 x64:
 
 - Active Manual rule: blocking works before and after upgrade; the upgraded app
-  must release the target through the real 15-word challenge.
+  must release the target through the real 15-word challenge. The v3.10.1
+  baseline still quits on macOS. The macOS candidate must hide and restore
+  the same process with its draft intact, without a new quit request.
 - Paused and permanently stopped rules: both real challenges are completed on
   the baseline. A ten-minute pause allows bounded installer time. Both states
   must survive the candidate install and launch.
