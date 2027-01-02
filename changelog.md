@@ -45,6 +45,8 @@ plus platform-relevant tags; strips markdown).
   another Focus Space blocks something, it names that space.
 - [desktop] Apps you install while Blocker is running now show up when you
   choose apps, without restarting Blocker.
+- [windows] Microsoft Store apps, such as Notepad and Paint, now show up when
+  you choose apps.
 - [macos] Apple’s own apps, such as Notes, Mail and Calendar, now show up when
   you choose apps. So do apps in subfolders of Applications.
 - [desktop] When you choose apps, pointing at one shows where it is installed.

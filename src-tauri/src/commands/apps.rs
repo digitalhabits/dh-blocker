@@ -1,3 +1,6 @@
+#[cfg(target_os = "windows")]
+mod store;
+
 use serde::Serialize;
 use tauri_plugin_dialog::DialogExt;
 
@@ -62,7 +65,8 @@ pub async fn open_app_picker(app: tauri::AppHandle) -> Result<Vec<String>, Strin
 ///
 /// On Windows: scans Start Menu shortcuts (.lnk) from both the
 /// system-wide and per-user locations, resolves each to its target
-/// executable, and returns `{ display_name, process_name }` pairs.
+/// executable, and returns `{ display_name, process_name }` pairs. Microsoft
+/// Store apps have no such shortcut; see `store.rs`.
 ///
 /// On macOS: scans /Applications and /System/Applications for .app bundles.
 #[tauri::command]
@@ -159,6 +163,26 @@ fn list_installed_apps_windows() -> Result<Vec<InstalledApp>, String> {
             display_name,
             process_name,
             path,
+        });
+    }
+
+    for (display_name, program) in store::store_apps() {
+        let process_name = program
+            .file_stem()
+            .unwrap_or(OsStr::new(""))
+            .to_string_lossy()
+            .to_string();
+        if process_name.is_empty()
+            || should_filter_out(&display_name)
+            || should_filter_process(&process_name)
+            || !seen_process_names.insert(process_name.to_lowercase())
+        {
+            continue;
+        }
+        apps.push(InstalledApp {
+            display_name,
+            process_name,
+            path: program.to_string_lossy().to_string(),
         });
     }
 
@@ -319,6 +343,11 @@ fn should_filter_process(process_name: &str) -> bool {
         "systeminfo",
         "msconfig",
         "winver",
+        // Shared by many Store apps: the app itself then runs as another program.
+        "gamelaunchhelper",
+        "psflauncher32",
+        "psflauncher64",
+        "pwahelper",
     ];
     filtered.iter().any(|f| lower == *f)
 }
