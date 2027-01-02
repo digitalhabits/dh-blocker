@@ -1,0 +1,9 @@
+{
+    "macos": "3.14.1",
+    "sha256": {
+        "macosPkg": "2d112f4dfd723ef74a52c5877654f110b0fce4c0ec1f1cde468c95e7a622f729"
+    },
+    "sizeBytes": {
+        "macosPkg": 16393983
+    }
+}
