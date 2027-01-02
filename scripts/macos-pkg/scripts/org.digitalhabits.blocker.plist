@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>org.digitalhabits.blocker</string>
+    <key>LimitLoadToSessionType</key>
+    <string>Aqua</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/usr/bin/open</string>
+        <string>-W</string>
+        <string>-g</string>
+        <string>-a</string>
+        <string>/Applications/Digital Habits Blocker.app</string>
+        <string>--args</string>
+        <string>--autostart</string>
+    </array>
+    <key>KeepAlive</key>
+    <dict>
+        <key>PathState</key>
+        <dict>
+            <key>/Applications/Digital Habits Blocker.app/Contents/MacOS/redd-block</key>
+            <true/>
+        </dict>
+    </dict>
+    <key>ThrottleInterval</key>
+    <integer>10</integer>
+    <key>AssociatedBundleIdentifiers</key>
+    <array><string>com.reddblock</string></array>
+</dict>
+</plist>
