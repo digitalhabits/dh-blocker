@@ -76,6 +76,7 @@ export const tauriAPI = {
     screentimeCheckNotificationPermission: () => invoke('plugin:screentime|check_notification_permission'),
     screentimeRequestNotificationPermission: () => invoke('plugin:screentime|request_notification_permission'),
     screentimeOpenNotificationSettings: () => invoke('plugin:screentime|open_notification_settings'),
+    screentimeOpeningPause: (open) => invoke('plugin:screentime|opening_pause', { open }),
 
     // Event listening
     onBlocksUpdated: (callback) => listen('blocks-updated', callback),

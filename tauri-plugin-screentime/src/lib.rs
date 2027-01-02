@@ -59,6 +59,7 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
             commands::check_notification_permission,
             commands::request_notification_permission,
             commands::open_notification_settings,
+            commands::opening_pause,
         ])
         .setup(|app, api| {
             #[cfg(mobile)]

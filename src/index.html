@@ -935,10 +935,10 @@
                                     type="button"
                                     title="Block">
                                 <span class="blocklists-create-btn-icon" aria-hidden="true">
-                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                                        stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                                        <line x1="12" y1="5" x2="12" y2="19"></line>
-                                        <line x1="5" y1="12" x2="19" y2="12"></line>
+                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                        stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                        <circle cx="12" cy="12" r="9"></circle>
+                                        <path d="m5.7 5.7 12.6 12.6"></path>
                                     </svg>
                                 </span>
                                 <span id="add-blocklist-btn-label">Block</span>
@@ -949,10 +949,10 @@
                                     title="Allow"
                                     aria-label="Allow">
                                 <span class="blocklists-create-btn-icon" aria-hidden="true">
-                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                                        stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                                        <line x1="12" y1="5" x2="12" y2="19"></line>
-                                        <line x1="5" y1="12" x2="19" y2="12"></line>
+                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                        stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                        <circle cx="12" cy="12" r="9"></circle>
+                                        <path d="m8.5 12.2 2.5 2.5 4.5-5"></path>
                                     </svg>
                                 </span>
                                 <span id="allow-only-blocklist-btn-label">Allow</span>
@@ -961,6 +961,22 @@
                         <div id="blocklists-container" class="blocklists-container">
                             <!-- Blocklists will be rendered here -->
                         </div>
+                        <button id="opening-pause-row" class="opening-pause-row hidden" type="button">
+                            <span class="opening-pause-icon" aria-hidden="true">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                    stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M6 3h12M6 21h12M7.5 3v3.2a4 4 0 0 0 1.6 3.2L12 12l2.9-2.6a4 4 0 0 0 1.6-3.2V3M7.5 21v-3.2a4 4 0 0 1 1.6-3.2L12 12l2.9 2.6a4 4 0 0 1 1.6 3.2V21"></path>
+                                </svg>
+                            </span>
+                            <span class="opening-pause-text">
+                                <span class="opening-pause-title" id="opening-pause-title"></span>
+                                <span class="opening-pause-detail" id="opening-pause-detail"></span>
+                            </span>
+                            <svg class="opening-pause-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="m9 6 6 6-6 6"></path>
+                            </svg>
+                        </button>
                     </div>
                 </div>
             </div>
