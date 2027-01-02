@@ -449,7 +449,10 @@ the allow window.
    `blocked/pause.js` shows a countdown there. Leaving the tab starts it over.
 2. When it is over, the page adds `#open=<time>` to its own address.
 3. The watcher reads that, notes in `opening-pause-open.json` until when the site
-   is open, and sends the tab on. When that time is up, the site pauses again.
+   is open, and sends the tab on.
+4. When that time is up, the site pauses again, also while it is in use. Its tab
+   then goes back to the page as it was left, like after a block. A tab that opened
+   the site during the pause gets its address: it may never have loaded.
 
 "Not now" adds `#declined`, and the tab then stays as it is.
 

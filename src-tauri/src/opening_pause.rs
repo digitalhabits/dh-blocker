@@ -5,13 +5,16 @@
 //! line, so a real block always wins. Its tab goes to the block page, which shows
 //! the countdown instead (blocked/pause.js) and then marks its own address. The
 //! watcher reads that address like any other and lets the site through for as long
-//! as the settings say.
+//! as the settings say. A page that was in use when its time ran out comes back as
+//! it was left (`just_paused`).
 //!
 //! Only the watchers ask for these rules. A pause is not a focus space, so it must
 //! not close browsers, warn before it starts or change what an allow list allows.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::sync::Mutex;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde_json::{Map, Value};
 
@@ -25,6 +28,8 @@ const FINISHED: &str = "open=";
 const DECLINED: &str = "declined";
 /// An older mark is a leftover, such as a tab brought back the next day.
 const FINISHED_LIFETIME_MS: u64 = 60_000;
+/// Longer than any browser goes without a look: background ones get one every 5 s.
+const JUST_PAUSED: Duration = Duration::from_secs(10);
 const DAY_MS: u64 = 24 * 60 * 60 * 1000;
 
 /// What the countdown page needs to know.
@@ -35,15 +40,48 @@ pub struct PausePage {
     /// How long it stays open afterwards; 0 is until tomorrow.
     pub again_minutes: u64,
     pub language: Option<String>,
+    /// The sites that were open until a moment ago. A tab that shows one was in use,
+    /// so it can go back to its page after the countdown. For any other tab, the page
+    /// may never have loaded, and Back would lead to the one before it.
+    pub just_paused: Vec<String>,
 }
 
 /// The rules for a browser watcher: every active block, then the paused sites.
 pub(crate) fn website_blocks(data_path: &Path) -> Vec<BlockInfo> {
     let (_domains, mut blocks) = native_host::derive_payload(data_path);
     if let Some(data) = crate::data_cache::read(data_path) {
-        blocks.extend(pause_block(&data, &open_sites(data_path), now_ms()));
+        let mut pause = pause_block(&data, &open_sites(data_path), now_ms());
+        if let Ok(mut since) = PAUSED_SINCE.lock() {
+            let paused = pause.as_ref().map_or(&[][..], |block| &block.domains);
+            let just = just_paused(&mut since, paused, Instant::now());
+            if let Some(page) = pause.as_mut().and_then(|block| block.pause.as_mut()) {
+                page.just_paused = just;
+            }
+        }
+        blocks.extend(pause);
     }
     blocks
+}
+
+/// When each paused site was first seen to be paused. In memory: after a restart of
+/// Blocker, the tabs that are open were open before it.
+static PAUSED_SINCE: Mutex<Option<HashMap<String, Instant>>> = Mutex::new(None);
+
+fn just_paused(
+    since: &mut Option<HashMap<String, Instant>>,
+    paused: &[String],
+    now: Instant,
+) -> Vec<String> {
+    let since = since.get_or_insert_with(HashMap::new);
+    since.retain(|site, _| paused.contains(site));
+    paused
+        .iter()
+        .filter(|site| {
+            let start = *since.entry(site.to_string()).or_insert(now);
+            now.saturating_duration_since(start) < JUST_PAUSED
+        })
+        .cloned()
+        .collect()
 }
 
 /// Opens the sites whose countdown has just ended, for these rules at once and in
@@ -110,6 +148,7 @@ fn pause_page(settings: &Value, saved: &Value) -> PausePage {
         message: text(&saved["message"]).unwrap_or_default(),
         again_minutes: number("pauseAgainMinutes"),
         language: text(&settings["language"]),
+        just_paused: vec![],
     }
 }
 

@@ -82,7 +82,7 @@ pub(crate) fn parked_tab_target(
     let shows_pause = query_param(parked_url, "mode").as_deref() == Some(opening_pause::MODE);
     match block_info_for_url(&original, blocks) {
         // People waited for this one, and the browser may never have loaded it.
-        None if shows_pause => Some(original),
+        None if shows_pause && query_param(parked_url, "used").is_none() => Some(original),
         None => Some(way_back(parked_url)),
         Some(block) if block.pause.is_some() == shows_pause => None,
         Some(_) => Some(build_blocked_url(block_page_url, &original, blocks)),
@@ -188,6 +188,10 @@ pub(crate) fn build_blocked_url(
         query.push_str(&format!("&seconds={}", pause.seconds));
         query.push_str(&format!("&again={}", pause.again_minutes));
         query.push_str(&format!("&message={}", pct_encode(&pause.message)));
+        let host = hostname_of(original_url).unwrap_or_default();
+        if pause.just_paused.iter().any(|d| domain_matches(&host, d)) {
+            query.push_str("&used=1");
+        }
         if let Some(language) = &pause.language {
             query.push_str(&format!("&lang={}", pct_encode(language)));
         }
