@@ -40,6 +40,7 @@
 		D0AAAE953AE9EE0F3B9C1F18 /* ReddBlockMonitor.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 96B1304436C5E5A028057DE4 /* ReddBlockMonitor.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		DA0DC1BC2B3BFEB75542AB8D /* DeviceActivityMonitorExtension.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A3080BBB269E19E378D0F49 /* DeviceActivityMonitorExtension.swift */; };
 		DC96BB5B7CAA440BC4FB1DA7 /* QuartzCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 4715E49C9E7020A2DF9CF8D7 /* QuartzCore.framework */; };
+		EBEC903670680D8EDFE526E4 /* SchibstedGrotesk-Variable-latin.woff2 in Resources */ = {isa = PBXBuildFile; fileRef = F35489D10A20EE3888279C80 /* SchibstedGrotesk-Variable-latin.woff2 */; };
 		EE9C6D010000000000000001 /* ReddBlockShield.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = FE9C6D010000000000000001 /* ReddBlockShield.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
@@ -122,6 +123,7 @@
 		DFA00AD0CCABECDF8ECF7255 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		E6479C61BFBD094450D857BA /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		F218CEF4FE9A62FB9EECEE9E /* ReddBlockMonitor.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = ReddBlockMonitor.entitlements; sourceTree = "<group>"; };
+		F35489D10A20EE3888279C80 /* SchibstedGrotesk-Variable-latin.woff2 */ = {isa = PBXFileReference; name = "SchibstedGrotesk-Variable-latin.woff2"; path = "../../../src/fonts/SchibstedGrotesk-Variable-latin.woff2"; sourceTree = SOURCE_ROOT; };
 		F8BF923238EA2D436826F594 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		FBC960E27B378CD6F483CAB4 /* data.rs */ = {isa = PBXFileReference; lastKnownFileType = text; path = data.rs; sourceTree = "<group>"; };
 		FBDB20B425D1E2235B546D61 /* mod.rs */ = {isa = PBXFileReference; lastKnownFileType = text; path = mod.rs; sourceTree = "<group>"; };
@@ -243,6 +245,15 @@
 			name = Frameworks;
 			sourceTree = "<group>";
 		};
+		7448324A57DBA54AA68014D1 /* OpeningPause */ = {
+			isa = PBXGroup;
+			children = (
+				F35489D10A20EE3888279C80 /* SchibstedGrotesk-Variable-latin.woff2 */,
+			);
+			name = OpeningPause;
+			path = OpeningPause;
+			sourceTree = "<group>";
+		};
 		810A10B0166AD39FC95C6298 /* iOS */ = {
 			isa = PBXGroup;
 			children = (
@@ -267,6 +278,7 @@
 				6653A9C7C0B1BF917D437E4E /* Frameworks */,
 				395766D498A20D80E3E45DFE /* Products */,
 				C30C6A81F3C8AFDEB5931DD9 /* ReddBlockShieldAction */,
+				7448324A57DBA54AA68014D1 /* OpeningPause */,
 			);
 			sourceTree = "<group>";
 		};
@@ -480,6 +492,7 @@
 				0AF84E1F5E868251250C99D3 /* Assets.xcassets in Resources */,
 				AE17B7EB2F23F749C595C6B9 /* LaunchScreen.storyboard in Resources */,
 				817E68A2E2B3708F17EF5BCD /* assets in Resources */,
+				EBEC903670680D8EDFE526E4 /* SchibstedGrotesk-Variable-latin.woff2 in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

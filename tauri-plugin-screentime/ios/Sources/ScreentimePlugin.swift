@@ -390,6 +390,9 @@ class ScreentimePlugin: Plugin {
 
     override func load(webview: WKWebView) {
         UNUserNotificationCenter.current().delegate = StartWarningPresenter.shared
+        if #available(iOS 26.5, *) {
+            Task { @MainActor in OpeningPausePresenter.start() }
+        }
     }
     
     // Persist the current selection to the App Group's UserDefaults so it survives
