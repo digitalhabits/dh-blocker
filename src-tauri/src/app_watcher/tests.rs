@@ -285,6 +285,65 @@ fn renaming_an_exe_to_an_allowed_one_does_not_allow_it() {
 
 #[cfg(target_os = "windows")]
 #[test]
+fn renaming_an_exe_to_one_we_never_touch_does_not_protect_it() {
+    let folder = TestFolder::new("protected-exe");
+    let pid = sysinfo::Pid::from_u32(0);
+    for name in [
+        "explorer.exe",
+        "svchost.exe",
+        "ApplicationFrameHost.exe",
+        "Taskmgr.exe",
+        "redd-block.exe",
+    ] {
+        let exe = renamed_charmap(&folder, name);
+        assert!(!is_protected_process(name, Some(&exe), pid), "{name}");
+    }
+    for name in [
+        "msiexec.exe",
+        "wusa.exe",
+        "digital-habits-blocker_3.14.0_x64-setup.exe",
+    ] {
+        let exe = renamed_charmap(&folder, name);
+        assert!(!is_allow_mode_exempt(name, Some(&exe)), "{name}");
+    }
+    // Without version info, only the folder can tell it from the real one.
+    let exe = folder.0.join("explorer.exe");
+    std::fs::write(&exe, "no version info").unwrap();
+    assert!(!is_protected_process("explorer.exe", Some(&exe), pid));
+}
+
+#[cfg(target_os = "windows")]
+#[test]
+fn the_real_windows_and_blocker_processes_stay_protected() {
+    let folder = TestFolder::new("real-exe");
+    let pid = sysinfo::Pid::from_u32(0);
+    let windows = windows_system_root().unwrap();
+    for exe in [
+        windows.join("Explorer.EXE"),
+        windows.join(r"SysWOW64\explorer.exe"),
+        in_system32("svchost.exe"),
+        in_system32("dwm.exe"),
+        in_system32("winlogon.exe"),
+        in_system32("ApplicationFrameHost.exe"),
+        in_system32("Taskmgr.exe"),
+    ] {
+        let name = exe.file_name().unwrap().to_str().unwrap();
+        assert!(is_protected_process(name, Some(&exe), pid), "{exe:?}");
+        // Windows does not tell us where some of these run from.
+        assert!(is_protected_process(name, None, pid), "{name}");
+    }
+    for name in ["msiexec.exe", "wusa.exe"] {
+        assert!(is_allow_mode_exempt(name, Some(&in_system32(name))));
+        assert!(is_allow_mode_exempt(name, None));
+    }
+    // Our own builds do not fill in an original name.
+    let exe = folder.0.join("redd-block.exe");
+    std::fs::write(&exe, "no version info").unwrap();
+    assert!(is_protected_process("redd-block.exe", Some(&exe), pid));
+}
+
+#[cfg(target_os = "windows")]
+#[test]
 fn an_allowed_exe_is_not_hidden_over_an_odd_original_name() {
     let folder = TestFolder::new("odd-exe");
     // Renamed by its owner, it is still the app they allowed.

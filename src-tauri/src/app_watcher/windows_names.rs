@@ -44,6 +44,7 @@ struct VersionInfo {
     own_name: Option<String>,
     /// The product name and description, which are for people to read.
     titles: [String; 2],
+    from_microsoft: bool,
 }
 
 /// The name of the program in `exe` according to itself, without ".exe".
@@ -72,6 +73,10 @@ pub(super) fn is_renamed(exe: &Path) -> bool {
         && !titles
             .iter()
             .any(|title| is_same_app_name(file_name, title))
+}
+
+pub(super) fn is_from_microsoft(exe: &Path) -> bool {
+    version_info(exe).from_microsoft
 }
 
 /// Whether `exe` is where Windows keeps its own programs. Putting a file there
@@ -152,6 +157,7 @@ fn read_version_info(exe: &Path) -> Option<VersionInfo> {
     Some(VersionInfo {
         own_name: pick_own_name(&original, &internal),
         titles: [text(&data, "ProductName"), text(&data, "FileDescription")],
+        from_microsoft: text(&data, "CompanyName").starts_with("Microsoft"),
     })
 }
 

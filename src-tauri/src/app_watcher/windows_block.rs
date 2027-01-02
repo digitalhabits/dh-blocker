@@ -42,7 +42,7 @@ pub(super) fn block_windows(sys: &sysinfo::System, blocked: &[String]) -> Vec<Bl
                 parent: process.parent().map(sysinfo::Pid::as_u32),
                 started: process.start_time(),
                 exe: process.exe(),
-                blocked: !super::is_protected_process(&name, process.pid())
+                blocked: !super::is_protected_process(&name, process.exe(), process.pid())
                     && find_blocked(blocked, &name, process.exe()).is_some(),
             })
         });
