@@ -8,7 +8,7 @@ export const root = fileURLToPath(new URL('../..', import.meta.url));
 export const outputRoot = join(root, 'artifacts', 'ios-test');
 export const team = 'JD647S9RT6'; // Same team as scripts/xcodebuild and release.yml.
 export const appId = 'com.reddblock';
-export const bundleIds = [appId, `${appId}.monitor`, `${appId}.shieldconfiguration`];
+export const bundleIds = [appId, `${appId}.monitor`, `${appId}.shieldconfiguration`, `${appId}.shieldaction`];
 
 export function command(program, args, { log, env = process.env, timeout = 60_000, cwd = root, stderr = false } = {}) {
     const fd = log ? openSync(log, 'a', 0o600) : undefined;

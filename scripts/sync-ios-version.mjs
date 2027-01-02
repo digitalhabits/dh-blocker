@@ -15,6 +15,7 @@
  *   - src-tauri/gen/apple/redd-block_iOS/Info.plist       CFBundleShortVersionString,
  *   - src-tauri/gen/apple/ReddBlockMonitor/Info.plist     CFBundleVersion
  *   - src-tauri/gen/apple/ReddBlockShield/Info.plist
+ *   - src-tauri/gen/apple/ReddBlockShieldAction/Info.plist
  *
  * Usage:
  *   node scripts/sync-ios-version.mjs                         # version from package.json, build = version
@@ -96,6 +97,7 @@ edit('src-tauri/gen/apple/redd-block.xcodeproj/project.pbxproj', [
 edit('src-tauri/gen/apple/redd-block_iOS/Info.plist', plistReplacers);
 edit('src-tauri/gen/apple/ReddBlockMonitor/Info.plist', plistReplacers);
 edit('src-tauri/gen/apple/ReddBlockShield/Info.plist', plistReplacers);
+edit('src-tauri/gen/apple/ReddBlockShieldAction/Info.plist', plistReplacers);
 
 if (failures > 0) {
   console.error(`\n${failures} pattern(s) did not match — check the files above.`);

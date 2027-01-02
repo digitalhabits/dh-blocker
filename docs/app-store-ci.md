@@ -90,7 +90,9 @@ The same key authenticates both the build signing (Tauri passes it to
 The app record (com.reddblock), its Screen Time / Family Controls
 entitlements, and the extension bundle IDs (com.reddblock.monitor,
 com.reddblock.shieldconfiguration) already exist from manual releases —
-nothing to change there.
+nothing to change there. The newer com.reddblock.shieldaction needs its own
+bundle ID with the Family Controls (Distribution) entitlement, approved by
+Apple, before the first release that contains it.
 
 ## GitHub Actions secrets (`digitalhabits/dh-blocker`)
 

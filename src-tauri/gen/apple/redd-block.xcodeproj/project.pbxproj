@@ -13,23 +13,30 @@
 		1264A4422D00248B1F63E6A8 /* Security.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = FEEA0B4D5648E6F576835BB9 /* Security.framework */; };
 		21E90ECB2476B56320F704BA /* MetalKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 5D52354D5701D21663C48685 /* MetalKit.framework */; };
 		235FA88506FBC073FDF9827F /* main.mm in Sources */ = {isa = PBXBuildFile; fileRef = 6937C8528EFA584D6536FAC9 /* main.mm */; };
+		2D4F58371936F613F9CC700F /* OpeningPauseStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1F86B99E73AE34593A75E3A /* OpeningPauseStore.swift */; };
 		2DF72A02AF941C6AA73F550C /* DeviceActivity.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 9B0F1D0C7682822B0689B1E3 /* DeviceActivity.framework */; };
+		3AA710CDFA291FC6840FE8F0 /* OpeningPauseStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1F86B99E73AE34593A75E3A /* OpeningPauseStore.swift */; };
+		40626908B664CE6A7724965B /* ShieldActionExtension.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20D06C706C904632017405A8 /* ShieldActionExtension.swift */; };
 		4831311F324646763DDE08F6 /* FamilyControls.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 744D7F2E51914811C4C6CB0F /* FamilyControls.framework */; };
 		5987133B3C135FEE041B69A3 /* Metal.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = CC7C0149D4E48A40162080AF /* Metal.framework */; };
 		63A9DA958DF40E8B76D722EA /* ScheduleData.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF8C297D85076CA57EBDB081 /* ScheduleData.swift */; };
 		6B9FF732379C3482D15DB617 /* ScheduleData.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF8C297D85076CA57EBDB081 /* ScheduleData.swift */; };
+		6E9C6D010000000000000001 /* ShieldConfigurationExtension.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E9C6D010000000000000001 /* ShieldConfigurationExtension.swift */; };
+		76D92FBC05E0C25B6FB57190 /* ScheduleData.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF8C297D85076CA57EBDB081 /* ScheduleData.swift */; };
+		7768AD1CF94959E0C4ACD2B8 /* CoreGraphics.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 02EE83FF9862D3193892E70D /* CoreGraphics.framework */; };
+		817E68A2E2B3708F17EF5BCD /* assets in Resources */ = {isa = PBXBuildFile; fileRef = A5866FA7626B81A369EEE50F /* assets */; };
+		87CDADBF89F44C7912BEC7E5 /* WebKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A6586E05426FBB51180E7F7B /* WebKit.framework */; };
+		8D096B262E61F38BC24C9567 /* OpeningPauseStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1F86B99E73AE34593A75E3A /* OpeningPauseStore.swift */; };
+		8E9C6D010000000000000001 /* ManagedSettingsUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 9E9C6D010000000000000001 /* ManagedSettingsUI.framework */; };
+		9DE3CC767BB3323954DE760A /* ReddBlockShieldAction.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = DBB6DAA6AFDC17228E558FBD /* ReddBlockShieldAction.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		A3BE5EA318939A3F3322E896 /* UIKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 0D1F4A73AD78DEC74E4C26F7 /* UIKit.framework */; };
+		AD2B489CC75EE367698D039B /* OpeningPauseStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1F86B99E73AE34593A75E3A /* OpeningPauseStore.swift */; };
+		AE17B7EB2F23F749C595C6B9 /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 594A1ECBC7BC7A3A4238B58D /* LaunchScreen.storyboard */; };
 		B0D3F4A50001000100000001 /* ScheduleData.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF8C297D85076CA57EBDB081 /* ScheduleData.swift */; };
 		B0D3F4A50001000100000002 /* ShieldUISnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F5BD7B44814DE0AC19AE3ED /* ShieldUISnapshot.swift */; };
 		B0D3F4A50001000100000003 /* ShieldUISnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F5BD7B44814DE0AC19AE3ED /* ShieldUISnapshot.swift */; };
 		B0D3F4A50001000100000004 /* ShieldUISnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F5BD7B44814DE0AC19AE3ED /* ShieldUISnapshot.swift */; };
-		6E9C6D010000000000000001 /* ShieldConfigurationExtension.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E9C6D010000000000000001 /* ShieldConfigurationExtension.swift */; };
-		BD9C6D010000000000000001 /* ReddBlockShield Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = BD9C6D010000000000000002 /* Assets.xcassets */; };
-		7768AD1CF94959E0C4ACD2B8 /* CoreGraphics.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 02EE83FF9862D3193892E70D /* CoreGraphics.framework */; };
-		817E68A2E2B3708F17EF5BCD /* assets in Resources */ = {isa = PBXBuildFile; fileRef = A5866FA7626B81A369EEE50F /* assets */; };
-		87CDADBF89F44C7912BEC7E5 /* WebKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A6586E05426FBB51180E7F7B /* WebKit.framework */; };
-		8E9C6D010000000000000001 /* ManagedSettingsUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 9E9C6D010000000000000001 /* ManagedSettingsUI.framework */; };
-		A3BE5EA318939A3F3322E896 /* UIKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 0D1F4A73AD78DEC74E4C26F7 /* UIKit.framework */; };
-		AE17B7EB2F23F749C595C6B9 /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 594A1ECBC7BC7A3A4238B58D /* LaunchScreen.storyboard */; };
+		BD9C6D010000000000000001 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = BD9C6D010000000000000002 /* Assets.xcassets */; };
 		D0AAAE953AE9EE0F3B9C1F18 /* ReddBlockMonitor.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 96B1304436C5E5A028057DE4 /* ReddBlockMonitor.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		DA0DC1BC2B3BFEB75542AB8D /* DeviceActivityMonitorExtension.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A3080BBB269E19E378D0F49 /* DeviceActivityMonitorExtension.swift */; };
 		DC96BB5B7CAA440BC4FB1DA7 /* QuartzCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 4715E49C9E7020A2DF9CF8D7 /* QuartzCore.framework */; };
@@ -37,6 +44,13 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
+		3D6010F8CFD9F8F88BD6B92A /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 177ACE0EF533623A98A110D9 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A63837E0C17BF4C868EAF02A;
+			remoteInfo = ReddBlockShieldAction;
+		};
 		B43B384D51F4B27F2D853506 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = 177ACE0EF533623A98A110D9 /* Project object */;
@@ -62,6 +76,7 @@
 			files = (
 				D0AAAE953AE9EE0F3B9C1F18 /* ReddBlockMonitor.appex in Embed Foundation Extensions */,
 				EE9C6D010000000000000001 /* ReddBlockShield.appex in Embed Foundation Extensions */,
+				9DE3CC767BB3323954DE760A /* ReddBlockShieldAction.appex in Embed Foundation Extensions */,
 			);
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -76,17 +91,20 @@
 		102683705922B896152129F8 /* bindings.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = bindings.h; sourceTree = "<group>"; };
 		143F2B4CC70D7E9F3DECD94D /* helper.rs */ = {isa = PBXFileReference; lastKnownFileType = text; path = helper.rs; sourceTree = "<group>"; };
 		1A344A3EAC978974F5CA8802 /* redd-block_iOS.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "redd-block_iOS.entitlements"; sourceTree = "<group>"; };
+		20D06C706C904632017405A8 /* ShieldActionExtension.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ShieldActionExtension.swift; sourceTree = "<group>"; };
 		2DC1843902EE6BF1C145BD59 /* main.rs */ = {isa = PBXFileReference; lastKnownFileType = text; path = main.rs; sourceTree = "<group>"; };
 		325913D09EC79272F06DDD87 /* ManagedSettings.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = ManagedSettings.framework; path = System/Library/Frameworks/ManagedSettings.framework; sourceTree = SDKROOT; };
 		4715E49C9E7020A2DF9CF8D7 /* QuartzCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = QuartzCore.framework; path = System/Library/Frameworks/QuartzCore.framework; sourceTree = SDKROOT; };
+		4D45610678F1799E99DFBD55 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
 		594A1ECBC7BC7A3A4238B58D /* LaunchScreen.storyboard */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; path = LaunchScreen.storyboard; sourceTree = "<group>"; };
 		5D52354D5701D21663C48685 /* MetalKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = MetalKit.framework; path = System/Library/Frameworks/MetalKit.framework; sourceTree = SDKROOT; };
+		5F5BD7B44814DE0AC19AE3ED /* ShieldUISnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShieldUISnapshot.swift; sourceTree = "<group>"; };
 		68374B73766D32FB3B3FC15B /* watcher.rs */ = {isa = PBXFileReference; lastKnownFileType = file; path = watcher.rs; sourceTree = "<group>"; };
 		6937C8528EFA584D6536FAC9 /* main.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = main.mm; sourceTree = "<group>"; };
 		6942A89B110F57A4103A405E /* Digital Habits Blocker.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Digital Habits Blocker.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		744D7F2E51914811C4C6CB0F /* FamilyControls.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = FamilyControls.framework; path = System/Library/Frameworks/FamilyControls.framework; sourceTree = SDKROOT; };
 		7E9C6D010000000000000001 /* ShieldConfigurationExtension.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShieldConfigurationExtension.swift; sourceTree = "<group>"; };
-		BD9C6D010000000000000002 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		8A3CDC0FF03A13BA72005526 /* ReddBlockShieldAction.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = ReddBlockShieldAction.entitlements; sourceTree = "<group>"; };
 		8A73DFF4502DFFDFEE61ECA5 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		8E9C6D010000000000000002 /* ReddBlockShield.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = ReddBlockShield.entitlements; sourceTree = "<group>"; };
 		96B1304436C5E5A028057DE4 /* ReddBlockMonitor.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = ReddBlockMonitor.appex; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -95,11 +113,14 @@
 		A5866FA7626B81A369EEE50F /* assets */ = {isa = PBXFileReference; lastKnownFileType = folder; path = assets; sourceTree = SOURCE_ROOT; };
 		A6586E05426FBB51180E7F7B /* WebKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WebKit.framework; path = System/Library/Frameworks/WebKit.framework; sourceTree = SDKROOT; };
 		ABC64B8A0E772CBF7AB9F566 /* lib.rs */ = {isa = PBXFileReference; lastKnownFileType = text; path = lib.rs; sourceTree = "<group>"; };
+		BD9C6D010000000000000002 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		BF8C297D85076CA57EBDB081 /* ScheduleData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScheduleData.swift; sourceTree = "<group>"; };
-		5F5BD7B44814DE0AC19AE3ED /* ShieldUISnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShieldUISnapshot.swift; sourceTree = "<group>"; };
 		CC7C0149D4E48A40162080AF /* Metal.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Metal.framework; path = System/Library/Frameworks/Metal.framework; sourceTree = SDKROOT; };
+		D1F86B99E73AE34593A75E3A /* OpeningPauseStore.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = OpeningPauseStore.swift; sourceTree = "<group>"; };
+		DBB6DAA6AFDC17228E558FBD /* ReddBlockShieldAction.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = ReddBlockShieldAction.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		DE9C6D010000000000000001 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		DFA00AD0CCABECDF8ECF7255 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		E6479C61BFBD094450D857BA /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		F218CEF4FE9A62FB9EECEE9E /* ReddBlockMonitor.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = ReddBlockMonitor.entitlements; sourceTree = "<group>"; };
 		F8BF923238EA2D436826F594 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		FBC960E27B378CD6F483CAB4 /* data.rs */ = {isa = PBXFileReference; lastKnownFileType = text; path = data.rs; sourceTree = "<group>"; };
@@ -125,6 +146,13 @@
 			files = (
 				0E9C6D010000000000000001 /* ManagedSettings.framework in Frameworks */,
 				8E9C6D010000000000000001 /* ManagedSettingsUI.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D5992564062704751DE18982 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -170,6 +198,7 @@
 				6942A89B110F57A4103A405E /* Digital Habits Blocker.app */,
 				96B1304436C5E5A028057DE4 /* ReddBlockMonitor.appex */,
 				FE9C6D010000000000000001 /* ReddBlockShield.appex */,
+				DBB6DAA6AFDC17228E558FBD /* ReddBlockShieldAction.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -190,6 +219,7 @@
 			children = (
 				BF8C297D85076CA57EBDB081 /* ScheduleData.swift */,
 				5F5BD7B44814DE0AC19AE3ED /* ShieldUISnapshot.swift */,
+				D1F86B99E73AE34593A75E3A /* OpeningPauseStore.swift */,
 			);
 			path = Shared;
 			sourceTree = "<group>";
@@ -208,8 +238,17 @@
 				FEEA0B4D5648E6F576835BB9 /* Security.framework */,
 				0D1F4A73AD78DEC74E4C26F7 /* UIKit.framework */,
 				A6586E05426FBB51180E7F7B /* WebKit.framework */,
+				810A10B0166AD39FC95C6298 /* iOS */,
 			);
 			name = Frameworks;
+			sourceTree = "<group>";
+		};
+		810A10B0166AD39FC95C6298 /* iOS */ = {
+			isa = PBXGroup;
+			children = (
+				4D45610678F1799E99DFBD55 /* Foundation.framework */,
+			);
+			name = iOS;
 			sourceTree = "<group>";
 		};
 		8EAAF95FA19AA47A495C9EB9 = {
@@ -227,6 +266,7 @@
 				CE008DEA22AD5CE1E2B4E19B /* src */,
 				6653A9C7C0B1BF917D437E4E /* Frameworks */,
 				395766D498A20D80E3E45DFE /* Products */,
+				C30C6A81F3C8AFDEB5931DD9 /* ReddBlockShieldAction */,
 			);
 			sourceTree = "<group>";
 		};
@@ -245,6 +285,17 @@
 				AAAE3911B5081FBE321D8CD1 /* redd-block */,
 			);
 			path = Sources;
+			sourceTree = "<group>";
+		};
+		C30C6A81F3C8AFDEB5931DD9 /* ReddBlockShieldAction */ = {
+			isa = PBXGroup;
+			children = (
+				20D06C706C904632017405A8 /* ShieldActionExtension.swift */,
+				E6479C61BFBD094450D857BA /* Info.plist */,
+				8A3CDC0FF03A13BA72005526 /* ReddBlockShieldAction.entitlements */,
+			);
+			name = ReddBlockShieldAction;
+			path = ReddBlockShieldAction;
 			sourceTree = "<group>";
 		};
 		CE008DEA22AD5CE1E2B4E19B /* src */ = {
@@ -300,8 +351,6 @@
 			dependencies = (
 			);
 			name = ReddBlockMonitor;
-			packageProductDependencies = (
-			);
 			productName = ReddBlockMonitor;
 			productReference = 96B1304436C5E5A028057DE4 /* ReddBlockMonitor.appex */;
 			productType = "com.apple.product-type.app-extension";
@@ -321,13 +370,29 @@
 			dependencies = (
 				085976D7C705CD8DAD76C5F9 /* PBXTargetDependency */,
 				F19C6D010000000000000001 /* PBXTargetDependency */,
+				8383EBFCEBCF0D332D39AF85 /* PBXTargetDependency */,
 			);
 			name = "redd-block_iOS";
-			packageProductDependencies = (
-			);
 			productName = "redd-block_iOS";
 			productReference = 6942A89B110F57A4103A405E /* Digital Habits Blocker.app */;
 			productType = "com.apple.product-type.application";
+		};
+		A63837E0C17BF4C868EAF02A /* ReddBlockShieldAction */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 503AB3EDE1F3E74AE94B91F9 /* Build configuration list for PBXNativeTarget "ReddBlockShieldAction" */;
+			buildPhases = (
+				E55A85060526B6200495C29B /* Sources */,
+				D5992564062704751DE18982 /* Frameworks */,
+				192EB00669AB020914FE2738 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = ReddBlockShieldAction;
+			productName = ReddBlockShieldAction;
+			productReference = DBB6DAA6AFDC17228E558FBD /* ReddBlockShieldAction.appex */;
+			productType = "com.apple.product-type.app-extension";
 		};
 		C19C6D010000000000000001 /* ReddBlockShield */ = {
 			isa = PBXNativeTarget;
@@ -342,8 +407,6 @@
 			dependencies = (
 			);
 			name = ReddBlockShield;
-			packageProductDependencies = (
-			);
 			productName = ReddBlockShield;
 			productReference = FE9C6D010000000000000001 /* ReddBlockShield.appex */;
 			productType = "com.apple.product-type.app-extension";
@@ -364,6 +427,9 @@
 					1A8486F1E15C1FC8BB2597C6 = {
 						ProvisioningStyle = Automatic;
 					};
+					A63837E0C17BF4C868EAF02A = {
+						ProvisioningStyle = Automatic;
+					};
 					C19C6D010000000000000001 = {
 						ProvisioningStyle = Automatic;
 					};
@@ -379,24 +445,23 @@
 			);
 			mainGroup = 8EAAF95FA19AA47A495C9EB9;
 			minimizedProjectReferenceProxies = 1;
+			productRefGroup = 395766D498A20D80E3E45DFE /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
 				07D82C1583CC8C427F543B5C /* ReddBlockMonitor */,
 				C19C6D010000000000000001 /* ReddBlockShield */,
 				1A8486F1E15C1FC8BB2597C6 /* redd-block_iOS */,
+				A63837E0C17BF4C868EAF02A /* ReddBlockShieldAction */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
-		CFF803C032BCF19A41E1FA8E /* Resources */ = {
+		192EB00669AB020914FE2738 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				0AF84E1F5E868251250C99D3 /* Assets.xcassets in Resources */,
-				AE17B7EB2F23F749C595C6B9 /* LaunchScreen.storyboard in Resources */,
-				817E68A2E2B3708F17EF5BCD /* assets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -404,7 +469,17 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				BD9C6D010000000000000001 /* ReddBlockShield Assets.xcassets in Resources */,
+				BD9C6D010000000000000001 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CFF803C032BCF19A41E1FA8E /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				0AF84E1F5E868251250C99D3 /* Assets.xcassets in Resources */,
+				AE17B7EB2F23F749C595C6B9 /* LaunchScreen.storyboard in Resources */,
+				817E68A2E2B3708F17EF5BCD /* assets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -442,6 +517,7 @@
 				B0D3F4A50001000100000001 /* ScheduleData.swift in Sources */,
 				B0D3F4A50001000100000002 /* ShieldUISnapshot.swift in Sources */,
 				6E9C6D010000000000000001 /* ShieldConfigurationExtension.swift in Sources */,
+				2D4F58371936F613F9CC700F /* OpeningPauseStore.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -452,6 +528,7 @@
 				63A9DA958DF40E8B76D722EA /* ScheduleData.swift in Sources */,
 				B0D3F4A50001000100000003 /* ShieldUISnapshot.swift in Sources */,
 				235FA88506FBC073FDF9827F /* main.mm in Sources */,
+				3AA710CDFA291FC6840FE8F0 /* OpeningPauseStore.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -462,6 +539,17 @@
 				DA0DC1BC2B3BFEB75542AB8D /* DeviceActivityMonitorExtension.swift in Sources */,
 				6B9FF732379C3482D15DB617 /* ScheduleData.swift in Sources */,
 				B0D3F4A50001000100000004 /* ShieldUISnapshot.swift in Sources */,
+				AD2B489CC75EE367698D039B /* OpeningPauseStore.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		E55A85060526B6200495C29B /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				8D096B262E61F38BC24C9567 /* OpeningPauseStore.swift in Sources */,
+				40626908B664CE6A7724965B /* ShieldActionExtension.swift in Sources */,
+				76D92FBC05E0C25B6FB57190 /* ScheduleData.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -472,6 +560,12 @@
 			isa = PBXTargetDependency;
 			target = 07D82C1583CC8C427F543B5C /* ReddBlockMonitor */;
 			targetProxy = B43B384D51F4B27F2D853506 /* PBXContainerItemProxy */;
+		};
+		8383EBFCEBCF0D332D39AF85 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			name = ReddBlockShieldAction;
+			target = A63837E0C17BF4C868EAF02A /* ReddBlockShieldAction */;
+			targetProxy = 3D6010F8CFD9F8F88BD6B92A /* PBXContainerItemProxy */;
 		};
 		F19C6D010000000000000001 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
@@ -665,6 +759,28 @@
 			};
 			name = debug;
 		};
+		907E7BAEFA9181BD14CCE17E /* debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ALLOW_ENTITLEMENTS_MODIFICATION = YES;
+				CODE_SIGN_ENTITLEMENTS = ReddBlockShieldAction/ReddBlockShieldAction.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = JD647S9RT6;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = ReddBlockShieldAction/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.reddblock.shieldaction;
+				PRODUCT_NAME = ReddBlockShieldAction;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = debug;
+		};
 		A52CCFB9CA99F7E817032BEF /* release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -778,6 +894,28 @@
 			};
 			name = debug;
 		};
+		FF5EFCB0C52F47DDE8F775AF /* release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ALLOW_ENTITLEMENTS_MODIFICATION = YES;
+				CODE_SIGN_ENTITLEMENTS = ReddBlockShieldAction/ReddBlockShieldAction.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = JD647S9RT6;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = ReddBlockShieldAction/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.reddblock.shieldaction;
+				PRODUCT_NAME = ReddBlockShieldAction;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -795,6 +933,15 @@
 			buildConfigurations = (
 				C35E365DB9CF8FF8ABC4DBB5 /* debug */,
 				065AFE0A19FD3EE79973D4A8 /* release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = debug;
+		};
+		503AB3EDE1F3E74AE94B91F9 /* Build configuration list for PBXNativeTarget "ReddBlockShieldAction" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				907E7BAEFA9181BD14CCE17E /* debug */,
+				FF5EFCB0C52F47DDE8F775AF /* release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = debug;
