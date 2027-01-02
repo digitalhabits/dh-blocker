@@ -17,35 +17,31 @@
 //
 //   2. **PreQuit.** When the user clicks Let's go (frontend invokes
 //      `lets_go_acknowledge`), every PID in AwaitingUserAck moves to
-//      PreQuit with a 30-second timer. The warning stays up. The user
-//      uses these 30 seconds to save + manually quit; the watcher
-//      stays out of the way.
+//      PreQuit with a 30-second timer. The user uses these 30 seconds to
+//      save; the watcher stays out of the way.
 //
-//   Windows first minimizes and checks IsIconic. Only a window still
-//   accessible after verification enters the quit path (windows_block.rs).
+//   3. **Out of sight.** After that, and at once for an app opened while the
+//      block already runs, the app is put away but keeps running, so unsaved
+//      work survives and a wrong match costs little:
+//      - macOS hides it, in the same sweep as allow mode (`sweep_allowlist`).
+//        A full-screen app cannot be hidden and is
+//        covered instead (`allow_shield.rs`). Failure direction: an app that
+//        ignores the hide without being full screen stays usable, and is asked
+//        again on every sweep. An app that lives in the menu bar cannot be
+//        hidden either: that one is asked to quit, once, and never forced.
+//      - Windows minimizes it and checks IsIconic. Only a window still
+//        accessible after that is closed: politely first (`taskkill /PID`),
+//        then by force (`windows_block.rs`).
 //
-//   3. **PostQuit.** When quitting is necessary, we send the platform's
-//      polite quit — `[NSRunningApplication terminate]` on macOS,
-//      `taskkill /PID <pid>` (no `/F`) on Windows. Both run the app's
-//      normal terminate path, including any "save changes?" sheet for
-//      dirty documents. We never use POSIX SIGTERM here: it bypasses
-//      Cocoa's `applicationShouldTerminate:` and would silently
-//      destroy unsaved work — exactly what this design exists to
-//      avoid. The PID transitions to PostQuit with a 10-second timer.
+//   When no space blocks it any more, macOS shows it again (`restore.rs`).
 //
-//   4. **SIGKILL.** If the PID is still alive after the 10-second
-//      PostQuit grace, we SIGKILL it. This is the *only* path that
-//      can destroy unsaved work from the watcher.
+// PIDs that disappear at any phase just dissolve out of the state machine;
+// the warning hides cleanly.
 //
-// PIDs that disappear at any phase (the user saved + quit themselves)
-// just dissolve out of the state machine; the warning hides cleanly.
-//
-// `is_protected` keeps us from ever quitting ReDD Blocker, the OS
+// `is_protected` keeps us from ever hiding or closing ReDD Blocker, the OS
 // loginwindow, Finder, etc.
 
 use std::collections::hash_map::Entry;
-#[cfg(any(target_os = "macos", test))]
-use std::collections::BTreeMap;
 use std::collections::{HashMap, HashSet};
 
 #[cfg(any(target_os = "macos", target_os = "windows", test))]
@@ -210,12 +206,13 @@ fn next_poll_interval(
     }
 }
 
-/// After the user clicks "Let's go!", how long they get to save +
-/// manually quit before the watcher sends the polite Cmd-Q.
+/// After the user clicks "Let's go!", how long they get to save before the
+/// watcher hides (macOS) or minimises (Windows) the app.
 const PREQUIT_DURATION: Duration = Duration::from_secs(30);
-/// After the watcher sends the polite Cmd-Q, how long it waits before
-/// SIGKILLing if the PID is still alive. Long enough to clear a
-/// "save?" sheet, short enough that the user can't stall forever.
+/// After asking a Windows app that will not minimise to close, how long to
+/// wait before forcing it. Long enough to clear a "save?" prompt, short
+/// enough that the user can't stall forever.
+#[cfg(any(target_os = "windows", test))]
 const POSTQUIT_GRACE: Duration = Duration::from_secs(10);
 
 /// Set by the `lets_go_acknowledge` Tauri command. The next sweep
@@ -606,6 +603,71 @@ fn process_is_allowed(
         .any(|label| process_matches_app_label(label, proc_name, proc_exe))
 }
 
+/// Whether an executable, or an `.app` itself, lies inside a second `.app`.
+#[cfg(target_os = "macos")]
+fn is_inside_another_app(exe: &std::path::Path) -> bool {
+    let bundles = exe.iter().filter(|part| {
+        std::path::Path::new(part)
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("app"))
+    });
+    bundles.count() > 1
+}
+
+/// What the hide sweep acts on. Allow mode hides everything outside its list;
+/// `hidden` names apps to hide on their own.
+#[derive(Clone, Copy)]
+#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
+struct HideRule<'a> {
+    allow_on: bool,
+    allowed: &'a [String],
+    hidden: &'a [String],
+}
+
+#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
+impl<'a> HideRule<'a> {
+    fn new(allowlist_on: bool, allowed: &'a [String], hidden: &'a [String]) -> Self {
+        Self {
+            allow_on: allowlist_on && !allowed.is_empty(),
+            allowed,
+            hidden,
+        }
+    }
+
+    fn active(&self) -> bool {
+        self.allow_on || !self.hidden.is_empty()
+    }
+
+    /// True when the app is hidden because it is named, not because allow
+    /// mode leaves it out.
+    fn names(&self, proc_name: &str, proc_exe: Option<&std::path::Path>) -> bool {
+        self.hidden
+            .iter()
+            .any(|label| process_matches_blocked(label, proc_name, proc_exe))
+    }
+
+    /// Like `names`, for an app without a Dock icon, which is asked to quit
+    /// rather than hidden. A helper inside a blocked app's bundle matches that
+    /// app by its path, but it is part of the app and goes out of sight with
+    /// it. Quitting it would break an app that is only meant to be hidden, so
+    /// it counts only when the block names the helper itself.
+    #[cfg(target_os = "macos")]
+    fn names_menu_bar_app(&self, proc_name: &str, proc_exe: Option<&std::path::Path>) -> bool {
+        self.names(
+            proc_name,
+            proc_exe.filter(|exe| !is_inside_another_app(exe)),
+        )
+    }
+
+    /// A named app is hidden even where allow mode would let it through.
+    fn hides(&self, proc_name: &str, proc_exe: Option<&std::path::Path>) -> bool {
+        self.names(proc_name, proc_exe)
+            || (self.allow_on
+                && !process_is_allowed(self.allowed, proc_name, proc_exe)
+                && !is_allow_mode_exempt(proc_name, proc_exe))
+    }
+}
+
 // ---- Public handle --------------------------------------------------------
 
 /// Names that should get the AwaitingUserAck warning on their NEXT
@@ -699,8 +761,6 @@ impl Handle {
             log::info!(
                 "app_watcher::set_policy: policy changed (allowlist_active={allowlist_active}); waking sweep"
             );
-            #[cfg(target_os = "macos")]
-            reset_kill_failures();
             notify_wake(&self.wake);
         }
     }
@@ -867,9 +927,6 @@ enum HideReason {
     /// the explicit "Force-quit" button) before the countdown
     /// elapsed. Watcher discovered the PID is gone.
     Resolved,
-    /// Countdown elapsed with user active; we SIGKILLed.
-    #[cfg(target_os = "macos")]
-    ForceKilled,
 }
 
 /// How many blocked apps are currently in the warning phase —
@@ -986,53 +1043,13 @@ fn emit_warning_hide(app: Option<&AppHandle>, pid: u32, name: &str, reason: Hide
 
 // ---- Per-PID state machine ------------------------------------------------
 
-/// On macOS repeated failures stop until a policy change. Windows retries
-/// the direct API without spawning a new taskkill process every second.
-#[cfg(any(target_os = "macos", test))]
-static KILL_FAILURES: Mutex<BTreeMap<u32, u8>> = Mutex::new(BTreeMap::new());
-#[cfg(any(target_os = "macos", test))]
-const MAX_KILL_FAILURES: u8 = 3;
-
-#[cfg(any(target_os = "macos", test))]
-fn kill_allowed(pid: sysinfo::Pid) -> bool {
-    KILL_FAILURES.lock().map_or(true, |m| {
-        m.get(&pid.as_u32()).copied().unwrap_or(0) < MAX_KILL_FAILURES
-    })
-}
-
-#[cfg(any(target_os = "macos", test))]
-fn note_kill_failure(pid: sysinfo::Pid, name: &str) {
-    let Ok(mut m) = KILL_FAILURES.lock() else {
-        return;
-    };
-    let failures = m.entry(pid.as_u32()).or_default();
-    *failures += 1;
-    if *failures < MAX_KILL_FAILURES {
-        log::warn!("app_watcher: SIGKILL failed for pid={pid} name='{name}' — will retry");
-    } else {
-        log::warn!(
-            "app_watcher: giving up on pid={pid} name='{name}' after {MAX_KILL_FAILURES} failed kills (it may run as administrator); retrying when the blocks change"
-        );
-    }
-}
-
-#[cfg(any(target_os = "macos", test))]
-fn reset_kill_failures() {
-    if let Ok(mut m) = KILL_FAILURES.lock() {
-        m.clear();
-    }
-}
-
 #[derive(Debug)]
 enum PidPhase {
     /// First sighting. Warning overlay is up; we're waiting for the
-    /// user to click "Let's go!". No quit signal sent yet.
+    /// user to click "Let's go!". Nothing done to the app yet.
     AwaitingUserAck,
     /// User acknowledged. Start enforcement at `quit_at`.
     PreQuit { quit_at: Instant },
-    /// Polite Cmd-Q has been sent. SIGKILL at `kill_at` if still alive.
-    #[cfg(any(target_os = "macos", test))]
-    PostQuit { kill_at: Instant },
     #[cfg(target_os = "windows")]
     Windows(windows_block::Enforcement),
 }
@@ -1094,32 +1111,11 @@ impl From<EntryOrigin> for WarningOrigin {
     }
 }
 
-/// How the watcher enforces a matched app depending on which mode claimed it.
-///
-/// Blocklist mode is an explicit short list the user named, so closing/quitting
-/// those apps is predictable and low-risk. Allowlist mode inverts the set to
-/// "everything else in the universe", where killing risks destroying unsaved
-/// work or misclassified utilities — so allow mode hides (macOS) or minimizes
-/// (Windows) non-allowed apps non-destructively instead of quitting them.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum EnforcementAction {
-    Quit,
-    Hide,
-}
-
-fn enforcement_action_for(origin: EntryOrigin) -> EnforcementAction {
-    match origin {
-        EntryOrigin::Blocklist => EnforcementAction::Quit,
-        EntryOrigin::Allowlist => EnforcementAction::Hide,
-    }
-}
-
-/// Whether a tracked PID in the quit state machine should stay enrolled under
-/// the current effective policy. Only explicit blocklist entries use the quit
-/// countdown; if a blocklist ends while an allowlist remains active, any
-/// pending quit timer is cancelled and allow mode takes over via non-destructive
-/// hiding.
-fn should_keep_quit_entry(
+/// Whether a tracked PID keeps its start warning or countdown under the
+/// current policy. Only explicit blocks have one: if a blocklist ends while
+/// allow mode stays active, the countdown is cancelled and allow mode hides
+/// the app at once.
+fn should_keep_countdown(
     blocked: &[String],
     allowed: &[String],
     allowlist_on: bool,
@@ -1127,7 +1123,7 @@ fn should_keep_quit_entry(
     proc_exe: Option<&std::path::Path>,
 ) -> bool {
     current_entry_origin(blocked, allowed, allowlist_on, proc_name, proc_exe)
-        .is_some_and(|origin| enforcement_action_for(origin) == EnforcementAction::Quit)
+        == Some(EntryOrigin::Blocklist)
 }
 
 /// Whether a policy push starts an allow-mode block, arming the one-shot
@@ -1155,18 +1151,15 @@ fn allowlist_block_started(
 /// One tick of the per-PID countdown, decided purely from the
 /// current phase and the clock.
 ///
-/// The side effects (polite quit, SIGKILL, warning teardown) stay with `sweep`
-/// for blocklist-matched PIDs, keeping the timings assertable without a live
+/// The side effects (hiding, minimizing, warning teardown) stay with `sweep`,
+/// keeping the timings assertable without a live
 /// process.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum PidStep {
     /// Stay in the current phase; nothing to do this tick.
     Hold,
-    /// PreQuit elapsed — minimize on Windows or request a polite quit on macOS.
-    RequestQuit,
-    /// PostQuit grace elapsed — SIGKILL.
-    #[cfg(any(target_os = "macos", test))]
-    ForceKill,
+    /// PreQuit elapsed — hide on macOS, minimize on Windows.
+    Enforce,
 }
 
 fn next_pid_step(phase: &PidPhase, now: Instant) -> PidStep {
@@ -1181,16 +1174,7 @@ fn next_pid_step(phase: &PidPhase, now: Instant) -> PidStep {
                 // Still inside the user's wrap-up window.
                 PidStep::Hold
             } else {
-                PidStep::RequestQuit
-            }
-        }
-        #[cfg(any(target_os = "macos", test))]
-        PidPhase::PostQuit { kill_at } => {
-            if now < *kill_at {
-                // Polite quit dispatched; let the save sheet (if any) play out.
-                PidStep::Hold
-            } else {
-                PidStep::ForceKill
+                PidStep::Enforce
             }
         }
     }
@@ -1267,7 +1251,11 @@ fn run(
         // the timed sweep drops back to the platform's safety net. Without
         // events (install failure) allow mode polls fast enough to bounce
         // Alt-Tab promptly.
-        let allow_on = allowlist_active.load(Ordering::SeqCst);
+        let hide_on = || {
+            allowlist_active.load(Ordering::SeqCst)
+                || (cfg!(target_os = "macos") && apps.read().is_ok_and(|names| !names.is_empty()))
+        };
+        let allow_on = hide_on();
         // Also wake on restores of explicitly blocked windows.
         #[cfg(target_os = "windows")]
         crate::window_events::set_listening(allow_on || !entries.is_empty());
@@ -1308,9 +1296,9 @@ fn run(
                 interval.min(at.saturating_duration_since(Instant::now()))
             });
         let woken = wait_for_wake(&wake, interval);
-        if woken && allowlist_active.load(Ordering::SeqCst) {
+        if woken && hide_on() {
             allowlist_burst_remaining = ALLOWLIST_BURST_TICKS;
-        } else if !allowlist_active.load(Ordering::SeqCst) {
+        } else if !hide_on() {
             allowlist_burst_remaining = 0;
         }
     }
@@ -1419,7 +1407,7 @@ fn sweep(
             allowlist_on && !allowed.is_empty()
         } else {
             sys.process(*pid).is_some_and(|proc_| {
-                should_keep_quit_entry(
+                should_keep_countdown(
                     &blocked,
                     &allowed,
                     allowlist_on,
@@ -1441,7 +1429,18 @@ fn sweep(
     let now = Instant::now();
     let mut still_alive: HashSet<sysinfo::Pid> = HashSet::new();
     #[cfg(any(target_os = "macos", target_os = "windows"))]
-    let allowlist_window_pids = if allowlist_on && !allowed.is_empty() {
+    // macOS hides blocked apps in the same sweep as allow mode. Windows
+    // minimises them in `windows_block`, which can also deal with an app that
+    // refuses.
+    let hidden: &[String] = if cfg!(target_os = "macos") {
+        &blocked
+    } else {
+        &[]
+    };
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    let rule = HideRule::new(allowlist_on, &allowed, hidden);
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    let allowlist_window_pids = if rule.active() {
         Some(current_user_facing_window_pids())
     } else {
         None
@@ -1484,7 +1483,10 @@ fn sweep(
 
     #[cfg(target_os = "windows")]
     let block_windows = std::cell::OnceCell::new();
-    let mut blocklist_matched: HashSet<sysinfo::Pid> = HashSet::new();
+    // Blocked apps the hide sweep must not touch: on macOS those still in
+    // their countdown, on Windows all of them (`windows_block` has its own
+    // steps).
+    let mut left_alone: HashSet<sysinfo::Pid> = HashSet::new();
 
     for (pid, proc_) in sys.processes() {
         let name = proc_.name().to_string_lossy().to_string();
@@ -1500,92 +1502,63 @@ fn sweep(
             None => continue,
         };
         still_alive.insert(*pid);
-        blocklist_matched.insert(*pid);
 
-        match entries.entry(*pid) {
-            Entry::Vacant(slot) => {
-                if pending_warn.contains(&matched_name) {
-                    // Block-just-starting path: raise the user-ack
-                    // warning and wait for the "Let's go!" click. No
-                    // quit signal sent yet — the user gets a clean
-                    // 30-second wrap-up window once they acknowledge.
-                    log::info!(
-                        "app_watcher: block-start sighting pid={pid} name='{name}'; raising user-ack warning"
-                    );
-                    emit_warning_show(
-                        app,
-                        pid.as_u32(),
-                        &matched_name,
-                        &matched_name,
-                        EntryOrigin::Blocklist.into(),
-                        PREQUIT_DURATION.as_secs(),
-                    );
-                    slot.insert(PidEntry {
-                        matched_name,
-                        phase: PidPhase::AwaitingUserAck,
-                        warning_raised: true,
-                        intention_only: false,
-                    });
-                } else {
-                    #[cfg(target_os = "macos")]
-                    request_silent_quit(*pid, &name, proc_);
-                    slot.insert(PidEntry {
-                        matched_name,
-                        #[cfg(target_os = "macos")]
-                        phase: PidPhase::PostQuit {
-                            kill_at: now + POSTQUIT_GRACE,
-                        },
-                        #[cfg(target_os = "windows")]
-                        phase: PidPhase::Windows(Default::default()),
-                        warning_raised: false,
-                        intention_only: false,
-                    });
-                }
+        // On macOS only an app in its start warning or countdown is tracked;
+        // any other blocked app is simply hidden by the sweep below.
+        #[cfg(target_os = "macos")]
+        if let Entry::Occupied(slot) = entries.entry(*pid) {
+            if next_pid_step(&slot.get().phase, now) == PidStep::Hold {
+                left_alone.insert(*pid);
+                continue;
             }
-            #[cfg(target_os = "windows")]
-            Entry::Occupied(_) => {}
-            #[cfg(target_os = "macos")]
-            Entry::Occupied(mut slot) => match next_pid_step(&slot.get().phase, now) {
-                PidStep::Hold => {}
-                PidStep::RequestQuit => {
-                    log::info!(
-                        "app_watcher: PreQuit elapsed for pid={pid} name='{name}'; sending polite quit"
-                    );
-                    request_graceful_quit(*pid, &name, proc_);
-                    slot.get_mut().phase = PidPhase::PostQuit {
-                        kill_at: now + POSTQUIT_GRACE,
-                    };
-                }
-                PidStep::ForceKill if !kill_allowed(*pid) => {}
-                PidStep::ForceKill => {
-                    let matched_name = slot.get().matched_name.clone();
-                    let warning_raised = slot.get().warning_raised;
-                    log::info!(
-                        "app_watcher: PostQuit grace elapsed for pid={pid} name='{matched_name}'; SIGKILL"
-                    );
-                    if proc_.kill() {
-                        // Mid-block PIDs (warning_raised=false) never showed a
-                        // warning; suppress the hide event for them so the
-                        // panel-mode refcount stays balanced with the shows.
-                        if warning_raised {
-                            emit_warning_hide(
-                                app,
-                                pid.as_u32(),
-                                &matched_name,
-                                HideReason::ForceKilled,
-                            );
-                        }
-                        slot.remove();
-                        continue;
-                    }
-                    note_kill_failure(*pid, &name);
-                    // Phase unchanged: retry on the next tick, up to MAX_KILL_FAILURES.
-                }
-            },
+            log::info!("app_watcher: countdown over for pid={pid} name='{name}'; hiding it");
+            let entry = slot.remove();
+            if entry.warning_raised {
+                emit_warning_hide(app, pid.as_u32(), &entry.matched_name, HideReason::Resolved);
+            }
+            continue;
+        }
+        #[cfg(target_os = "windows")]
+        left_alone.insert(*pid);
+
+        if let Entry::Vacant(slot) = entries.entry(*pid) {
+            if pending_warn.contains(&matched_name) {
+                // Block-just-starting path: raise the user-ack
+                // warning and wait for the "Let's go!" click. Nothing
+                // is hidden yet — the user gets a clean
+                // 30-second wrap-up window once they acknowledge.
+                log::info!(
+                    "app_watcher: block-start sighting pid={pid} name='{name}'; raising user-ack warning"
+                );
+                emit_warning_show(
+                    app,
+                    pid.as_u32(),
+                    &matched_name,
+                    &matched_name,
+                    EntryOrigin::Blocklist.into(),
+                    PREQUIT_DURATION.as_secs(),
+                );
+                slot.insert(PidEntry {
+                    matched_name,
+                    phase: PidPhase::AwaitingUserAck,
+                    warning_raised: true,
+                    intention_only: false,
+                });
+                #[cfg(target_os = "macos")]
+                left_alone.insert(*pid);
+            } else {
+                #[cfg(target_os = "windows")]
+                slot.insert(PidEntry {
+                    matched_name,
+                    phase: PidPhase::Windows(Default::default()),
+                    warning_raised: false,
+                    intention_only: false,
+                });
+            }
         }
         #[cfg(target_os = "windows")]
         if let Some(entry) = entries.get_mut(pid) {
-            if next_pid_step(&entry.phase, now) == PidStep::RequestQuit {
+            if next_pid_step(&entry.phase, now) == PidStep::Enforce {
                 entry.phase = PidPhase::Windows(Default::default());
             }
             if let PidPhase::Windows(enforcement) = &mut entry.phase {
@@ -1603,22 +1576,25 @@ fn sweep(
     }
 
     #[cfg(any(target_os = "macos", target_os = "windows"))]
-    if allowlist_on && !allowed.is_empty() {
+    if rule.active() {
         sweep_allowlist(
             app,
-            &allowed,
-            &blocklist_matched,
+            rule,
+            &left_alone,
             allowlist_warn_pending,
             entries,
             sys,
             &mut still_alive,
             allowlist_window_pids.as_ref(),
         );
+        // Bring back what one space hid and no remaining space does.
+        #[cfg(target_os = "macos")]
+        restore::restore_released(rule);
     } else {
         #[cfg(target_os = "macos")]
         crate::allow_shield::clear_immediately(app);
-        // Allow mode is off (ended, paused or stopped): bring back what it
-        // put out of sight.
+        // Nothing is hiding apps any more (ended, paused or stopped): bring
+        // back what was put out of sight.
         restore::restore_all();
     }
 
@@ -1679,8 +1655,8 @@ fn refresh_pid(sys: &mut sysinfo::System, pid: sysinfo::Pid) {
                                      // signature would only move the argument list somewhere else
 fn sweep_allowlist(
     app: Option<&AppHandle>,
-    allowed: &[String],
-    blocklist_matched: &HashSet<sysinfo::Pid>,
+    rule: HideRule,
+    left_alone: &HashSet<sysinfo::Pid>,
     allowlist_warn_pending: &AtomicBool,
     entries: &mut HashMap<sysinfo::Pid, PidEntry>,
     sys: &mut sysinfo::System,
@@ -1688,7 +1664,7 @@ fn sweep_allowlist(
     allowlist_window_pids: Option<&HashSet<u32>>,
 ) {
     let block_start = allowlist_warn_pending.swap(false, Ordering::SeqCst);
-    if block_start {
+    if block_start && rule.allow_on {
         raise_allowlist_intention_warning(app, entries);
         still_alive.insert(allowlist_intention_pid());
     }
@@ -1697,7 +1673,7 @@ fn sweep_allowlist(
     #[cfg(target_os = "macos")]
     let fullscreen_displays = crate::window_inventory::fullscreen_window_displays();
 
-    let frontmost = frontmost_non_allowed_app(allowed);
+    let frontmost = frontmost_app_unless_protected();
     let frontmost_pid = frontmost.first().map(|(pid, _, _, _)| *pid);
 
     let mut targets: Vec<(
@@ -1713,7 +1689,7 @@ fn sweep_allowlist(
             targets.push((pid, proc_name, display_name, app_exe, true));
         }
     }
-    for (pid, proc_name, display_name, app_exe) in visible_non_allowed_regular_apps(allowed) {
+    for (pid, proc_name, display_name, app_exe) in visible_apps_to_hide(rule) {
         if seen_pids.insert(pid) {
             let is_front = frontmost_pid == Some(pid);
             targets.push((pid, proc_name, display_name, app_exe, is_front));
@@ -1722,13 +1698,13 @@ fn sweep_allowlist(
 
     let mut hid_frontmost = false;
     #[cfg(target_os = "macos")]
-    let mut fullscreen_frontmost: Option<(u32, String)> = None;
+    let mut fullscreen_frontmost: Option<(u32, String, bool)> = None;
     // Listed once per sweep, and only if something needs minimising.
     #[cfg(target_os = "windows")]
     let mut sweep_windows: Option<Vec<UserFacingWindow>> = None;
 
     for (pid, proc_name, display_name, app_exe, is_frontmost) in targets {
-        if blocklist_matched.contains(&pid) || is_protected_process(&proc_name, pid) {
+        if left_alone.contains(&pid) || is_protected_process(&proc_name, pid) {
             continue;
         }
         // On macOS, hide a frontmost regular app immediately even before its
@@ -1736,10 +1712,12 @@ fn sweep_allowlist(
         // like Safari staying open on launch until refocused). Non-frontmost
         // apps still require a mapped user-facing window.
         #[cfg(target_os = "macos")]
-        let eligible = if is_frontmost {
-            pid_has_regular_activation_policy(pid)
+        let eligible = if pid_has_regular_activation_policy(pid) {
+            is_frontmost || allowlist_window_pids.is_some_and(|pids| pids.contains(&pid.as_u32()))
         } else {
-            allowlist_entry_still_user_facing(pid, allowlist_window_pids)
+            // An app that lives in the menu bar: only when it is named, and
+            // then it is asked to quit (below).
+            rule.names_menu_bar_app(&proc_name, app_exe.as_deref())
         };
         #[cfg(target_os = "windows")]
         let eligible = allowlist_entry_still_user_facing(pid, allowlist_window_pids);
@@ -1751,21 +1729,20 @@ fn sweep_allowlist(
         let proc_exe = sys
             .process(pid)
             .and_then(|p| p.exe().map(|p| p.to_path_buf()));
-        if process_is_allowed(allowed, &proc_name, proc_exe.as_deref())
+        // Either path clearing the app spares it.
+        if !rule.hides(&proc_name, proc_exe.as_deref())
             || app_exe
                 .as_deref()
-                .is_some_and(|exe| process_is_allowed(allowed, &proc_name, Some(exe)))
+                .is_some_and(|exe| !rule.hides(&proc_name, Some(exe)))
         {
             continue;
         }
-        if is_allow_mode_exempt(&proc_name, proc_exe.as_deref())
-            || app_exe
-                .as_deref()
-                .is_some_and(|exe| is_allow_mode_exempt(&proc_name, Some(exe)))
-        {
-            log::debug!(
-                "app_watcher: allowlist skip pid={pid} name='{proc_name}' — exempt in allow mode"
-            );
+
+        // macOS does not hide an app that lives in the menu bar. Asking it to
+        // quit is what is left, else blocking it would do nothing.
+        #[cfg(target_os = "macos")]
+        if !pid_has_regular_activation_policy(pid) {
+            ask_menu_bar_app_to_quit(pid, &proc_name, sys);
             continue;
         }
 
@@ -1777,7 +1754,9 @@ fn sweep_allowlist(
         if is_frontmost {
             let full_screen = fullscreen_displays.contains_key(&pid.as_u32());
             if keep_or_start_cover(full_screen, crate::allow_shield::is_covering(pid.as_u32())) {
-                fullscreen_frontmost = Some((pid.as_u32(), display_name.clone()));
+                let named = rule.names(&proc_name, proc_exe.as_deref())
+                    || rule.names(&proc_name, app_exe.as_deref());
+                fullscreen_frontmost = Some((pid.as_u32(), display_name.clone(), named));
             }
             if full_screen {
                 hide_allowlist_app(pid, &proc_name);
@@ -1802,8 +1781,10 @@ fn sweep_allowlist(
     }
 
     #[cfg(target_os = "macos")]
-    if hid_frontmost {
-        handoff_focus_after_hide_macos(allowed, blocklist_matched, sys);
+    // Allow mode hands focus to an allowed app, since whatever macOS picks next
+    // is probably hidden too. With only named apps hidden, its own pick is fine.
+    if hid_frontmost && rule.allow_on {
+        handoff_focus_after_hide_macos(rule, left_alone, sys);
     }
     #[cfg(not(target_os = "macos"))]
     let _ = hid_frontmost;
@@ -1812,8 +1793,8 @@ fn sweep_allowlist(
     let display = |pid: &u32| fullscreen_displays.get(pid).copied().flatten();
     #[cfg(target_os = "macos")]
     match fullscreen_frontmost {
-        Some((pid, name)) => {
-            crate::allow_shield::note_fullscreen_non_allowed(app, pid, &name, display(&pid))
+        Some((pid, name, named)) => {
+            crate::allow_shield::note_fullscreen_non_allowed(app, pid, &name, named, display(&pid))
         }
         None => crate::allow_shield::clear(app),
     }
@@ -1866,6 +1847,19 @@ fn hide_allowlist_app(pid: sysinfo::Pid, name: &str) -> bool {
     }
 }
 
+/// A normal quit, which lets the app ask about unsaved work. Once per block:
+/// asking on every sweep would pile up those questions. Failure direction: an
+/// app that declines stays usable.
+#[cfg(target_os = "macos")]
+fn ask_menu_bar_app_to_quit(pid: sysinfo::Pid, name: &str, sys: &sysinfo::System) {
+    if let Some(proc_) = sys.process(pid) {
+        if restore::note(pid.as_u32(), false, true) {
+            log::info!("app_watcher: asking menu-bar app pid={pid} name='{name}' to quit");
+            request_graceful_quit(pid, name, proc_);
+        }
+    }
+}
+
 /// After hiding the frontmost non-allowed app on macOS, hand focus to an
 /// already-running allowed app (preferring one that is currently visible),
 /// falling back to Finder so focus cleanly leaves the hidden app instead of
@@ -1873,8 +1867,8 @@ fn hide_allowlist_app(pid: sysinfo::Pid, name: &str) -> bool {
 #[cfg(target_os = "macos")]
 #[allow(deprecated)] // cocoa crate; objc2 migration is separate work
 fn handoff_focus_after_hide_macos(
-    allowed: &[String],
-    blocklist_matched: &HashSet<sysinfo::Pid>,
+    rule: HideRule,
+    left_alone: &HashSet<sysinfo::Pid>,
     sys: &sysinfo::System,
 ) {
     use cocoa::base::{id, BOOL, YES};
@@ -1916,7 +1910,7 @@ fn handoff_focus_after_hide_macos(
                 continue;
             }
             let pid = sysinfo::Pid::from_u32(raw_pid as u32);
-            if is_self_pid(pid) || blocklist_matched.contains(&pid) {
+            if is_self_pid(pid) || left_alone.contains(&pid) {
                 continue;
             }
             let bundle_id: id = msg_send![app, bundleIdentifier];
@@ -1947,11 +1941,12 @@ fn handoff_focus_after_hide_macos(
             }
             let app_path = ns_running_app_path(app);
             let proc_exe = sys.process(pid).and_then(|p| p.exe());
-            let is_allowed = process_is_allowed(allowed, &name_str, proc_exe)
+            let is_allowed = process_is_allowed(rule.allowed, &name_str, proc_exe)
                 || app_path
                     .as_deref()
-                    .is_some_and(|exe| process_is_allowed(allowed, &name_str, Some(exe)));
-            if is_allowed {
+                    .is_some_and(|exe| process_is_allowed(rule.allowed, &name_str, Some(exe)));
+            // Allowed by one space but blocked by another: hidden, so no focus.
+            if is_allowed && !rule.names(&name_str, app_path.as_deref()) {
                 let hidden: BOOL = msg_send![app, isHidden];
                 if hidden != YES && visible_allowed.is_none() {
                     visible_allowed = Some(app);
@@ -2030,8 +2025,7 @@ fn raise_allowlist_intention_warning(
 }
 
 #[cfg(any(target_os = "macos", target_os = "windows"))]
-fn frontmost_non_allowed_app(
-    _allowed: &[String],
+fn frontmost_app_unless_protected(
 ) -> Vec<(sysinfo::Pid, String, String, Option<std::path::PathBuf>)> {
     let Some((pid, proc_name, display_name, app_exe)) = frontmost_app_pid_and_name() else {
         return Vec::new();
@@ -2043,19 +2037,15 @@ fn frontmost_non_allowed_app(
 }
 
 #[cfg(any(target_os = "macos", target_os = "windows"))]
-fn visible_non_allowed_regular_apps(
-    allowed: &[String],
+fn visible_apps_to_hide(
+    rule: HideRule,
 ) -> Vec<(sysinfo::Pid, String, String, Option<std::path::PathBuf>)> {
     let mut out = Vec::new();
-    for (pid, proc_name, display_name, app_exe) in visible_regular_running_apps() {
+    for (pid, proc_name, display_name, app_exe) in visible_running_apps() {
         if is_protected_process(&proc_name, pid) {
             continue;
         }
-        let exe_ref = app_exe.as_deref();
-        if allowed
-            .iter()
-            .any(|label| process_matches_app_label(label, &proc_name, exe_ref))
-        {
+        if !rule.hides(&proc_name, app_exe.as_deref()) {
             continue;
         }
         out.push((pid, proc_name, display_name, app_exe));
@@ -2105,8 +2095,7 @@ unsafe fn ns_running_app_path(app: cocoa::base::id) -> Option<std::path::PathBuf
 /// User-facing apps/windows that count as closable allowlist targets.
 #[cfg(target_os = "macos")]
 #[allow(deprecated)] // cocoa crate; objc2 migration is separate work
-fn visible_regular_running_apps() -> Vec<(sysinfo::Pid, String, String, Option<std::path::PathBuf>)>
-{
+fn visible_running_apps() -> Vec<(sysinfo::Pid, String, String, Option<std::path::PathBuf>)> {
     use cocoa::base::{id, YES};
     use objc::runtime::Class;
     use objc::{msg_send, sel, sel_impl};
@@ -2128,9 +2117,9 @@ fn visible_regular_running_apps() -> Vec<(sysinfo::Pid, String, String, Option<s
             if app.is_null() {
                 continue;
             }
-            // NSApplicationActivationPolicyRegular == 0
+            // Regular (0) and menu-bar (1) apps, not background-only ones (2).
             let policy: i64 = msg_send![app, activationPolicy];
-            if policy != 0 {
+            if !(0..=1).contains(&policy) {
                 continue;
             }
             let hidden: cocoa::base::BOOL = msg_send![app, isHidden];
@@ -2481,8 +2470,7 @@ fn collect_user_facing_windows() -> Vec<UserFacingWindow> {
 
 #[cfg(target_os = "windows")]
 #[allow(deprecated)] // cocoa crate; objc2 migration is separate work
-fn visible_regular_running_apps() -> Vec<(sysinfo::Pid, String, String, Option<std::path::PathBuf>)>
-{
+fn visible_running_apps() -> Vec<(sysinfo::Pid, String, String, Option<std::path::PathBuf>)> {
     use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
     let windows = collect_user_facing_windows();
     if windows.is_empty() {
@@ -2669,15 +2657,33 @@ fn allowlist_entry_still_user_facing(
     window_pids.contains(&pid.as_u32())
 }
 
+/// The name and path the hide sweep knows a running app by.
 #[cfg(target_os = "macos")]
-fn allowlist_entry_still_user_facing(
-    pid: sysinfo::Pid,
-    allowlist_window_pids: Option<&HashSet<u32>>,
-) -> bool {
-    let Some(window_pids) = allowlist_window_pids else {
-        return false;
-    };
-    window_pids.contains(&pid.as_u32()) && pid_has_regular_activation_policy(pid)
+#[allow(deprecated)] // cocoa crate; objc2 migration is separate work
+fn running_app_name_and_path(pid: u32) -> Option<(String, std::path::PathBuf)> {
+    use cocoa::base::id;
+    use objc::runtime::Class;
+    use objc::{msg_send, sel, sel_impl};
+
+    unsafe {
+        let class = Class::get("NSRunningApplication")?;
+        let app: id = msg_send![class, runningApplicationWithProcessIdentifier: pid as i32];
+        if app.is_null() {
+            return None;
+        }
+        let name: id = msg_send![app, localizedName];
+        if name.is_null() {
+            return None;
+        }
+        let cstr: *const i8 = msg_send![name, UTF8String];
+        if cstr.is_null() {
+            return None;
+        }
+        let name = std::ffi::CStr::from_ptr(cstr)
+            .to_string_lossy()
+            .into_owned();
+        Some((name, ns_running_app_path(app)?))
+    }
 }
 
 #[cfg(target_os = "macos")]
@@ -2799,30 +2805,6 @@ fn request_graceful_quit_impl(pid: sysinfo::Pid, name: &str, _proc: &sysinfo::Pr
 #[cfg(all(not(target_os = "macos"), not(target_os = "windows")))]
 #[allow(dead_code)]
 fn request_graceful_quit(_pid: sysinfo::Pid, _name: &str, _proc: &sysinfo::Process) {}
-
-/// Mid-block-launch fast path. The user already saw the warning when
-/// the block started — opening a blocked app while the block is
-/// already running is a deliberate act, so we skip the activation
-/// flash + Apple-Event roundtrip that `request_graceful_quit` does and
-/// just send SIGTERM directly. Modern Cocoa apps treat SIGTERM as a
-/// normal exit (cleanup runs, no UI prompt). Apps that trap SIGTERM
-/// still get caught by the 10-second SIGKILL grace.
-#[cfg(target_os = "macos")]
-fn request_silent_quit(pid: sysinfo::Pid, name: &str, proc_: &sysinfo::Process) {
-    log::info!("app_watcher: silent quit pid={pid} name='{name}'");
-    match proc_.kill_with(sysinfo::Signal::Term) {
-        Some(true) => {}
-        Some(false) | None => {
-            // SIGTERM dispatch failed (or unsupported, i.e. Windows).
-            // Fall straight to TerminateProcess — instant kill.
-            let _ = proc_.kill();
-        }
-    }
-}
-
-#[cfg(all(not(target_os = "macos"), not(target_os = "windows")))]
-#[allow(dead_code)]
-fn request_silent_quit(_pid: sysinfo::Pid, _name: &str, _proc: &sysinfo::Process) {}
 
 // ---- Imperative actions for the warning modal ---------------------------
 //

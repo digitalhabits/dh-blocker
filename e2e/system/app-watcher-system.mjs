@@ -21,6 +21,7 @@ import {
     isFixtureAlive,
     killFixture,
     launchFixture,
+    isFixtureHidden,
     quitFixture,
     waitForFixtureExit,
     waitForFixtureReady,
@@ -220,34 +221,27 @@ export async function runAppWatcherSystemSuite(options = {}) {
             return fixture;
         });
 
-        await runCase('30-second pre-quit', driver, async (start) => {
+        await runCase('hidden after the 30-second countdown', driver, async (start) => {
             const fixture = start('normal');
             await waitForFixtureReady(fixture);
             await setBlocked(driver, [TARGET_NAME]);
             await warning(driver);
             await acknowledgeWarning(driver);
             await sleep(5_000);
-            if (!isFixtureAlive(fixture)) throw new Error('normal fixture quit before pre-quit elapsed');
-            if (!await waitForFixtureExit(fixture, 45_000)) throw new Error(`normal fixture survived polite quit (pid=${fixture.pid})`);
-            return fixture;
-        });
-
-        await runCase('stubborn force-close', driver, async (start) => {
-            const fixture = start('stubborn');
-            await waitForFixtureReady(fixture);
-            await setBlocked(driver, [TARGET_NAME]);
-            await warning(driver);
-            await acknowledgeWarning(driver);
-            await sleep(35_000);
-            if (!isFixtureAlive(fixture)) throw new Error('stubborn fixture exited before force-close grace');
-            if (!await waitForFixtureExit(fixture, 28_000)) throw new Error(`stubborn fixture survived force-close (pid=${fixture.pid})`);
+            if (isFixtureHidden()) throw new Error('fixture hidden before the countdown elapsed');
+            await waitUntil(driver, () => isFixtureHidden(), 45_000, 'fixture was not hidden after the countdown');
+            if (await waitForFixtureExit(fixture, 12_000)) throw new Error('blocked fixture was quit');
+            await clearBlocked(driver);
+            await waitUntil(driver, () => !isFixtureHidden(), 8_000, 'fixture did not come back when the block ended');
             return fixture;
         });
 
         await runCase('mid-block launch', driver, async (start) => {
             await setBlocked(driver, [TARGET_NAME]);
             const fixture = start('normal');
-            await waitUntil(driver, () => !isFixtureAlive(fixture), 12_000, 'mid-block fixture remained alive');
+            await waitForFixtureReady(fixture);
+            await waitUntil(driver, () => isFixtureHidden(), 12_000, 'mid-block fixture stayed in view');
+            if (await waitForFixtureExit(fixture, 12_000)) throw new Error('mid-block fixture was quit');
             if ((await warningRows(driver)).some((row) => row.name === TARGET_NAME)) {
                 throw new Error('mid-block launch unexpectedly raised a warning');
             }
@@ -281,7 +275,7 @@ export async function runAppWatcherSystemSuite(options = {}) {
             await waitUntil(driver, () => !isFixtureAlive(fixture), 8_000, 'Cmd-Q did not terminate target');
             return fixture;
         });
-        console.log('[system-test] app watcher: 6 cases passed');
+        console.log('[system-test] app watcher: 5 cases passed');
     } catch (error) {
         const dir = artifactDir(options);
         writeFileSync(path.join(dir, 'app-watcher-system-failure.json'), JSON.stringify({

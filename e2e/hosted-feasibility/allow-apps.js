@@ -142,10 +142,18 @@ export async function testAllowApps(driver, context, existing) {
     assert.equal(remaining.find(b => b.blocklistId === 'hosted-allow')?.endTime, deadline);
     await expectFresh('second-space-stopped', hidden);
     await check('first-space-still-active', hidden);
-    await until(() => !alive(overlap), 45_000, 'Explicitly blocked app stayed open');
-    assert(overlap.exitObservation.wallTime - acknowledgedAt >= 29_000, 'Overlap quit before countdown');
-    assert(existsSync(path.join(overlap.directory, 'polite-quit')), 'Overlap never received a polite close');
-    await check('allow-survived-explicit-quit', hidden);
+    if (process.platform === 'darwin') {
+        // Hidden, never quit, even though the allow list names it.
+        await until(async () => (await windowState(overlap)).state === hidden, 45_000, 'Explicitly blocked app stayed in view');
+        assert(Date.now() - acknowledgedAt >= 29_000, 'Overlap hidden before countdown');
+        await delay(12_000);
+        assert(alive(overlap) && !existsSync(path.join(overlap.directory, 'polite-quit')), 'Blocked app was asked to quit');
+    } else {
+        await until(() => !alive(overlap), 45_000, 'Explicitly blocked app stayed open');
+        assert(overlap.exitObservation.wallTime - acknowledgedAt >= 29_000, 'Overlap quit before countdown');
+        assert(existsSync(path.join(overlap.directory, 'polite-quit')), 'Overlap never received a polite close');
+    }
+    await check('allow-survived-explicit-block', hidden);
     await policy('pause');
     await check('allow-pause-restored', 'visible');
     await expectFresh('fresh-pause-restored', 'visible');

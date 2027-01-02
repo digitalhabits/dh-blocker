@@ -1,10 +1,10 @@
-//! Bringing back what allow mode put out of sight.
+//! Bringing back what the hide sweep put out of sight.
 //!
 //! Allow mode hides (macOS) or minimises (Windows) apps that are not
-//! allowed. When it ends, pauses or the watcher stops, exactly those come
-//! back, so the user is not left hunting for apps that look closed. Anything
-//! that was already hidden or minimised before allow mode touched it is the
-//! user's own arrangement and stays as it was.
+//! allowed, and on macOS block mode hides blocked ones. When that ends, pauses
+//! or the watcher stops, exactly those come back, so the user is not left
+//! hunting for apps that look closed. Anything that was already hidden or
+//! minimised before is the user's own arrangement and stays as it was.
 //!
 //! Nothing is brought to the front on macOS, so whatever the user is typing
 //! in keeps the keyboard.
@@ -27,16 +27,23 @@ impl<K: Eq + Hash> PutAway<K> {
     /// Record `key` when this sweep is what put it away. Something already
     /// out of sight beforehand was the user's doing (or was recorded on an
     /// earlier sweep, which still stands).
-    fn note(&mut self, key: K, out_of_sight_before: bool, put_away_now: bool) {
-        if put_away_now && !out_of_sight_before {
-            self.items.insert(key);
-        }
+    /// True when it was not on record yet.
+    fn note(&mut self, key: K, out_of_sight_before: bool, put_away_now: bool) -> bool {
+        put_away_now && !out_of_sight_before && self.items.insert(key)
     }
 
     /// Hand over everything recorded, leaving nothing behind: each item is
     /// brought back once.
     fn take(&mut self) -> Vec<K> {
         self.items.drain().collect()
+    }
+
+    /// Hand over the items `released` picks and keep the rest.
+    #[cfg(any(target_os = "macos", test))]
+    fn take_where(&mut self, released: impl Fn(&K) -> bool) -> Vec<K> {
+        let (out, kept): (Vec<K>, Vec<K>) = self.items.drain().partition(released);
+        self.items = kept.into_iter().collect();
+        out
     }
 }
 
@@ -55,9 +62,26 @@ fn put_away() -> &'static Mutex<PutAway<Key>> {
 
 /// Called by the hide step for each thing it acted on.
 #[cfg(any(target_os = "macos", target_os = "windows"))]
-pub(super) fn note(key: Key, out_of_sight_before: bool, put_away_now: bool) {
-    if let Ok(mut g) = put_away().lock() {
-        g.note(key, out_of_sight_before, put_away_now);
+pub(super) fn note(key: Key, out_of_sight_before: bool, put_away_now: bool) -> bool {
+    put_away()
+        .lock()
+        .is_ok_and(|mut g| g.note(key, out_of_sight_before, put_away_now))
+}
+
+/// Bring back what `rule` no longer hides, such as when one of two spaces
+/// ends. An app that cannot be identified stays hidden until all of them end.
+#[cfg(target_os = "macos")]
+pub(super) fn restore_released(rule: super::HideRule) {
+    let Ok(mut state) = put_away().lock() else {
+        return;
+    };
+    let released = state.take_where(|pid| {
+        super::running_app_name_and_path(*pid)
+            .is_some_and(|(name, path)| !rule.hides(&name, Some(&path)))
+    });
+    drop(state);
+    if !released.is_empty() {
+        bring_back(&released);
     }
 }
 
@@ -99,7 +123,7 @@ fn bring_back(pids: &[u32]) {
             // answer is not worth reporting: like `hide`, it says NO for
             // requests it goes on to carry out.
             let _: BOOL = msg_send![app, unhide];
-            log::info!("app_watcher: allow mode over; unhid pid={pid}");
+            log::info!("app_watcher: no longer blocked; unhid pid={pid}");
         }
     }
 }
@@ -166,6 +190,15 @@ mod tests {
         state.note(1, true, true);
         state.note(1, true, true);
         assert_eq!(state.take(), vec![1]);
+    }
+
+    #[test]
+    fn ending_one_of_two_spaces_brings_back_only_its_apps() {
+        let mut state = PutAway::default();
+        state.note(1_u32, false, true);
+        state.note(2, false, true);
+        assert_eq!(state.take_where(|pid| *pid == 1), vec![1]);
+        assert_eq!(state.take(), vec![2]);
     }
 
     #[test]

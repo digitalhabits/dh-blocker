@@ -44,7 +44,7 @@ For Firefox on Mac, install [Digital Habits: Focus from the Firefox Add-ons stor
 
 **Blocking stays on when you close the window.** On Mac and Windows, the app stays in the menu bar or system tray. Use the app to pause or stop a Focus Space and complete any required challenge.
 
-**Save your work before blocking desktop apps.** The app gives you a warning and time to save work in apps that are already open, then closes them. If you reopen a blocked app, it is closed again. Unsaved work can be lost.
+**Save your work before blocking desktop apps.** The app gives you a warning and time to save work in apps that are already open, then puts them away: they are hidden on Mac and minimised on Windows. If you open a blocked app again, it is put away again. On Windows, an app that won't minimise is closed, and unsaved work in it can be lost.
 
 **You choose whether browsers should be closed if blocking stops working.** This extra protection is optional and off by default.
 

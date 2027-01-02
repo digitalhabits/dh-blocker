@@ -12,6 +12,10 @@ plus platform-relevant tags; strips markdown).
 
 ### Focus Spaces & Blocking
 
+- [macos] Blocked apps are now hidden instead of closed, so you never lose
+  unsaved work. They come back when the block ends. Sound from a hidden app
+  keeps playing: to quit it, right-click its icon in the Dock. Apps that live
+  only in the menu bar can't be hidden and are still asked to quit.
 - [desktop] This update removes existing Allow Focus Space schedules. Your
   spaces, websites and apps are kept. Start these spaces manually when you
   need them. Overlapping Allow spaces end together within 24 hours of the

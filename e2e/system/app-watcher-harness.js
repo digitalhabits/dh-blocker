@@ -152,6 +152,14 @@ export function runFixtureAppleScript(source, { timeoutMs = 10_000 } = {}) {
     return record;
 }
 
+/** Whether macOS has the fixture hidden. Reading it does not bring it back. */
+export function isFixtureHidden() {
+    const { stdout } = runFixtureAppleScript(
+        `tell application "System Events" to visible of (first application process whose bundle identifier is "${FIXTURE_BUNDLE_ID}")`,
+    );
+    return stdout.trim() === 'false';
+}
+
 export function closeFixtureWindow() {
     return runFixtureAppleScript(
         `tell application id "${FIXTURE_BUNDLE_ID}" to activate\n`
