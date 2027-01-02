@@ -57,6 +57,7 @@ pub async fn open_app_picker(app: tauri::AppHandle) -> Result<Vec<String>, Strin
 /// The name to save for an app chosen in the file dialog: what it is called
 /// there. On macOS only if the app calls itself that too, since allow mode does
 /// not trust other file names. Visual Studio Code.app calls itself "Code".
+/// Windows likewise, for an .exe that clearly calls itself something else.
 fn picked_app_name(path: &std::path::Path) -> String {
     let name = path.file_stem().unwrap_or(path.as_os_str());
     let name = name.to_string_lossy().into_owned();
@@ -66,6 +67,8 @@ fn picked_app_name(path: &std::path::Path) -> String {
     {
         return macos_bundle_executable(path).unwrap_or(name);
     }
+    #[cfg(target_os = "windows")]
+    let name = crate::app_watcher::name_to_save(path).unwrap_or(name);
     name
 }
 
@@ -142,8 +145,7 @@ fn list_installed_apps_windows() -> Result<Vec<InstalledApp>, String> {
                 // Only include .exe targets
                 match target.extension().and_then(|e| e.to_str()) {
                     Some(ext) if ext.eq_ignore_ascii_case("exe") => {
-                        let stem = target.file_stem().unwrap_or(OsStr::new(""));
-                        (stem.to_string_lossy().to_string(), target_path)
+                        (picked_app_name(target), target_path)
                     }
                     _ => continue, // Skip non-exe shortcuts (e.g., URLs, folders)
                 }
@@ -467,6 +469,31 @@ mod tests {
         std::fs::remove_dir_all(&folder).unwrap();
         assert_eq!(code, "Code");
         assert_eq!(web_app, "Facebook");
+        assert_eq!(unreadable, "Unknown");
+    }
+}
+
+#[cfg(all(test, target_os = "windows"))]
+mod windows_tests {
+    use super::*;
+
+    #[test]
+    fn a_renamed_exe_is_saved_by_the_name_it_calls_itself() {
+        let folder = std::env::temp_dir().join(format!("redd-picked-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let charmap = std::path::Path::new(&std::env::var_os("SystemRoot").unwrap())
+            .join(r"System32\charmap.exe");
+        let picked = |file_name: &str| {
+            let exe = folder.join(file_name);
+            std::fs::copy(&charmap, &exe).unwrap();
+            picked_app_name(&exe)
+        };
+        let renamed = picked("work.exe");
+        let same_app = picked("charmap-arm64.exe");
+        let unreadable = picked_app_name(&folder.join("Unknown.exe"));
+        std::fs::remove_dir_all(&folder).unwrap();
+        assert_eq!(renamed, "charmap");
+        assert_eq!(same_app, "charmap-arm64");
         assert_eq!(unreadable, "Unknown");
     }
 }

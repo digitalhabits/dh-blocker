@@ -707,6 +707,17 @@ fn only_the_file_name_matches(label: &str, exe: &std::path::Path) -> bool {
     own_app_names(bundle).is_some_and(|names| !is_own_app_name(&label, &names))
 }
 
+/// The name to save for the program in `exe`: its file name, or what it calls
+/// itself when that is something else, since allow mode does not trust a file
+/// name then.
+#[cfg(target_os = "windows")]
+pub(crate) fn name_to_save(exe: &Path) -> Option<String> {
+    if windows_names::is_renamed(exe) {
+        return windows_names::own_name(exe);
+    }
+    Some(exe.file_stem()?.to_string_lossy().into_owned())
+}
+
 #[cfg(target_os = "windows")]
 fn only_the_file_name_matches(_label: &str, exe: &std::path::Path) -> bool {
     windows_names::is_renamed(exe)
