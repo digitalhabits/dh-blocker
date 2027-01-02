@@ -101,8 +101,10 @@ pub(crate) fn is_block_page_url(url: &str, block_page_url: &str) -> bool {
     url.starts_with(block_page_url) || (local && path.ends_with("/blocked/blocked.html"))
 }
 
-/// Says on the block page's address that the block is over.
-const GO_BACK: &str = "&back=1";
+/// Says on the block page's address that the block is over. It comes first: at the
+/// end, this address would start with that of the block page itself, and a browser
+/// where we type the one could complete it to the other from its history.
+const GO_BACK: &str = "?back=1&";
 
 /// Where to send a parked tab once its site is no longer blocked: to the block page
 /// again, which then goes back in the tab's history (`blocked/blocked.js`). The
@@ -111,14 +113,14 @@ const GO_BACK: &str = "&back=1";
 /// before it was blocked; else they return to the page they came from.
 pub(crate) fn way_back(parked_url: &str) -> String {
     let page = parked_url.split('#').next().unwrap_or(parked_url);
-    format!("{page}{GO_BACK}")
+    page.replacen('?', GO_BACK, 1)
 }
 
 /// Whether this block-page address is on its way back.
 pub(crate) fn goes_back(url: &str) -> bool {
     url.split('#')
         .next()
-        .is_some_and(|page| page.ends_with(GO_BACK))
+        .is_some_and(|page| page.contains(GO_BACK))
 }
 
 /// Pull the original site URL back out of a block-page URL's `u` param.
@@ -756,10 +758,9 @@ mod tests {
             plan_address_bar_action(&way_back(&parked), &[], BLOCK_PAGE),
             None
         );
-        assert_eq!(
-            way_back(&format!("{parked}#loaded")),
-            format!("{parked}&back=1")
-        );
+        assert_eq!(way_back(&format!("{parked}#loaded")), way_back(&parked));
+        // Else a browser would complete the block page's address with this one.
+        assert!(!way_back(&parked).starts_with(&parked));
     }
 
     #[test]
