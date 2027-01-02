@@ -147,6 +147,8 @@ pub mod allow_shield;
 mod allowlist_policy;
 #[cfg(target_os = "macos")]
 pub mod app_group;
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+pub(crate) mod app_pause;
 #[cfg(not(target_os = "ios"))]
 pub mod app_watcher;
 #[cfg(not(target_os = "ios"))]
@@ -733,6 +735,8 @@ pub fn run() {
             }
             #[cfg(not(target_os = "ios"))]
             allow_indicator::register(app);
+            #[cfg(any(target_os = "macos", target_os = "windows"))]
+            app_pause::register(app);
 
             // Windows UI Automation: fresh installs, opt-in or policy fallback. The watcher
             // sleeps while no browser uses it and checks each browser's method
