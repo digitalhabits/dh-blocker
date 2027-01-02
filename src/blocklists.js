@@ -327,7 +327,8 @@ export function duplicateBlocklistInMemory(id) {
         iosScreenTimeSelection: cloneIOSScreenTimeSelection(getBlocklistIOSScreenTimeSelection(blocklist)),
         showItemDetails: blocklist.showItemDetails !== false,
         alwaysShowInSchedule: blocklist.alwaysShowInSchedule !== false,
-        overrideDifficulty: cloneOverrideDifficulty(blocklist.overrideDifficulty)
+        overrideDifficulty: cloneOverrideDifficulty(blocklist.overrideDifficulty),
+        ...(blocklist.appOwnNames ? { appOwnNames: { ...blocklist.appOwnNames } } : {}),
     };
 
     state.appData.blocklists.unshift(duplicate);

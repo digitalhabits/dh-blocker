@@ -23,6 +23,21 @@ export function canOfferTypedAppName(filter, installedApps = []) {
     ));
 }
 
+/** What to save beside a space's apps: what each calls itself inside its .exe,
+ *  which renaming does not change. Only Windows apps that say so have one; an
+ *  app picked since launch replaces what `saved` (the space so far) has.
+ *  Left out when empty, and from exported files: an app on another computer
+ *  may call itself something else. */
+export function appOwnNamesToSave(apps, saved = {}) {
+    const names = {};
+    for (const app of apps) {
+        const picked = state.pickedAppOwnNames[app.toLowerCase()];
+        const name = picked === undefined ? saved?.[app] : picked;
+        if (name) names[app] = name;
+    }
+    return Object.keys(names).length > 0 ? names : undefined;
+}
+
 // The blocklist modal's selected-apps array lives inside setupModalListeners
 // (app.js) and is shared with this picker via `window.modalApps`. Keep a
 // fallback to `window.getModalApps()` so the picker still works if only the
@@ -162,7 +177,7 @@ export async function openInstalledAppsPicker() {
     }
 
     /** Tick `name` in the list, adding a row for it when the scan never found it. */
-    function selectAppName(rawName) {
+    function selectAppName(rawName, ownName) {
         const name = String(rawName || '').trim();
         if (!name || isProtectedApp(name)) return;
         // The native dialog returns a bundle stem on macOS and an executable
@@ -178,7 +193,7 @@ export async function openInstalledAppsPicker() {
             || browsedApps.find(a => sameAppPickerName(a.process_name, name));
         const processName = known?.process_name ?? name;
         if (isProtectedApp(processName)) return;
-        if (!known) browsedApps.push({ display_name: name, process_name: name });
+        if (!known) browsedApps.push({ display_name: name, process_name: name, own_name: ownName });
         selectedProcessNames.add(processName);
     }
 
@@ -250,6 +265,8 @@ export async function openInstalledAppsPicker() {
                 window.renderModalTags();
             });
             for (const appName of toAdd) {
+                const app = [...browsedApps, ...apps].find(a => a.process_name === appName);
+                state.pickedAppOwnNames[appName.toLowerCase()] = app?.own_name ?? null;
                 modalApps.push(appName);
             }
             window.renderModalTags();
@@ -264,9 +281,9 @@ export async function openInstalledAppsPicker() {
             // Stay in the picker: closing it first threw away everything the user
             // had already ticked, and wrote the browsed app past the selection
             // straight into the editor.
-            const appNames = await tauriAPI.openAppPicker();
-            if (appNames && appNames.length > 0) {
-                appNames.forEach(selectAppName);
+            const picked = await tauriAPI.openAppPicker();
+            if (picked && picked.length > 0) {
+                picked.forEach((app) => selectAppName(app.name, app.own_name));
                 searchInput.value = '';
                 renderAppList('');
                 updateAddButton();

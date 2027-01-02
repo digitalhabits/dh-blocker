@@ -12,6 +12,7 @@
 import { state } from './state.js';
 import { tSettings, tSettingsFmt, weekdayAbbrevMon0List } from './i18n.js';
 import { formatAllowSummary, formatEditorItemCounts } from './list-presentation.js';
+import { appOwnNamesToSave } from './apps-picker.js';
 import { formatSpaceTitleLabel } from './blocklist-utils.js';
 import { setSpaceTitle } from './utils.js';
 import {
@@ -269,6 +270,11 @@ function serializeEditor() {
         mode: getSelectedBlocklistModalMode(),
         websites: window.getModalWebsites?.() || [],
         apps: window.getModalApps?.() || [],
+        // Picking an app again can change this alone.
+        appOwnNames: appOwnNamesToSave(
+            window.getModalApps?.() || [],
+            state.appData.blocklists.find((bl) => bl.id === state.editingBlocklistId)?.appOwnNames,
+        ),
         ios: window.getModalIOSScreenTimeSelection?.() || null,
         when: readEditorWhenToBlock(),
         override: {

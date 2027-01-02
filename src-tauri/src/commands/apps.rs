@@ -9,6 +9,27 @@ pub struct InstalledApp {
     pub process_name: String,
     /// Where it is installed, shown so that similar apps can be told apart
     pub path: String,
+    /// What the app calls itself inside its file, if it says (Windows only)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub own_name: Option<String>,
+}
+
+/// An app chosen in the file dialog.
+#[derive(Debug, Clone, Serialize)]
+pub struct PickedApp {
+    pub name: String,
+    /// As in `InstalledApp`
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub own_name: Option<String>,
+}
+
+/// What the app at `path` calls itself, saved with it so that another app
+/// cannot pass as it by taking its file name.
+fn own_name_of(_path: &std::path::Path) -> Option<String> {
+    #[cfg(target_os = "windows")]
+    return crate::app_watcher::own_name_to_save(_path);
+    #[cfg(not(target_os = "windows"))]
+    None
 }
 
 /// Open a file picker dialog to select one or more applications.
@@ -23,7 +44,7 @@ pub struct InstalledApp {
 /// process introspection lives in app_watcher (sysinfo-based) and
 /// in the enforcer's quit_browser path.
 #[tauri::command]
-pub async fn open_app_picker(app: tauri::AppHandle) -> Result<Vec<String>, String> {
+pub async fn open_app_picker(app: tauri::AppHandle) -> Result<Vec<PickedApp>, String> {
     #[cfg(target_os = "macos")]
     let default_path = std::path::Path::new("/Applications");
 
@@ -42,13 +63,16 @@ pub async fn open_app_picker(app: tauri::AppHandle) -> Result<Vec<String>, Strin
 
     match files {
         Some(file_paths) => {
-            let mut app_names = Vec::new();
+            let mut apps = Vec::new();
             for file_path in file_paths {
                 if let Ok(path) = file_path.into_path() {
-                    app_names.push(picked_app_name(&path));
+                    apps.push(PickedApp {
+                        name: picked_app_name(&path),
+                        own_name: own_name_of(&path),
+                    });
                 }
             }
-            Ok(app_names)
+            Ok(apps)
         }
         None => Ok(Vec::new()),
     }
@@ -171,6 +195,7 @@ fn list_installed_apps_windows() -> Result<Vec<InstalledApp>, String> {
         apps.push(InstalledApp {
             display_name,
             process_name,
+            own_name: own_name_of(std::path::Path::new(&path)),
             path,
         });
     }
@@ -359,6 +384,7 @@ fn list_installed_apps_macos() -> Result<Vec<InstalledApp>, String> {
         apps.push(InstalledApp {
             display_name: macos_display_name(&path).unwrap_or_else(|| name.to_string()),
             process_name: macos_bundle_executable(&path).unwrap_or_else(|| name.to_string()),
+            own_name: None,
             path: path.to_string_lossy().into_owned(),
         });
     }

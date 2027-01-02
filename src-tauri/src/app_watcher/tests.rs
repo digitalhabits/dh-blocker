@@ -370,6 +370,45 @@ fn an_allowed_exe_is_not_hidden_over_an_odd_original_name() {
 
 #[cfg(target_os = "windows")]
 #[test]
+fn an_exe_without_a_name_cannot_pass_as_an_app_that_has_one() {
+    // No other test uses these labels: what is saved is shared by all tests.
+    let folder = TestFolder::new("nameless-exe");
+    let nameless = |file_name: &str| {
+        let exe = folder.0.join(file_name);
+        std::fs::write(&exe, "no version info").unwrap();
+        exe
+    };
+    set_saved_own_names(vec![
+        ("Known365".to_string(), "Known365".to_string()),
+        ("odd365".to_string(), "charmap".to_string()),
+        ("msinfo32".to_string(), "msinfo32".to_string()),
+    ]);
+    assert_eq!(
+        origin_of(&[], &["Known365"], &nameless("known365.exe")),
+        Some(EntryOrigin::Allowlist)
+    );
+    // Not known to have a name: the file name counts, as before.
+    assert_eq!(
+        origin_of(&[], &["unknown365"], &nameless("unknown365.exe")),
+        None
+    );
+    // A file that cannot be read, and a part of Windows.
+    let exe = folder.0.join("known365.exe");
+    assert_eq!(
+        origin_of(&[], &["Known365"], &exe.join("known365.exe")),
+        None
+    );
+    assert_eq!(
+        origin_of(&[], &["msinfo32"], &in_system32("msinfo32.exe")),
+        None
+    );
+    // The app that was picked, under any file name.
+    let exe = renamed_charmap(&folder, "work365.exe");
+    assert_eq!(origin_of(&[], &["odd365"], &exe), None);
+}
+
+#[cfg(target_os = "windows")]
+#[test]
 fn a_replaced_exe_does_not_get_the_old_answer() {
     let folder = TestFolder::new("replaced-exe");
     let exe = renamed_charmap(&folder, "app.exe");

@@ -2,7 +2,7 @@
 //! its .exe does not change (#365).
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Mutex, OnceLock, RwLock};
 use std::time::SystemTime;
 
 use windows::core::{w, HSTRING};
@@ -47,6 +47,13 @@ struct VersionInfo {
     from_microsoft: bool,
 }
 
+impl VersionInfo {
+    fn has_title_of(&self, exe: &Path) -> bool {
+        let file_name = exe.file_stem().and_then(std::ffi::OsStr::to_str);
+        file_name.is_some_and(|name| self.titles.iter().any(|t| is_same_app_name(name, t)))
+    }
+}
+
 /// The name of the program in `exe` according to itself, without ".exe".
 /// `None` when it does not clearly say one.
 pub(super) fn own_name(exe: &Path) -> Option<String> {
@@ -54,7 +61,41 @@ pub(super) fn own_name(exe: &Path) -> Option<String> {
     if is_in_windows_folder(exe) {
         return None;
     }
-    version_info(exe).own_name
+    name_inside(exe)
+}
+
+/// `own_name`, also for the programs of Windows itself.
+pub(super) fn name_inside(exe: &Path) -> Option<String> {
+    version_info(exe)?.own_name
+}
+
+/// What the allowed apps called themselves when they were picked, by the name
+/// they are saved under, in lower case.
+static SAVED_NAMES: RwLock<Option<HashMap<String, String>>> = RwLock::new(None);
+
+pub(super) fn set_saved_names(names: impl IntoIterator<Item = (String, String)>) {
+    let names = names.into_iter();
+    let names = names.map(|(app, name)| (app.to_lowercase(), name));
+    if let Ok(mut saved) = SAVED_NAMES.write() {
+        *saved = Some(names.collect());
+    }
+}
+
+pub(super) fn saved_name(app: &str) -> Option<String> {
+    let saved = SAVED_NAMES.read().ok()?;
+    saved.as_ref()?.get(&app.to_lowercase()).cloned()
+}
+
+/// Whether `exe` has nothing inside that tells which app it is, not even a
+/// title that fits its file name.
+///
+/// Failure direction: a file we cannot read, or that Windows keeps in its own
+/// folders, does not count as saying nothing, so it is let through.
+pub(super) fn says_nothing(exe: &Path) -> bool {
+    if is_in_windows_folder(exe) {
+        return false;
+    }
+    version_info(exe).is_some_and(|info| info.own_name.is_none() && !info.has_title_of(exe))
 }
 
 /// Whether `exe` clearly calls itself something other than its file name, as
@@ -68,15 +109,12 @@ pub(super) fn is_renamed(exe: &Path) -> bool {
     let (Some(file_name), Some(own_name)) = (file_name, own_name(exe)) else {
         return false;
     };
-    let titles = version_info(exe).titles;
     !is_same_app_name(file_name, &own_name)
-        && !titles
-            .iter()
-            .any(|title| is_same_app_name(file_name, title))
+        && !version_info(exe).is_some_and(|info| info.has_title_of(exe))
 }
 
 pub(super) fn is_from_microsoft(exe: &Path) -> bool {
-    version_info(exe).from_microsoft
+    version_info(exe).is_some_and(|info| info.from_microsoft)
 }
 
 /// Whether `exe` is where Windows keeps its own programs. Putting a file there
@@ -104,7 +142,9 @@ fn is_same_app_name(a: &str, b: &str) -> bool {
 ///
 /// A program can be renamed while it runs, and we may still have its old path.
 /// With no file there any more, what we read earlier is still about it.
-fn version_info(exe: &Path) -> VersionInfo {
+///
+/// `None` when the file cannot be read now.
+fn version_info(exe: &Path) -> Option<VersionInfo> {
     type Stamp = (SystemTime, SystemTime, u64);
     static CACHE: OnceLock<Mutex<HashMap<PathBuf, (Stamp, VersionInfo)>>> = OnceLock::new();
 
@@ -117,20 +157,16 @@ fn version_info(exe: &Path) -> VersionInfo {
             Err(e) => e.kind() == std::io::ErrorKind::NotFound,
         };
         if let Some((_, info)) = known.get(exe).filter(|(seen, _)| still_true(seen)) {
-            return info.clone();
+            return Some(info.clone());
         }
     }
-    let Ok(stamp) = stamp else {
-        return VersionInfo::default();
-    };
+    let stamp = stamp.ok()?;
     // Not kept when the file is in use, so that it is tried again.
-    let Some(info) = read_version_info(exe) else {
-        return VersionInfo::default();
-    };
+    let info = read_version_info(exe)?;
     if let Ok(mut known) = cache.lock() {
         known.insert(exe.to_path_buf(), (stamp, info.clone()));
     }
-    info
+    Some(info)
 }
 
 /// `None` when the file could not be opened now. A file without version info

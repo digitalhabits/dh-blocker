@@ -673,6 +673,22 @@ fn process_is_allowed(
         .iter()
         .any(|label| app_is_let_through(label, proc_name, proc_exe))
         || find_by_own_name(allowed, proc_exe).is_some()
+        || is_a_picked_app(allowed, proc_exe)
+}
+
+/// Whether the app calls itself what an allowed app did when it was picked.
+#[cfg(target_os = "windows")]
+fn is_a_picked_app(allowed: &[String], exe: Option<&Path>) -> bool {
+    exe.and_then(windows_names::own_name).is_some_and(|own| {
+        allowed.iter().any(|label| {
+            windows_names::saved_name(label).is_some_and(|saved| saved.eq_ignore_ascii_case(&own))
+        })
+    })
+}
+
+#[cfg(not(target_os = "windows"))]
+fn is_a_picked_app(_allowed: &[String], _exe: Option<&std::path::Path>) -> bool {
+    false
 }
 
 /// `process_matches_app_label`, for letting an app through. Renaming an app to
@@ -718,9 +734,25 @@ pub(crate) fn name_to_save(exe: &Path) -> Option<String> {
     Some(exe.file_stem()?.to_string_lossy().into_owned())
 }
 
+/// What the app in `exe` calls itself, to save with a picked app.
 #[cfg(target_os = "windows")]
-fn only_the_file_name_matches(_label: &str, exe: &std::path::Path) -> bool {
+pub(crate) fn own_name_to_save(exe: &Path) -> Option<String> {
+    windows_names::name_inside(exe)
+}
+
+/// Replace what the allowed apps are known to call themselves.
+#[cfg(target_os = "windows")]
+pub(crate) fn set_saved_own_names(names: Vec<(String, String)>) {
+    windows_names::set_saved_names(names);
+}
+
+/// Whether the file name is all that `exe` has in common with the allowed app
+/// `label`. That app may be known to have a name inside; then a file without
+/// one is not it.
+#[cfg(target_os = "windows")]
+fn only_the_file_name_matches(label: &str, exe: &std::path::Path) -> bool {
     windows_names::is_renamed(exe)
+        || (windows_names::saved_name(label).is_some() && windows_names::says_nothing(exe))
 }
 
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
