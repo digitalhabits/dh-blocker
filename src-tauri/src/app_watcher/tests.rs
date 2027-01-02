@@ -127,10 +127,10 @@ fn bundle_path_match_does_not_fire_on_a_longer_bundle_name() {
 }
 
 /// A folder that is removed again when the test ends.
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "windows"))]
 struct TestFolder(std::path::PathBuf);
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "windows"))]
 impl TestFolder {
     fn new(name: &str) -> Self {
         let path = std::env::temp_dir().join(format!("redd-{name}-{}", std::process::id()));
@@ -139,7 +139,7 @@ impl TestFolder {
     }
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "windows"))]
 impl Drop for TestFolder {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.0);
@@ -217,6 +217,130 @@ fn an_allowed_app_stays_allowed_by_any_of_its_own_names() {
     // Its own names cannot be read.
     let unreadable = folder.0.join("Unknown.app/Contents/MacOS/x");
     assert!(allows("Unknown", "x", &unreadable));
+}
+
+/// A copy of Character Map, which calls itself "charmap" inside, under
+/// another file name.
+#[cfg(target_os = "windows")]
+fn renamed_charmap(folder: &TestFolder, file_name: &str) -> std::path::PathBuf {
+    let exe = folder.0.join(file_name);
+    std::fs::copy(in_system32("charmap.exe"), &exe).unwrap();
+    exe
+}
+
+#[cfg(target_os = "windows")]
+fn in_system32(file_name: &str) -> std::path::PathBuf {
+    windows_system_root()
+        .unwrap()
+        .join("System32")
+        .join(file_name)
+}
+
+/// What a space that blocks `blocked`, or one that allows only `allowed`,
+/// does with a running app.
+#[cfg(target_os = "windows")]
+fn origin_of(blocked: &[&str], allowed: &[&str], exe: &std::path::Path) -> Option<EntryOrigin> {
+    let labels = |names: &[&str]| names.iter().map(|n| n.to_string()).collect::<Vec<_>>();
+    let name = exe.file_name().unwrap().to_str().unwrap();
+    current_entry_origin(
+        &labels(blocked),
+        &labels(allowed),
+        !allowed.is_empty(),
+        name,
+        Some(exe),
+    )
+}
+
+#[cfg(target_os = "windows")]
+#[test]
+fn renaming_a_blocked_exe_does_not_unblock_it() {
+    // Regression for #365.
+    let folder = TestFolder::new("blocked-exe");
+    let exe = renamed_charmap(&folder, "harmless.exe");
+    assert_eq!(
+        origin_of(&["charmap"], &[], &exe),
+        Some(EntryOrigin::Blocklist)
+    );
+    // Its file name still counts as well.
+    assert_eq!(
+        origin_of(&["harmless"], &[], &exe),
+        Some(EntryOrigin::Blocklist)
+    );
+    assert_eq!(origin_of(&["notepad"], &[], &exe), None);
+}
+
+#[cfg(target_os = "windows")]
+#[test]
+fn renaming_an_exe_to_an_allowed_one_does_not_allow_it() {
+    let folder = TestFolder::new("allowed-exe");
+    for (label, file_name) in [("notepad", "notepad.exe"), ("Microsoft Outlook", "olk.exe")] {
+        let exe = renamed_charmap(&folder, file_name);
+        assert_eq!(
+            origin_of(&[], &[label], &exe),
+            Some(EntryOrigin::Allowlist),
+            "{file_name}"
+        );
+    }
+}
+
+#[cfg(target_os = "windows")]
+#[test]
+fn an_allowed_exe_is_not_hidden_over_an_odd_original_name() {
+    let folder = TestFolder::new("odd-exe");
+    // Renamed by its owner, it is still the app they allowed.
+    let exe = renamed_charmap(&folder, "work.exe");
+    assert_eq!(origin_of(&[], &["charmap"], &exe), None);
+    // A longer or shorter form of its own name.
+    let exe = renamed_charmap(&folder, "charmap-arm64.exe");
+    assert_eq!(origin_of(&[], &["charmap-arm64"], &exe), None);
+    // Called by the description inside, "Character Map".
+    let exe = renamed_charmap(&folder, "Character Map.exe");
+    assert_eq!(origin_of(&[], &["Character Map"], &exe), None);
+    // No version info, and no file to read.
+    let exe = folder.0.join("notepad.exe");
+    std::fs::write(&exe, "no version info").unwrap();
+    assert_eq!(origin_of(&[], &["notepad"], &exe), None);
+    std::fs::remove_file(&exe).unwrap();
+    assert_eq!(origin_of(&[], &["notepad"], &exe), None);
+    // Part of Windows: System Information calls itself "msinfo.dll".
+    assert_eq!(
+        origin_of(&[], &["msinfo32"], &in_system32("msinfo32.exe")),
+        None
+    );
+}
+
+#[cfg(target_os = "windows")]
+#[test]
+fn a_replaced_exe_does_not_get_the_old_answer() {
+    let folder = TestFolder::new("replaced-exe");
+    let exe = renamed_charmap(&folder, "app.exe");
+    assert_eq!(
+        origin_of(&["charmap"], &[], &exe),
+        Some(EntryOrigin::Blocklist)
+    );
+    std::fs::copy(in_system32("find.exe"), &exe).unwrap();
+    assert_eq!(origin_of(&["charmap"], &[], &exe), None);
+    assert_eq!(
+        origin_of(&["find"], &[], &exe),
+        Some(EntryOrigin::Blocklist)
+    );
+}
+
+#[cfg(target_os = "windows")]
+#[test]
+fn renaming_an_exe_while_it_runs_does_not_unblock_it() {
+    // The watcher can still have the path the app was started from.
+    let folder = TestFolder::new("running-exe");
+    let exe = renamed_charmap(&folder, "harmless.exe");
+    assert_eq!(
+        origin_of(&["charmap"], &[], &exe),
+        Some(EntryOrigin::Blocklist)
+    );
+    std::fs::rename(&exe, folder.0.join("other.exe")).unwrap();
+    assert_eq!(
+        origin_of(&["charmap"], &[], &exe),
+        Some(EntryOrigin::Blocklist)
+    );
 }
 
 #[test]

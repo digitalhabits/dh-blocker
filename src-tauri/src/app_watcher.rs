@@ -54,6 +54,8 @@ use tauri::{AppHandle, Emitter};
 mod minimize_attempts;
 #[cfg(target_os = "windows")]
 mod windows_block;
+#[cfg(target_os = "windows")]
+mod windows_names;
 
 pub type BlockedApps = Arc<RwLock<HashSet<String>>>;
 
@@ -589,6 +591,39 @@ fn process_matches_blocked(
     process_matches_app_label(blocked, proc_name, proc_exe)
 }
 
+/// The blocked app that this process is, by its file name or, on Windows, by
+/// what it calls itself.
+fn find_blocked<'a>(
+    blocked: &'a [String],
+    proc_name: &str,
+    proc_exe: Option<&std::path::Path>,
+) -> Option<&'a String> {
+    blocked
+        .iter()
+        .find(|label| process_matches_blocked(label, proc_name, proc_exe))
+        .or_else(|| find_by_own_name(blocked, proc_exe))
+}
+
+/// The one of `labels` that the app calls itself, whatever its file is called.
+#[cfg(target_os = "windows")]
+fn find_by_own_name<'a>(labels: &'a [String], exe: Option<&Path>) -> Option<&'a String> {
+    if labels.is_empty() {
+        return None;
+    }
+    let own_name = windows_names::own_name(exe?)?;
+    labels
+        .iter()
+        .find(|label| process_matches_app_label(label, &own_name, None))
+}
+
+#[cfg(not(target_os = "windows"))]
+fn find_by_own_name<'a>(
+    _labels: &'a [String],
+    _exe: Option<&std::path::Path>,
+) -> Option<&'a String> {
+    None
+}
+
 fn process_is_allowed(
     allowed: &[String],
     proc_name: &str,
@@ -597,10 +632,11 @@ fn process_is_allowed(
     allowed
         .iter()
         .any(|label| app_is_let_through(label, proc_name, proc_exe))
+        || find_by_own_name(allowed, proc_exe).is_some()
 }
 
 /// `process_matches_app_label`, for letting an app through. Renaming an app to
-/// an allowed one in Finder must not open it (#365).
+/// an allowed one must not open it (#365).
 fn app_is_let_through(label: &str, proc_name: &str, proc_exe: Option<&std::path::Path>) -> bool {
     process_matches_app_label(label, proc_name, proc_exe)
         && !proc_exe.is_some_and(|exe| only_the_file_name_matches(label, exe))
@@ -631,7 +667,12 @@ fn only_the_file_name_matches(label: &str, exe: &std::path::Path) -> bool {
     own_app_names(bundle).is_some_and(|names| !is_own_app_name(&label, &names))
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(target_os = "windows")]
+fn only_the_file_name_matches(_label: &str, exe: &std::path::Path) -> bool {
+    windows_names::is_renamed(exe)
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
 fn only_the_file_name_matches(_label: &str, _exe: &std::path::Path) -> bool {
     false
 }
@@ -699,9 +740,7 @@ impl<'a> HideRule<'a> {
     /// True when the app is hidden because it is named, not because allow
     /// mode leaves it out.
     fn names(&self, proc_name: &str, proc_exe: Option<&std::path::Path>) -> bool {
-        self.hidden
-            .iter()
-            .any(|label| process_matches_blocked(label, proc_name, proc_exe))
+        find_blocked(self.hidden, proc_name, proc_exe).is_some()
     }
 
     /// Like `names`, for an app without a Dock icon, which is asked to quit
@@ -1131,10 +1170,7 @@ fn current_entry_origin(
     proc_name: &str,
     proc_exe: Option<&std::path::Path>,
 ) -> Option<EntryOrigin> {
-    if blocked
-        .iter()
-        .any(|label| process_matches_blocked(label, proc_name, proc_exe))
-    {
+    if find_blocked(blocked, proc_name, proc_exe).is_some() {
         Some(EntryOrigin::Blocklist)
     } else if allowlist_on
         && !allowed.is_empty()
@@ -1493,10 +1529,7 @@ fn sweep(
             continue;
         }
         let proc_exe = proc_.exe();
-        let matched_name = match blocked
-            .iter()
-            .find(|b| process_matches_blocked(b, &name, proc_exe))
-        {
+        let matched_name = match find_blocked(&blocked, &name, proc_exe) {
             Some(n) => n.clone(),
             None => continue,
         };
