@@ -284,7 +284,7 @@
     <main>
       <img class="app-icon" src="./reddblock-icon.svg" alt="" aria-hidden="true">
 
-      <h1>Blocked by Digital Habits: Blocker</h1>
+      <h1 id="heading">Blocked by Digital Habits: Blocker</h1>
       <p class="subtitle" id="subtitle">This site is on your current blocklist.</p>
 
       <div id="pill-wrap" hidden>
@@ -296,11 +296,11 @@
 
       <div class="details">
         <div class="detail-row" id="row-url">
-          <span class="label">Site</span>
+          <span class="label" id="url-label">Site</span>
           <span class="value mono" id="url-value"></span>
         </div>
         <div class="detail-row" id="row-source" hidden>
-          <span class="label">Reason</span>
+          <span class="label" id="source-label">Reason</span>
           <span class="value" id="source-value"></span>
         </div>
         <div class="detail-row" id="row-ends" hidden>
@@ -308,7 +308,7 @@
           <span class="value"><span id="countdown"></span><span id="ends-at-suffix"></span></span>
         </div>
         <div class="detail-row" id="row-started" hidden>
-          <span class="label">Started</span>
+          <span class="label" id="started-label">Started</span>
           <span class="value" id="started-value"></span>
         </div>
       </div>

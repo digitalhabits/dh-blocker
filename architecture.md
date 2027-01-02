@@ -636,10 +636,9 @@ non-destructively (`sweep_allowlist`) rather than quit:
   in a native macOS full-screen Space (`window_inventory::fullscreen_window_displays`).
   It gets a pre-warmed cover (`AllowShieldPanel`, `MoveToActiveSpace |
   FullScreenAuxiliary`) over the display that app is on, and no other
-  display, with the same card as the website
-  block page and a single "Return to desktop" button. Nothing optional may
-  stop it appearing: its text falls back to a plain sentence when no allow
-  space can be named, and each sweep checks the window is really on screen
+  display. It shows the website block page (`blocked/blocked.html`), with the
+  app in place of the site and no button. Nothing optional may stop it
+  appearing: the page says less when no space can be named, and each sweep checks the window is really on screen
   and shows it again if not. It comes down when the frontmost app is no
   longer a non-allowed full-screen one, or the allow session pauses or ends.
   Nothing is escalated to `SIGKILL`. Deliberately left usable: an app that

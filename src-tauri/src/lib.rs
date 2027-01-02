@@ -957,8 +957,6 @@ fn all_commands() -> impl Fn(tauri::ipc::Invoke) -> bool {
         commands::set_blocked_apps,
         start_warning::set_start_warning_texts,
         commands::clear_blocked_apps,
-        allow_shield::get_allow_shield_state,
-        allow_shield::return_to_desktop_from_shield,
         commands::app_blocking_bring_forward_then_quit_again,
         commands::lets_go_acknowledge,
         commands::reconcile_blocking_warning_shell,
@@ -1117,18 +1115,6 @@ mod command_registration_tests {
                 handler.contains("commands::set_blocked_apps,"),
                 "{platform} is missing set_blocked_apps"
             );
-            // The full-screen cover exists only on macOS.
-            let is_macos = platform.contains("macOS");
-            for shield_cmd in [
-                "allow_shield::get_allow_shield_state,",
-                "allow_shield::return_to_desktop_from_shield,",
-            ] {
-                assert_eq!(
-                    handler.contains(shield_cmd),
-                    is_macos,
-                    "{platform}: {shield_cmd} registered on the wrong platform"
-                );
-            }
         }
     }
 
