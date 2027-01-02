@@ -6,6 +6,7 @@
 //! tests in `crate::accessibility`.
 
 use super::*;
+use crate::block_page::way_back;
 
 const BLOCK_PAGE: &str = "file:///Applications/Test.app/Contents/Resources/blocked/blocked.html";
 
@@ -21,6 +22,7 @@ fn block(domains: &[&str]) -> BlockInfo {
         source: "activeBlock",
         ends_at: None,
         started_at: None,
+        pause: None,
     }
 }
 
@@ -59,6 +61,7 @@ impl FirefoxIo for FakeIo {
     fn active_blocks(&mut self) -> Option<Vec<BlockInfo>> {
         Some(self.blocks.clone())
     }
+    fn let_finished_through(&mut self, _url: &str, _page: &str, _blocks: &mut [BlockInfo]) {}
     fn uses_accessibility(&mut self) -> bool {
         self.accessibility
     }

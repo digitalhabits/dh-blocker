@@ -32,6 +32,7 @@
     "resources": {
       "blocked/blocked.html": "blocked/blocked.html",
       "blocked/blocked.js": "blocked/blocked.js",
+      "blocked/pause.js": "blocked/pause.js",
       "blocked/reddblock-icon.svg": "blocked/reddblock-icon.svg"
     },
     "icon": [

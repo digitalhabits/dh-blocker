@@ -11,6 +11,7 @@
 use tauri::{AppHandle, Manager};
 
 use crate::native_host::{self, BlockInfo};
+use crate::opening_pause;
 
 /// True when any active block enforces website restrictions (blocklist
 /// domains or allowlist-only browsing).
@@ -46,12 +47,12 @@ pub(crate) fn plan_actions(
                 continue;
             }
             if let Some(original) = original_url_from_block_page(&tab.url) {
-                if is_http_url(&original)
-                    && !url_is_blocked(&original, blocks)
-                    && !goes_back(&tab.url)
-                {
-                    let target = way_back(&tab.url);
-                    actions.push((tab.window_id.clone(), tab.tab_ref, target));
+                if is_http_url(&original) {
+                    if let Some(target) =
+                        parked_tab_target(&tab.url, original, blocks, block_page_url)
+                    {
+                        actions.push((tab.window_id.clone(), tab.tab_ref, target));
+                    }
                 }
             }
             continue;
@@ -65,6 +66,27 @@ pub(crate) fn plan_actions(
         }
     }
     actions
+}
+
+/// Where a tab on our own page should go, if anywhere. When a focus space starts or
+/// ends around a paused site, it changes between the countdown and the block page.
+pub(crate) fn parked_tab_target(
+    parked_url: &str,
+    original: String,
+    blocks: &[BlockInfo],
+    block_page_url: &str,
+) -> Option<String> {
+    if goes_back(parked_url) || opening_pause::is_declined(parked_url) {
+        return None;
+    }
+    let shows_pause = query_param(parked_url, "mode").as_deref() == Some(opening_pause::MODE);
+    match block_info_for_url(&original, blocks) {
+        // People waited for this one, and the browser may never have loaded it.
+        None if shows_pause => Some(original),
+        None => Some(way_back(parked_url)),
+        Some(block) if block.pause.is_some() == shows_pause => None,
+        Some(_) => Some(build_blocked_url(block_page_url, &original, blocks)),
+    }
 }
 
 /// One planned tab action: `(window_id, tab_ref, new_url)`.
@@ -123,10 +145,14 @@ pub(crate) fn goes_back(url: &str) -> bool {
 
 /// Pull the original site URL back out of a block-page URL's `u` param.
 pub(crate) fn original_url_from_block_page(url: &str) -> Option<String> {
+    query_param(url, "u")
+}
+
+pub(crate) fn query_param(url: &str, name: &str) -> Option<String> {
     let (_, query) = url.split('#').next()?.split_once('?')?;
     for pair in query.split('&') {
         let mut kv = pair.splitn(2, '=');
-        if kv.next() == Some("u") {
+        if kv.next() == Some(name) {
             return kv.next().map(pct_decode);
         }
     }
@@ -157,11 +183,16 @@ pub(crate) fn build_blocked_url(
     blocks: &[BlockInfo],
 ) -> String {
     let info = block_info_for_url(original_url, blocks);
-    format!(
-        "{block_page_url}?u={}{}",
-        pct_encode(original_url),
-        info.map_or(String::new(), block_query)
-    )
+    let mut query = info.map_or(String::new(), block_query);
+    if let Some(pause) = info.and_then(|info| info.pause.as_ref()) {
+        query.push_str(&format!("&seconds={}", pause.seconds));
+        query.push_str(&format!("&again={}", pause.again_minutes));
+        query.push_str(&format!("&message={}", pct_encode(&pause.message)));
+        if let Some(language) = &pause.language {
+            query.push_str(&format!("&lang={}", pct_encode(language)));
+        }
+    }
+    format!("{block_page_url}?u={}{query}", pct_encode(original_url))
 }
 
 /// The same page for a blocked app, on the cover over a full-screen one. `named`: it
@@ -227,6 +258,7 @@ pub(crate) fn block_info_for_url<'a>(url: &str, blocks: &'a [BlockInfo]) -> Opti
     // Blocklist hit takes precedence for metadata (same as app watcher).
     if let Some(b) = blocks.iter().find(|b| {
         !native_host::blocklist_mode_is_allowlist(&b.mode)
+            && b.pause.is_none()
             && b.domains.iter().any(|d| domain_matches(&host, d))
     }) {
         return Some(b);
@@ -245,6 +277,8 @@ pub(crate) fn block_info_for_url<'a>(url: &str, blocks: &'a [BlockInfo]) -> Opti
                 b.ends_at.unwrap_or(u64::MAX),
             )
         })
+        // Only then a pause: taking a breath would not open a blocked site.
+        .or_else(|| blocks.iter().find(|b| b.pause.is_some()))
 }
 
 const PROTECTED_HOSTS: &[&str] = &[
@@ -651,6 +685,7 @@ mod tests {
             source: "manual",
             ends_at: None,
             started_at: None,
+            pause: None,
         }]
     }
 

@@ -29,10 +29,11 @@ use std::time::{Duration, Instant};
 use tauri::AppHandle;
 
 use crate::block_page::{
-    build_blocked_url, goes_back, is_block_page_url, original_url_from_block_page, url_is_blocked,
-    way_back, web_enforcement_active,
+    build_blocked_url, is_block_page_url, original_url_from_block_page, parked_tab_target,
+    url_is_blocked, web_enforcement_active,
 };
-use crate::native_host::{self, BlockInfo};
+use crate::native_host::BlockInfo;
+use crate::opening_pause;
 
 /// Same cadence as the Automation watcher: the user notices a redirect that
 /// takes longer than about a second.
@@ -130,6 +131,7 @@ impl FirefoxAxHandle {
 /// `web_automation` uses.
 trait FirefoxIo {
     fn active_blocks(&mut self) -> Option<Vec<BlockInfo>>;
+    fn let_finished_through(&mut self, url: &str, page: &str, blocks: &mut [BlockInfo]);
     fn uses_accessibility(&mut self) -> bool;
     fn trusted(&mut self) -> bool;
     /// `None` when the frontmost app is unknown (workspace events missing).
@@ -150,8 +152,13 @@ struct ProductionIo<'a> {
 impl FirefoxIo for ProductionIo<'_> {
     fn active_blocks(&mut self) -> Option<Vec<BlockInfo>> {
         let path = crate::commands::canonical_data_path(self.app)?;
-        let (_domains, blocks) = native_host::derive_payload(&path);
-        Some(blocks)
+        Some(opening_pause::website_blocks(&path))
+    }
+
+    fn let_finished_through(&mut self, url: &str, page: &str, blocks: &mut [BlockInfo]) {
+        if let Some(path) = crate::commands::canonical_data_path(self.app) {
+            opening_pause::let_finished_through(&path, std::iter::once(url), page, blocks);
+        }
     }
 
     fn uses_accessibility(&mut self) -> bool {
@@ -289,7 +296,7 @@ fn tick_with_io<I: FirefoxIo>(
     if !io.trusted() {
         return Status::NotTrusted;
     }
-    let Some(blocks) = io.active_blocks() else {
+    let Some(mut blocks) = io.active_blocks() else {
         return Status::Watching;
     };
     let blocking_active = web_enforcement_active(&blocks);
@@ -352,10 +359,10 @@ fn tick_with_io<I: FirefoxIo>(
     if is_block_page_url(&url, block_page_url) {
         state.blocked_deferrals = 0;
         if let Some(original) = original_url_from_block_page(&url) {
-            let over = !blocking_active || !url_is_blocked(&original, &blocks);
-            if over && !goes_back(&url) {
+            io.let_finished_through(&url, block_page_url, &mut blocks);
+            if let Some(target) = parked_tab_target(&url, original, &blocks, block_page_url) {
                 // The latch stays armed until the tab has left the block page.
-                if let Err(e) = io.redirect(pid, &way_back(&url), true) {
+                if let Err(e) = io.redirect(pid, &target, true) {
                     log::warn!("firefox_ax: restore failed: {e}");
                 }
             }

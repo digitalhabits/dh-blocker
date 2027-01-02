@@ -63,7 +63,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 
 use crate::block_page;
 use crate::blocking_method::{self, Method};
-use crate::native_host;
+use crate::opening_pause;
 
 /// How often the watcher re-checks whether any browser is on Automation.
 /// `set_blocking_method` wakes it at once; this bound is for the policy
@@ -329,7 +329,7 @@ impl Watcher {
         )) {
             return;
         }
-        let (_domains, blocks) = native_host::derive_payload(&path);
+        let mut blocks = opening_pause::website_blocks(&path);
         let restore_key = restore_window_key(hwnd);
         if !polling::needs_address_bar(!blocks.is_empty(), self.pending.count(&restore_key)) {
             self.omnibox = None;
@@ -364,6 +364,15 @@ impl Watcher {
             }
             Ok(AddressBar::Showing(text)) => {
                 self.deferrals.remove(&key);
+                if let Some(url) = block_page::address_bar_text_to_url(&text) {
+                    let url = std::iter::once(url.as_str());
+                    opening_pause::let_finished_through(
+                        &path,
+                        url,
+                        &self.block_page_url,
+                        &mut blocks,
+                    );
+                }
                 let Some(target) =
                     self.pending
                         .plan(&restore_key, &text, &blocks, &self.block_page_url)

@@ -446,6 +446,9 @@ pub struct BlockInfo {
     pub ends_at: Option<u64>,
     #[serde(rename = "startedAt", skip_serializing_if = "Option::is_none")]
     pub started_at: Option<u64>,
+    /// Set only on the rules of the browser watchers, for "Pause before opening".
+    #[serde(skip)]
+    pub pause: Option<crate::opening_pause::PausePage>,
 }
 
 #[cfg(test)]
@@ -576,6 +579,7 @@ pub(crate) fn derive_payload_at(
                 source: "activeBlock",
                 ends_at: Some(end),
                 started_at: Some(start),
+                pause: None,
             });
         }
     }
@@ -606,6 +610,7 @@ pub(crate) fn derive_payload_at(
                 source: "schedule",
                 ends_at: m.ends_at,
                 started_at: m.started_at,
+                pause: None,
             });
         }
     }
@@ -1012,7 +1017,7 @@ pub struct DerivedBlocklist {
 /// before it did, imports, and hand-edited files. Deliberately widens the
 /// entry to the whole site — for a blocklist that errs toward blocking, which
 /// is what someone typing `www.` meant. `www.com` itself is left alone.
-fn normalize_website_entry(entry: &str) -> String {
+pub(crate) fn normalize_website_entry(entry: &str) -> String {
     let lower = entry.trim().to_lowercase();
     match lower.strip_prefix("www.") {
         Some(rest) if rest.contains('.') => rest.to_string(),

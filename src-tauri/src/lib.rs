@@ -177,6 +177,8 @@ pub mod native_host;
 #[cfg(not(target_os = "ios"))]
 pub mod native_host_install;
 #[cfg(not(target_os = "ios"))]
+pub(crate) mod opening_pause;
+#[cfg(not(target_os = "ios"))]
 pub mod profile_scan;
 // Firefox on macOS has no AppleScript dictionary for tabs, so the opt-in
 // alternative to its extension reads the active tab through Accessibility.

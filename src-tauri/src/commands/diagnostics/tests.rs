@@ -16,6 +16,7 @@ fn allowed_domains_from_blocks_unions_allowlist_only() {
             source: "activeBlock",
             ends_at: Some(100),
             started_at: Some(0),
+            pause: None,
         },
         BlockInfo {
             blocklist_id: "al".to_string(),
@@ -31,6 +32,7 @@ fn allowed_domains_from_blocks_unions_allowlist_only() {
             source: "schedule",
             ends_at: Some(200),
             started_at: Some(0),
+            pause: None,
         },
         BlockInfo {
             blocklist_id: "al2".to_string(),
@@ -43,6 +45,7 @@ fn allowed_domains_from_blocks_unions_allowlist_only() {
             source: "activeBlock",
             ends_at: Some(300),
             started_at: Some(0),
+            pause: None,
         },
     ];
     assert_eq!(

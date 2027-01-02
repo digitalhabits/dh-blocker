@@ -437,6 +437,24 @@ running; terminating the app stops its in-process enforcement until relaunch.
 
 ---
 
+### 5.4 Pause before opening a website (macOS and Windows)
+
+`opening_pause.rs` adds the paused sites to the rules of the three browser
+watchers (Apple Events, Firefox Accessibility, Windows UI Automation) as one more
+block, last in line, so a real block always wins. Nothing else sees them: not
+`derive_payload`, and so not the extension, the enforcer, the start warnings or
+the allow window.
+
+1. The tab goes to the block page, whose address says `mode=pause`, and
+   `blocked/pause.js` shows a countdown there. Leaving the tab starts it over.
+2. When it is over, the page adds `#open=<time>` to its own address.
+3. The watcher reads that, notes in `opening-pause-open.json` until when the site
+   is open, and sends the tab on. When that time is up, the site pauses again.
+
+"Not now" adds `#declined`, and the tab then stays as it is.
+
+Browsers set to the Focus extension are not paused.
+
 ## 6) macOS Firefox (extension path)
 
 Firefox on macOS follows the Windows-style extension + native-messaging model:
