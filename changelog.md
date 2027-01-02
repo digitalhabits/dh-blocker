@@ -43,6 +43,8 @@ plus platform-relevant tags; strips markdown).
   screen its list opens upwards.
 - [desktop] That window now shows apps by the names you picked them by. If
   another Focus Space blocks something, it names that space.
+- [windows] With Automation on, a blocked page in Firefox is now also covered
+  when another program opened it.
 - [desktop] Apps you install while Blocker is running now show up when you
   choose apps, without restarting Blocker.
 - [macos] Apple’s own apps, such as Notes, Mail and Calendar, now show up when

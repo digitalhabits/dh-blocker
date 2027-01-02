@@ -36,7 +36,7 @@ mod pending;
 mod polling;
 
 use tauri::AppHandle;
-use windows::core::BSTR;
+use windows::core::{BSTR, HSTRING};
 use windows::Win32::Foundation::{CloseHandle, HWND};
 use windows::Win32::System::Com::{
     CoCreateInstance, CoInitializeEx, CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED,
@@ -58,7 +58,8 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     VK_RSHIFT,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetClassNameW, GetForegroundWindow, GetWindowThreadProcessId,
+    FindWindowExW, GetClassNameW, GetForegroundWindow, GetWindowThreadProcessId, IsIconic,
+    IsWindowVisible, SetForegroundWindow,
 };
 
 use crate::block_page;
@@ -443,6 +444,11 @@ impl Watcher {
 
 /// The foreground window, if it is a top-level window of a supported
 /// browser. Check both process identity and the browser's window class.
+///
+/// When another program opens a page in Firefox, Windows can name a hidden window of
+/// Firefox as the foreground one. Then it is the browser's own front window, even if
+/// another app's window lies above it: people just opened a page there, and leaving it
+/// would let a blocked site stay open.
 fn foreground_browser_window() -> Option<(HWND, UiaBrowser)> {
     let hwnd = unsafe { GetForegroundWindow() };
     if hwnd.is_invalid() {
@@ -454,7 +460,8 @@ fn foreground_browser_window() -> Option<(HWND, UiaBrowser)> {
         return None;
     }
     let class = String::from_utf16_lossy(&class[..len as usize]);
-    if class != "Chrome_WidgetWin_1" && class != "MozillaWindowClass" {
+    let hidden = !unsafe { IsWindowVisible(hwnd) }.as_bool();
+    if class != "Chrome_WidgetWin_1" && class != "MozillaWindowClass" && !hidden {
         return None;
     }
     let mut pid = 0u32;
@@ -464,7 +471,34 @@ fn foreground_browser_window() -> Option<(HWND, UiaBrowser)> {
     }
     let path = process_image_path(pid)?;
     let browser = UiaBrowser::from_exe_path(&path)?;
-    (class == browser.window_class()).then_some((hwnd, browser))
+    if class == browser.window_class() {
+        return Some((hwnd, browser));
+    }
+    hidden
+        .then(|| front_window_of(pid, browser))
+        .flatten()
+        .map(|window| (window, browser))
+}
+
+/// The frontmost window of a browser process that people can see.
+fn front_window_of(pid: u32, browser: UiaBrowser) -> Option<HWND> {
+    let class = HSTRING::from(browser.window_class());
+    let mut after = None;
+    // `FindWindowExW` goes from front to back. The limit only guards against windows
+    // that change places meanwhile.
+    for _ in 0..100 {
+        // SAFETY: plain queries; `owner` outlives the call and a stale handle is an error.
+        unsafe {
+            let window = FindWindowExW(None, after, &class, None).ok()?;
+            let mut owner = 0u32;
+            GetWindowThreadProcessId(window, Some(&mut owner));
+            if owner == pid && IsWindowVisible(window).as_bool() && !IsIconic(window).as_bool() {
+                return Some(window);
+            }
+            after = Some(window);
+        }
+    }
+    None
 }
 
 // PID prevents stale HWNDs from matching a different browser process. Closed
@@ -643,6 +677,9 @@ fn firefox_address(bar: String, page: String) -> String {
 /// keyboard focus. So it is sent only after checking that the same browser
 /// window is still in front and its address bar holds focus; otherwise the
 /// text is left in the bar and nothing is pressed.
+///
+/// If a hidden window of the browser has the foreground, the real one is brought
+/// forward first. If Windows refuses, nothing is typed and the next tick tries again.
 fn navigate(
     omnibox: &IUIAutomationElement,
     hwnd: HWND,
@@ -653,7 +690,17 @@ fn navigate(
         if activity.suspended() {
             return Err("desktop suspended".into());
         }
+        if GetForegroundWindow() != hwnd {
+            // Not if people went elsewhere meanwhile: that would pull them back.
+            if foreground_browser_window().map(|(window, _)| window) != Some(hwnd) {
+                return Err("window lost the foreground".into());
+            }
+            let _ = SetForegroundWindow(hwnd);
+        }
         omnibox.SetFocus().map_err(|e| format!("focus: {e}"))?;
+        if GetForegroundWindow() != hwnd {
+            return Err("window did not come to the front".into());
+        }
         let value: IUIAutomationValuePattern = omnibox
             .GetCurrentPatternAs(UIA_ValuePatternId)
             .map_err(|e| format!("value pattern: {e}"))?;
