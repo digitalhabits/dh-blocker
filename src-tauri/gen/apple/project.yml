@@ -39,6 +39,8 @@ targets:
         buildPhase: resources
         type: folder
       - path: LaunchScreen.storyboard
+      - path: OpeningPause
+        buildPhase: resources
       - path: ../../../src/fonts/SchibstedGrotesk-Variable-latin.woff2
         buildPhase: resources
     info:

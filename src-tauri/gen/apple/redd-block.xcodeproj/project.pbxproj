@@ -18,6 +18,7 @@
 		3AA710CDFA291FC6840FE8F0 /* OpeningPauseStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1F86B99E73AE34593A75E3A /* OpeningPauseStore.swift */; };
 		40626908B664CE6A7724965B /* ShieldActionExtension.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20D06C706C904632017405A8 /* ShieldActionExtension.swift */; };
 		4831311F324646763DDE08F6 /* FamilyControls.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 744D7F2E51914811C4C6CB0F /* FamilyControls.framework */; };
+		4CF3C71938D9B1CA1EB03D40 /* catalog.json in Resources */ = {isa = PBXBuildFile; fileRef = E70F8AEB24FF948F46A18F44 /* catalog.json */; };
 		5987133B3C135FEE041B69A3 /* Metal.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = CC7C0149D4E48A40162080AF /* Metal.framework */; };
 		63A9DA958DF40E8B76D722EA /* ScheduleData.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF8C297D85076CA57EBDB081 /* ScheduleData.swift */; };
 		6B9FF732379C3482D15DB617 /* ScheduleData.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF8C297D85076CA57EBDB081 /* ScheduleData.swift */; };
@@ -122,6 +123,7 @@
 		DE9C6D010000000000000001 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		DFA00AD0CCABECDF8ECF7255 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		E6479C61BFBD094450D857BA /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		E70F8AEB24FF948F46A18F44 /* catalog.json */ = {isa = PBXFileReference; includeInIndex = 1; path = catalog.json; sourceTree = "<group>"; };
 		F218CEF4FE9A62FB9EECEE9E /* ReddBlockMonitor.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = ReddBlockMonitor.entitlements; sourceTree = "<group>"; };
 		F35489D10A20EE3888279C80 /* SchibstedGrotesk-Variable-latin.woff2 */ = {isa = PBXFileReference; name = "SchibstedGrotesk-Variable-latin.woff2"; path = "../../../src/fonts/SchibstedGrotesk-Variable-latin.woff2"; sourceTree = SOURCE_ROOT; };
 		F8BF923238EA2D436826F594 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
@@ -248,6 +250,7 @@
 		7448324A57DBA54AA68014D1 /* OpeningPause */ = {
 			isa = PBXGroup;
 			children = (
+				E70F8AEB24FF948F46A18F44 /* catalog.json */,
 				F35489D10A20EE3888279C80 /* SchibstedGrotesk-Variable-latin.woff2 */,
 			);
 			name = OpeningPause;
@@ -492,6 +495,7 @@
 				0AF84E1F5E868251250C99D3 /* Assets.xcassets in Resources */,
 				AE17B7EB2F23F749C595C6B9 /* LaunchScreen.storyboard in Resources */,
 				817E68A2E2B3708F17EF5BCD /* assets in Resources */,
+				4CF3C71938D9B1CA1EB03D40 /* catalog.json in Resources */,
 				EBEC903670680D8EDFE526E4 /* SchibstedGrotesk-Variable-latin.woff2 in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

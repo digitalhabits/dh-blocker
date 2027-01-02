@@ -1,7 +1,7 @@
 //
 //  OpeningPausePresenter.swift
-//  Puts the breathing screen over the web view after someone taps "Take a
-//  breath" on a shield.
+//  Puts the pause's native screens over the web view: its settings, and the
+//  breathing screen after someone taps "Take a breath" on a shield.
 //
 
 import ManagedSettings
@@ -33,16 +33,24 @@ enum OpeningPausePresenter {
         }
 #if targetEnvironment(simulator)
         // Shields don't work in the Simulator. Launch with `-openingPauseScreen`
-        // and `shield` or `breathing` to look at the screens there.
+        // and `shield`, `breathing` or `settings` to look at the screens there.
         guard !didShowPreview, let screen = UserDefaults.standard.string(forKey: "openingPauseScreen") else { return }
         didShowPreview = true
         let app = ReturnApp(name: "Calendar", scheme: "calshow://")
         switch screen {
         case "shield": present(ShieldPreview(app: app))
         case "breathing": showBreathing(token: nil, returnApp: app)
+        case "settings": showSettings {}
         default: break
         }
 #endif
+    }
+
+    static func showSettings(onClose: @escaping () -> Void) {
+        weak var page: UIViewController?
+        page = present(OpeningPausePage {
+            page?.dismiss(animated: false, completion: onClose)
+        })
     }
 
     static func showBreathing(token: ApplicationToken?, returnApp: ReturnApp?) {
@@ -104,4 +112,32 @@ enum OpeningPausePresenter {
         }
     }
 #endif
+}
+
+/// The settings as a page of Blocker's own: a back arrow and the title on top,
+/// like its other full-screen pages (.mobile-modal-header in src/styles.css).
+@available(iOS 26.5, *)
+private struct OpeningPausePage: View {
+    let onBack: () -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                Button(action: onBack) {
+                    Image(systemName: "chevron.left").font(.system(size: 19, weight: .semibold)).frame(width: 40, height: 40)
+                }
+                .accessibilityLabel("Back")
+                Text("Pause before opening").font(PauseFont.heading(23)).accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(Color.pauseInk)
+            .padding(.horizontal, 18)
+            .padding(.vertical, 6)
+            RowDivider()
+            OpeningPauseSettingsView()
+                .background(.white)
+        }
+        .background(Color(uiColor: PauseColor.cream))
+        .preferredColorScheme(.light)
+    }
 }

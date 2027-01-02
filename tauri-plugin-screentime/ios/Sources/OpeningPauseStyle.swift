@@ -1,6 +1,6 @@
 //
 //  OpeningPauseStyle.swift
-//  Type and colours of the pause screens. They match
+//  Type, colours and building blocks of the pause screens. They match
 //  Blocker's own (src/styles.css), so change the two together.
 //
 
@@ -34,4 +34,43 @@ enum PauseColor {
 extension Color {
     static let pauseGreen = Color(uiColor: PauseColor.green)
     static let pauseInk = Color(uiColor: PauseColor.ink)
+}
+
+/// A titled section, like those of the focus-space editor (.editor-section).
+@available(iOS 26.5, *)
+struct PauseSection<Content: View>: View {
+    let title: String
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(title)
+                .font(PauseFont.text(17, weight: .bold))
+                .accessibilityAddTraits(.isHeader)
+            content
+        }
+        .foregroundStyle(Color.pauseInk)
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(uiColor: PauseColor.cream), in: .rect(cornerRadius: 12))
+        .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Color.pauseInk.opacity(0.12)) }
+    }
+}
+
+/// The lighter panel inside a section that holds its options (.settings-panel).
+@available(iOS 26.5, *)
+struct OptionsPanel<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        VStack(spacing: 0) { content }
+            .padding(.horizontal, 14)
+            .background(.white.opacity(0.6), in: .rect(cornerRadius: 10))
+            .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(Color.pauseInk.opacity(0.12)) }
+    }
+}
+
+/// The thin line between two rows in a panel.
+struct RowDivider: View {
+    var body: some View { Rectangle().fill(Color.pauseInk.opacity(0.1)).frame(height: 1) }
 }
